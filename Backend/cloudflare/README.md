@@ -1,0 +1,163 @@
+# Cloudflare D1 時刻表 API
+
+本番の時刻表を D1 で管理し、Workers の読み取り専用 API から配信します。API 化の目的は、既存経路のダイヤを一か所で保守し、アプリのリリースと独立して更新できるようにすることです。アプリは取得済みデータを端末に保存し、変更された経路の取得と更新確認を組み合わせて通信量を抑えます。設計全体は [プロジェクトの README](../../README.md#時刻表の配信と通信量を抑える設計) を参照してください。
+
+## 本番の管理先
+
+| 対象 | 設定 |
+| --- | --- |
+| 公開 API | `https://bustime-timetable.hararyuto0101.workers.dev/api/v1` |
+| Worker | `bustime-timetable` |
+| D1 binding | `DB` |
+| D1 database | `bustime-timetable` |
+| database ID | `e1f20b66-a8b4-4fe2-916d-4ed4084b0e78` |
+| 配備設定 | `Backend/cloudflare/wrangler.jsonc` |
+| Worker の原本 | `Backend/cloudflare/worker.mjs` |
+| スキーマ | `Backend/cloudflare/migrations/0001_timetable.sql` |
+| 取込ツール | `Backend/cloudflare/publish.py` |
+
+Workers Free と D1 を使う構成です。初期移行では3停留所・5経路・15件の運行日設定・115便を確認しました。現行の内容と版は D1 または公開 API で確認します。
+
+## データと版番号の扱い
+
+`stops` が停留所、`timetable_revisions` が経路ごとのダイヤ履歴を保持します。`current_timetables` は各経路の最大の `version` を選ぶビューです。各履歴は経路名、端点、更新日時、運行日設定、便を持ちます。
+
+`publish.py` は既存の `Backend.database.Database` による入力検証を経て SQL を生成します。現在のダイヤと内容が違う経路に新しい履歴を追加し、同一内容の再取込では版を進めません。停留所は ID による upsert です。全対応経路を含む入力が必要で、入力から取り除いた便は、その経路の新しい履歴にも含まれなくなります。
+
+| 値 | 意味 |
+| --- | --- |
+| `schema_version` | API のデータ形式。現行は1 |
+| 経路の `version` | ダイヤの版。差分取得と更新検知に使用 |
+| 経路の `updated_at` | そのダイヤ履歴の更新日時。`--seed` では生成時、`--from-api` では検証用 DB での再構成時の日時を使用 |
+| 端末の `verifiedAt` | 端末の最終確認成功時刻。通信間隔と古さの注意判定に使用 |
+
+アプリの「最終更新」は、保存済み各経路の `updated_at` のうち最新の日時です。版番号の判定、通信確認日時、画面の更新日時をそれぞれの目的で扱います。
+
+## ローカルで確認
+
+リポジトリのルートで実行します。Python 3.12 と `Backend/requirements.lock` の依存関係、Node.js 22.12 以降、Wrangler 4 を使用します。以下の `python3` は依存関係を導入済みの仮想環境で実行します。`node --version` で Node.js の要件も確認してください。この Mac の Homebrew の Node.js 24 を使う場合は、実行前に `export PATH="/opt/homebrew/opt/node@24/bin:$PATH"` で切り替えられます。
+
+```sh
+python3 -m Backend.cloudflare.publish --output /tmp/bustime-timetable.sql
+npx wrangler@4.170.0 d1 migrations apply DB --local --cwd Backend/cloudflare
+npx wrangler@4.170.0 d1 execute DB --local --cwd Backend/cloudflare --file /tmp/bustime-timetable.sql
+npx wrangler@4.170.0 dev --cwd Backend/cloudflare
+```
+
+Debug の Launch Arguments に `TimetableAPIBaseURL` と `http://127.0.0.1:8787/api/v1` を指定するとシミュレーターから接続できます。Release は HTTPS を使用します。
+
+## 既存の本番 D1 でダイヤを更新する
+
+`wrangler.jsonc` はすでに存在する本番 D1 に接続しています。通常のダイヤ更新では、この DB と版履歴を継続利用します。
+
+1. 対象の経路と変更内容を現地の案内に照合します。現在の公開内容・版番号を確認し、編集する JSON と本番の差を把握します。`Backend/seed.json` は初期値とテストの原本なので、運用後の本番データも確認します。
+2. 現行 API から編集用 JSON を作ります。次のコマンドは現在の全経路を取得します。直前に本番を更新した場合は10分のエッジキャッシュに注意し、後述の D1 の現行版と API が一致してから作業を進めます。
+
+   ```sh
+   python3 - <<'PY'
+   import json
+   from pathlib import Path
+   from Backend.cloudflare.publish import download_seed
+
+   seed, versions = download_seed('https://bustime-timetable.hararyuto0101.workers.dev/api/v1')
+   Path('/tmp/bustime-edit.json').write_text(json.dumps(seed, ensure_ascii=False, indent=2) + '\n')
+   print('編集開始時の経路別バージョン', versions)
+   PY
+   ```
+
+3. `/tmp/bustime-edit.json` の必要な箇所を編集し、取込 SQL を生成します。出発・途中停留所・到着の順序、便 ID、運行日設定を確認します。同じ買い物便を複数経路へ展開している箇所は整合させます。
+
+   ```sh
+   python3 -m Backend.cloudflare.publish --seed /tmp/bustime-edit.json --output /tmp/bustime-change.sql
+   npx wrangler@4.170.0 d1 migrations apply DB --local --cwd Backend/cloudflare
+   npx wrangler@4.170.0 d1 execute DB --local --cwd Backend/cloudflare --file /tmp/bustime-change.sql
+   ```
+
+4. ローカル Worker で変更後の時刻・削除・運休・深夜便を確認します。取り込む JSON は全経路を含むため、作業中に別の管理者が更新した場合は最新データへ変更を再適用します。本番の版をもう一度確認してから取り込みます。
+5. Wrangler の認証先と対象 DB を確認し、本番の SQL バックアップを保存します。バックアップは復旧まで保管できる場所へ移し、保存先を作業記録に残します。
+
+   ```sh
+   npx wrangler@4.170.0 whoami
+   backup_path="/tmp/bustime-before-change-$(date +%Y%m%d-%H%M%S).sql"
+   npx wrangler@4.170.0 d1 export DB --remote --cwd Backend/cloudflare --output "$backup_path"
+   npx wrangler@4.170.0 d1 execute DB --remote --cwd Backend/cloudflare \
+     --command 'SELECT route_id, version, updated_at FROM current_timetables ORDER BY route_id'
+   ```
+
+6. 生成済み SQL を本番 D1 に取り込みます。通常のダイヤ変更はデータの取込で反映できます。
+
+   ```sh
+   npx wrangler@4.170.0 d1 execute DB --remote --cwd Backend/cloudflare --file /tmp/bustime-change.sql
+   ```
+
+7. D1 の現行版と件数を確認し、10分のキャッシュ反映を踏まえて API の全件・差分・ETag を確認します。失敗した場合も実際の現行版と停留所を読み返し、途中の状態を把握してから再試行します。変更経路の版と `updated_at`、未変更経路の維持、削除便の反映を作業記録に残します。
+
+FastAPI 管理画面で編集した運用データを移す場合は、手順3の SQL 生成を次に置き換えます。FastAPI と D1 のデータの差を確認してから取り込みます。
+
+```sh
+python3 -m Backend.cloudflare.publish \
+  --from-api https://bus-api.hr0101.dev/api/v1 --output /tmp/bustime-change.sql
+```
+
+運用上の変更をテストにも反映する場合は `Backend/seed.json` を更新し、`python3 -m Backend.generate_test_fixture` で iOS テストの fixture を再生成します。fixture は生成物として管理します。
+
+## 公開後の確認
+
+```sh
+npx wrangler@4.170.0 d1 execute DB --remote --cwd Backend/cloudflare \
+  --command 'SELECT route_id, version, updated_at, json_array_length(schedules) AS schedules, json_array_length(buses) AS trips FROM current_timetables ORDER BY route_id'
+curl -fsS https://bustime-timetable.hararyuto0101.workers.dev/health
+curl -i https://bustime-timetable.hararyuto0101.workers.dev/api/v1/routes
+curl -fsS https://bustime-timetable.hararyuto0101.workers.dev/api/v1/timetables/mansion-station
+curl -fsS 'https://bustime-timetable.hararyuto0101.workers.dev/api/v1/timetables/mansion-station/changes?since_version=1'
+```
+
+差分確認には更新前に記録した版番号を `since_version` に指定します。`/routes` の ETag を `If-None-Match` に入れて再確認し、未変更なら304になることも確認します。`X-Timetable-Cache` が `HIT` の応答は D1 の読み取りを省略しています。公開 API の GET／HEAD 以外は405を返します。`/health` は公開データの存在を D1 へ問い合わせる確認用のエンドポイントです。アプリの時刻表同期は `/api/v1/routes` を使用します。
+
+## 端末保存と更新確認
+
+| 層 | 動作 |
+| --- | --- |
+| 端末 | App Group の `Timetables/cache-v1.json` を即時表示。最後の成功した確認から6時間未満は自動通信を省略 |
+| 更新確認 | 6時間を過ぎた起動・前面復帰・回線復帰で ETag を確認。変更経路だけ版に応じて差分取得 |
+| 手動更新 | 端末側の6時間の待機を省略して確認。エッジキャッシュは利用 |
+| Worker | 完全な公開 API 応答をエッジごとに600秒保存。保存済み応答から304も返す |
+| D1 | キャッシュの初回アクセス、期限切れ、退避時に読み取り |
+
+変更検知と変更されたダイヤの取得を分けて、端末の通信量と D1 の読み取りを抑えます。初回や復旧時は必要な全件を受信します。差分は便の追加・変更・削除を持ち、運行日設定は経路単位で全件を返します。アプリは全変更経路を検証してから原子的に保存します。API 障害時は保存済みダイヤを利用できます。
+
+6時間が経過した瞬間にバックグラウンド通信を実行する処理はありません。ダイヤの公開から表示への反映は、エッジキャッシュとユーザーの起動・更新確認のタイミングに左右されます。
+
+## Worker の変更と新規環境
+
+Worker のロジックを変更した場合は、`node --check Backend/cloudflare/worker.mjs` とキャッシュ・ETag・差分の検証を行ってから配備します。
+
+```sh
+npx wrangler@4.170.0 deploy --cwd Backend/cloudflare
+```
+
+本番の初回公開時は、Wrangler に Worker スクリプトの書き込み権限が不足していたため、サインイン済み Cloudflare Dashboard のコード編集から同じソースを配備しました。CLI で権限エラーが出た場合は認証先と付与範囲を確認します。Dashboard を使う場合も `worker.mjs` と同じソースを貼り付け、`DB` が上記の D1 を指していることと、配備後の API 応答を確認します。
+
+別環境を新設するときは、その環境専用の D1 を作成し、対象を区別できる Wrangler 設定を用意します。マイグレーション、初期ダイヤ取込、Worker 配備、API 検証を順に実施します。スキーマ変更時は追加のマイグレーションで、既存の履歴とアプリとの互換性を扱います。本番へ適用する前にバックアップとローカルでの移行確認を行います。対象の確認後、次のコマンドで未適用のマイグレーションを実行します。
+
+```sh
+npx wrangler@4.170.0 d1 migrations apply DB --remote --cwd Backend/cloudflare
+```
+
+## 復旧
+
+ダイヤを戻すときは、戻したい内容の全経路 JSON を取込ツールへ渡し、変更経路の新しい版として公開します。既存履歴を残すことで、以前の版を持つ端末にも差分を返せます。
+
+DB 全体をバックアップから復元するときは、復元先と影響範囲を確認します。端末より版番号が小さくなった場合、アプリは必要な経路を全件取得します。差分履歴が見つからず API が404／422を返した場合も、全件取得へ切り替えます。復元後は D1 の現行版、API の内容、端末の表示をそれぞれ確認します。
+
+## AI エージェント向けの作業ルール
+
+- 作業前に本 README、`wrangler.jsonc`、`worker.mjs`、`publish.py` と iOS の `TimetableRepository` を確認し、対象がローカルか本番かをコマンドの `--local`／`--remote` まで含めて判断する。
+- 本番 D1 の最新状態を基準に変更する。初期 seed、従来の FastAPI、公開 API のキャッシュの関係を確認し、管理者間の更新競合も確認する。
+- 通常の更新は検証済み JSON から `publish.py` で SQL を生成し、ローカル確認と本番バックアップを経て適用する。全対応経路と編集対象外のデータを保持する。
+- 公開済み履歴は差分配信の基準として保持し、ダイヤ修正や取り消しは新しい版を追加する。スキーマ変更はマイグレーションとして記録する。
+- 経路・停留所・便・運行日の安定 ID、午前4時の運行日境界、途中停留所の時刻順序を保つ。対応経路を変える際はアプリ、seed、取込時の検証、テストをまとめて更新する。
+- Release のダイヤは API と端末キャッシュで扱い、テスト用ダイヤはサーバー seed から生成する。管理者の認証は運用端末で保持し、アプリには読み取り専用エンドポイントを設定する。
+- 自動確認の6時間、ETag、変更経路の差分取得、同時同期の集約、検証後の原子的保存、エッジの10分キャッシュを変更する際は、通信量と反映遅延への影響を README とテストにも反映する。
+- `updated_at` はデータの更新日時、`verifiedAt` は端末の確認日時として維持する。画面の最終更新表示は API のデータ更新日時を使う。
+- 本番への反映後は版番号、日時、件数、公開 API、キャッシュ応答を確認する。ダイヤの通常更新、Worker の配備、アプリの再ビルドと App Store 提出を、依頼された作業範囲に合わせて実施する。
