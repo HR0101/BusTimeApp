@@ -1,7 +1,7 @@
 {
   "name": "bustime-timetable",
   "main": "worker.mjs",
-  "compatibility_date": "2026-11-29",
+  "compatibility_date": "2026-12-03",
   "workers_dev": true,
   "preview_urls": false,
   "d1_databases": [
@@ -28,5 +28,11 @@
         "period": 60
       }
     }
-  ]
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true
+    }
+  }
 }
