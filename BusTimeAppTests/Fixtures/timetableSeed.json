@@ -5,7 +5,7 @@
       "route_id": "mansion-station",
       "route_name": "コロンブスシティ → 海浜幕張駅",
       "version": 1,
-      "updated_at": "2026-10-09T02:50:14.634706+00:00",
+      "updated_at": "2026-10-09T00:00:00.000000+00:00",
       "schedules": [
         {
           "id": "mansion-station-holiday",
@@ -986,7 +986,7 @@
       "route_id": "mansion-yokado",
       "route_name": "コロンブスシティ → ヨーカドー前",
       "version": 1,
-      "updated_at": "2026-10-09T02:50:14.634958+00:00",
+      "updated_at": "2026-10-09T00:00:00.000000+00:00",
       "schedules": [
         {
           "id": "mansion-yokado-holiday",
@@ -1202,7 +1202,7 @@
       "route_id": "station-mansion",
       "route_name": "海浜幕張駅 → コロンブスシティ",
       "version": 1,
-      "updated_at": "2026-10-09T02:50:14.634949+00:00",
+      "updated_at": "2026-10-09T00:00:00.000000+00:00",
       "schedules": [
         {
           "id": "station-mansion-holiday",
@@ -2218,7 +2218,7 @@
       "route_id": "station-yokado",
       "route_name": "海浜幕張駅 → ヨーカドー前",
       "version": 1,
-      "updated_at": "2026-10-09T02:50:14.634964+00:00",
+      "updated_at": "2026-10-09T00:00:00.000000+00:00",
       "schedules": [
         {
           "id": "station-yokado-holiday",
@@ -2399,7 +2399,7 @@
       "route_id": "yokado-mansion",
       "route_name": "ヨーカドー前 → コロンブスシティ",
       "version": 1,
-      "updated_at": "2026-10-09T02:50:14.634972+00:00",
+      "updated_at": "2026-10-09T00:00:00.000000+00:00",
       "schedules": [
         {
           "id": "yokado-mansion-holiday",
