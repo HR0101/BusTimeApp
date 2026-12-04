@@ -2,6 +2,8 @@
 
 本番アプリの配信先は Cloudflare Workers + D1 です。このディレクトリには、SQLite の永続 DB と FastAPI を使う既存の API・管理画面もあります。移行時のデータは5経路・115便です。初回起動時だけ`seed.json`を取り込みます。再起動時は既存DBを維持します。Cloudflare D1 にデータを移し、Workers から読み取り専用 API を提供する手順は [Cloudflare への配備](cloudflare/README.md) を参照してください。
 
+2026-12-05 に旧 Lightsail サーバーを停止し、公開ポートを全閉鎖しました。本番運用は Cloudflare のみです。以下の FastAPI はローカル確認・過去構成の参照用として保持し、通常運用では旧サーバーを起動しません。停止記録とデータの保管範囲は [旧サーバーの運用停止](deploy/README.md#旧サーバーの運用停止2026-12-05) を参照してください。
+
 FastAPI 管理画面の編集結果は、その FastAPI が接続する SQLite に保存されます。Cloudflare D1 への反映には [ダイヤ更新の取込手順](cloudflare/README.md#既存の本番-d1-でダイヤを更新する) が必要です。
 
 ## ローカルで起動
