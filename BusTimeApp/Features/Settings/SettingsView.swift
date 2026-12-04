@@ -77,6 +77,13 @@ struct SettingsView: View {
         .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
         .foregroundStyle(sky.inkSecondary)
         .fixedSize(horizontal: false, vertical: true)
+
+      VStack(alignment: .leading, spacing: 4) {
+        Link(L10n.Settings.weatherAttribution, destination: URL(string: "https://open-meteo.com/")!)
+        Link("CC BY 4.0", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
+      }
+      .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
+      .tint(sky.accentReadable)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .skyCard()
