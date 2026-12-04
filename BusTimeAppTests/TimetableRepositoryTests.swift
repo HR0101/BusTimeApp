@@ -81,8 +81,60 @@ struct TimetableRepositoryTests {
                                    cacheStore: cacheStore, nowProvider: { now }, connectionStream: connectionStream)
     }
 
+
+    @Test func freshDiskCacheAvoidsRequestsAcrossRestartsUntilSixHours() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let start = Date(timeIntervalSince1970: 1786496400)
+        _ = try await repository(cacheStore: store, now: start).refresh()
+        let original = try Data(contentsOf: store.url)
+        let restored = repository(cacheStore: store, now: start.addingTimeInterval(6 * 60 * 60 - 1))
+        let cached = try await restored.refresh()
+        #expect(cached.count == 5)
+        #expect(TimetableURLProtocol.state.requests.isEmpty)
+        #expect(try Data(contentsOf: store.url) == original)
+
+        let expired = repository(cacheStore: store, now: start.addingTimeInterval(6 * 60 * 60))
+        _ = try await expired.refresh()
+        #expect(TimetableURLProtocol.state.requests.count == 1)
+        #expect(TimetableURLProtocol.state.requests.first?.value(forHTTPHeaderField: "If-None-Match") == "\"catalog-1\"")
+        _ = try await expired.refresh()
+        #expect(TimetableURLProtocol.state.requests.count == 1)
+    }
+
+    @Test func manualRefreshChecksChangesEvenWithFreshCache() async throws {
+        let repo = repository()
+        _ = try await repo.refresh()
+        TimetableURLProtocol.state.changed = true
+        let cached = try await repo.refresh()
+        #expect(cached["mansion-station"]?.version == 1)
+        #expect(TimetableURLProtocol.state.requests.count == 6)
+        let updated = try await repo.refresh(force: true)
+        #expect(updated["mansion-station"]?.version == 2)
+        #expect(TimetableURLProtocol.state.requests.count == 8)
+    }
+
+
+    @Test @MainActor func displayedUpdateTimeUsesAPIRevisionAndStaysAfter304AndRestart() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let checkedAt = Date(timeIntervalSince1970: 1800000000)
+        let repo = repository(cacheStore: store, now: checkedAt)
+        let defaults = UserDefaults(suiteName: "TimetableUpdatedAt-" + UUID().uuidString)!
+        let model = HomeViewModel(defaults: defaults, timetableRepository: repo)
+        await model.refreshTimetables(force: true)
+        let apiDate = try Date.ISO8601FormatStyle().parse("2026-10-09T00:00:00Z")
+        #expect(model.timetableLastUpdatedAt == apiDate)
+        #expect(model.timetableLastUpdatedAt != checkedAt)
+        await model.refreshTimetables(force: true)
+        #expect(model.timetableLastUpdatedAt == apiDate)
+        let restored = repository(cacheStore: store, now: checkedAt)
+        let restartedModel = HomeViewModel(defaults: defaults, timetableRepository: restored)
+        #expect(restartedModel.timetableLastUpdatedAt == apiDate)
+    }
+
     @Test func initialDatabaseExactlyPreservesBundledTrips() async throws {
-        let snapshots = try await repository().refresh()
+        let snapshots = try await repository().refresh(force: true)
         #expect(snapshots.values.reduce(0) { $0 + $1.buses.count } == 115)
         for route in BusRoute.allCases {
             let snapshot = snapshots[route.origin.identifier + "-" + route.destination.identifier]!
@@ -96,12 +148,12 @@ struct TimetableRepositoryTests {
 
     @Test func refreshUsesETagThenOnlyChangedRouteDeltaIncludingDeletion() async throws {
         let repo = repository()
-        let initial = try await repo.refresh()
-        let unchanged = try await repo.refresh()
+        let initial = try await repo.refresh(force: true)
+        let unchanged = try await repo.refresh(force: true)
         #expect(unchanged["mansion-station"]?.version == 1)
         #expect(TimetableURLProtocol.state.requests.count == 7) // catalogue + five routes + 304 catalogue
         TimetableURLProtocol.state.changed = true
-        let updated = try await repo.refresh()
+        let updated = try await repo.refresh(force: true)
         #expect(updated["mansion-station"]?.version == 2)
         #expect(updated["mansion-station"]!.buses.count == initial["mansion-station"]!.buses.count - 1)
         #expect(updated["mansion-station"]!.buses.contains { $0.note == "API updated" })
@@ -117,16 +169,31 @@ struct TimetableRepositoryTests {
         defaults.removePersistentDomain(forName: "TimetableRepositoryTests")
         defer { defaults.removePersistentDomain(forName: "TimetableRepositoryTests") }
         let model = HomeViewModel(nowProvider: { date }, defaults: defaults, timetableRepository: repo)
-        await model.refreshTimetables()
+        await model.refreshTimetables(force: true)
         let before = model.currentFullTimetable.count
         TimetableURLProtocol.state.changed = true
-        await model.refreshTimetables()
+        await model.refreshTimetables(force: true)
         #expect(model.currentFullTimetable.count == before - 1)
         #expect(model.currentFullTimetable.contains { $0.note == "API updated" })
     }
 
+    @Test @MainActor func firstLaunchWithoutNetworkDoesNotInventDeparturesOrSuspension() async {
+        let repo = repository()
+        await repo.setConnection(online: false)
+        let saturday = AppCalendar.japan.date(from: DateComponents(year: 2026, month: 8, day: 15, hour: 10))!
+        let defaults = UserDefaults(suiteName: "FirstTimetableDownload-" + UUID().uuidString)!
+        let model = HomeViewModel(nowProvider: { saturday }, defaults: defaults, timetableRepository: repo)
+        await model.refreshTimetables(force: true)
+
+        #expect(!model.hasTimetableData)
+        #expect(model.searchResults.isEmpty)
+        #expect(model.holidayMessage == nil)
+        #expect(model.routeAvailabilityMessage == nil)
+        #expect(model.timetableSyncInfo.connection == .offline)
+    }
+
     @Test func specialSuspensionOverridesNormalWeekdayAndDoesNotRepeat() async throws {
-        let snapshots = try await repository().refresh()
+        let snapshots = try await repository().refresh(force: true)
         let seed = snapshots["mansion-station"]!
         let special = RemoteSchedule(id: "special", routeId: seed.routeId, kind: "special", serviceDate: "2026-08-12", validFrom: nil, validUntil: nil, isSuspended: true, priority: 10)
         let snapshot = TimetableSnapshot(schemaVersion: 1, routeId: seed.routeId, version: 2, updatedAt: seed.updatedAt, schedules: seed.schedules + [special], buses: seed.buses)
@@ -165,9 +232,9 @@ struct TimetableRepositoryTests {
         let store = temporaryCache()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
         let first = repository(cacheStore: store)
-        _ = try await first.refresh()
+        _ = try await first.refresh(force: true)
         TimetableURLProtocol.state.changed = true
-        let changed = try await first.refresh()
+        let changed = try await first.refresh(force: true)
         #expect(await first.info().didUpdate)
         let restored = repository(cacheStore: store)
         #expect(restored.initialCache?.snapshots["mansion-station"]?.version == 2)
@@ -180,7 +247,7 @@ struct TimetableRepositoryTests {
         #expect(model.currentFullTimetable.contains { $0.note == "API updated" })
         #expect(TimetableURLProtocol.state.requests.isEmpty)
         await restored.setConnection(online: false)
-        await model.refreshTimetables()
+        await model.refreshTimetables(force: true)
         #expect(model.timetableSyncInfo.connection == .offline)
         #expect(model.timetableSyncInfo.hasCache)
         #expect(TimetableURLProtocol.state.requests.isEmpty)
@@ -189,17 +256,17 @@ struct TimetableRepositoryTests {
     @Test func connectionFailurePreservesSavedDataAndRecoveryUsesDelta() async throws {
         let store = temporaryCache()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
-        _ = try await repository(cacheStore: store).refresh()
+        _ = try await repository(cacheStore: store).refresh(force: true)
         let original = try Data(contentsOf: store.url)
         let restored = repository(cacheStore: store)
         TimetableURLProtocol.state.offline = true
-        await #expect(throws: URLError.self) { try await restored.refresh() }
+        await #expect(throws: URLError.self) { try await restored.refresh(force: true) }
         #expect(await restored.info().connection == .offline)
         #expect(try Data(contentsOf: store.url) == original)
         TimetableURLProtocol.state.offline = false
         TimetableURLProtocol.state.changed = true
         await restored.setConnection(online: true)
-        let updated = try await restored.refresh()
+        let updated = try await restored.refresh(force: true)
         #expect(updated["mansion-station"]?.version == 2)
         #expect(TimetableURLProtocol.state.requests.last?.url?.query == "since_version=1")
         #expect(store.load(endpoint: URL(string: "https://timetable.test/api/v1")!)?.snapshots["mansion-station"]?.version == 2)
@@ -208,11 +275,11 @@ struct TimetableRepositoryTests {
     @Test func brokenCacheTriggersFullRefetchAndReplacement() async throws {
         let store = temporaryCache()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
-        _ = try await repository(cacheStore: store).refresh()
+        _ = try await repository(cacheStore: store).refresh(force: true)
         try Data("{corrupted".utf8).write(to: store.url)
         let restored = repository(cacheStore: store)
         #expect(restored.initialCache == nil)
-        let loaded = try await restored.refresh()
+        let loaded = try await restored.refresh(force: true)
         #expect(loaded.count == 5)
         #expect(TimetableURLProtocol.state.requests.count == 6)
         #expect(TimetableURLProtocol.state.requests.allSatisfy { $0.url?.query == nil })
@@ -224,15 +291,15 @@ struct TimetableRepositoryTests {
         let store = temporaryCache()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
         let repo = repository(cacheStore: store)
-        _ = try await repo.refresh()
+        _ = try await repo.refresh(force: true)
         let original = try Data(contentsOf: store.url)
         TimetableURLProtocol.state.changed = true
         TimetableURLProtocol.state.invalid = true
-        await #expect(throws: TimetableAPIError.self) { try await repo.refresh() }
+        await #expect(throws: TimetableAPIError.self) { try await repo.refresh(force: true) }
         #expect(await repo.info().connection == .unavailable)
         #expect(try Data(contentsOf: store.url) == original)
         TimetableURLProtocol.state.invalid = false
-        let recovered = try await repo.refresh()
+        let recovered = try await repo.refresh(force: true)
         #expect(recovered["mansion-station"]?.version == 2)
         #expect(TimetableURLProtocol.state.requests.last?.url?.query == "since_version=1")
     }
@@ -241,13 +308,13 @@ struct TimetableRepositoryTests {
         let store = temporaryCache()
         defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
         let before = Date(timeIntervalSince1970: 1786496400)
-        _ = try await repository(cacheStore: store, now: before).refresh()
+        _ = try await repository(cacheStore: store, now: before).refresh(force: true)
         let after = before.addingTimeInterval(4 * 24 * 60 * 60)
         let restored = repository(cacheStore: store, now: after)
         let stale = await restored.info()
         #expect(stale.isStale(at: before.addingTimeInterval(3 * 24 * 60 * 60)))
         #expect(!stale.isStale(at: before.addingTimeInterval(3 * 24 * 60 * 60 - 1)))
-        _ = try await restored.refresh()
+        _ = try await restored.refresh(force: true)
         #expect(TimetableURLProtocol.state.requests.count == 1)
         #expect(TimetableURLProtocol.state.requests.first?.value(forHTTPHeaderField: "If-None-Match") == "\"catalog-1\"")
         #expect(await restored.info().verifiedAt == after)

@@ -6,7 +6,7 @@ struct TimetableSyncBanner: View {
     @ObservedObject var viewModel: HomeViewModel
 
     private var info: TimetableSyncInfo { viewModel.timetableSyncInfo }
-    private var fallbackText: String { info.hasCache ? L10n.Sync.savedTimetable : L10n.Sync.bundledTimetable }
+    private var fallbackText: String { info.hasCache ? L10n.Sync.savedTimetable : L10n.Sync.noTimetable }
 
     var body: some View {
         if viewModel.hasTimetableAPI {
@@ -28,7 +28,7 @@ struct TimetableSyncBanner: View {
                     }
                 }
 
-                if let date = info.verifiedAt {
+                if let date = viewModel.timetableLastUpdatedAt {
                     Text(L10n.Sync.lastUpdated(date.formatted(date: .abbreviated, time: .shortened)))
                         .accessibilityIdentifier("timetable-last-updated")
                 } else if info.connection == .cached || info.connection == .syncing {
@@ -43,7 +43,7 @@ struct TimetableSyncBanner: View {
               }
               Spacer(minLength: 0)
               Button {
-                  Task { await viewModel.refreshTimetables() }
+                  Task { await viewModel.refreshTimetables(force: true) }
               } label: {
                   Image(systemName: "arrow.clockwise")
                       .frame(minWidth: SkyMetrics.minimumTapSize, minHeight: SkyMetrics.minimumTapSize)

@@ -75,6 +75,8 @@ enum BusRoute: String, CaseIterable {
     }
   }
 
+  var timetableID: String { origin.identifier + "-" + destination.identifier }
+
   var guidance: String {
     switch self {
     case .stationToMansion:
@@ -103,13 +105,36 @@ enum BusSchedule {
   /// 現在地から停留所を選ぶときに、離れていても選ぶ距離の上限です。
   static let maxAutoRouteDistance: CLLocationDistance = 1_500
 
-  /// 全経路の時刻表です。
-  static let timetables: [BusRoute: [Bus]] = makeTimetables()
-
-  /// その経路の時刻表です。
-  static func timetable(for route: BusRoute) -> [Bus] {
-    timetables[route] ?? []
+  static var usesTestTimetable: Bool {
+    #if DEBUG
+    let process = ProcessInfo.processInfo
+    return process.arguments.contains("-UITestResetState")
+      || process.environment["XCTestConfigurationFilePath"] != nil
+      || NSClassFromString("XCTestCase") != nil
+    #else
+    return false
+    #endif
   }
+
+  /// Test runs share the timetable fixture with the API tests.
+  static func timetable(for route: BusRoute) -> [Bus] {
+    #if DEBUG
+    if usesTestTimetable { return testTimetables[route.timetableID] ?? [] }
+    #endif
+    return []
+  }
+
+  #if DEBUG
+  private static let testTimetables: [String: [Bus]] = {
+    struct Fixture: Decodable { let snapshots: [TimetableSnapshot] }
+    let decoder = JSONDecoder()
+    decoder.keyDecodingStrategy = .convertFromSnakeCase
+    guard let url = Bundle.main.url(forResource: "timetableSeed", withExtension: "json"),
+          let data = try? Data(contentsOf: url),
+          let fixture = try? decoder.decode(Fixture.self, from: data) else { return [:] }
+    return Dictionary(uniqueKeysWithValues: fixture.snapshots.map { ($0.routeId, $0.buses.map(\.bus)) })
+  }()
+  #endif
 
   // MARK: - 次の便を探す
 
@@ -122,9 +147,26 @@ enum BusSchedule {
     on route: BusRoute,
     from now: Date,
     limit: Int,
-    calendar: Calendar = AppCalendar.japan
+    calendar: Calendar = AppCalendar.japan,
+    snapshot: TimetableSnapshot? = nil
   ) -> [UpcomingBus] {
-    timetable(for: route)
+    guard limit > 0 else { return [] }
+    if let snapshot,
+       let firstDay = BusNotificationTimeCalculator.serviceDayStart(for: now, calendar: calendar) {
+      var departures: [UpcomingBus] = []
+      for offset in 0...14 {
+        guard let day = calendar.date(byAdding: .day, value: offset, to: firstDay) else { continue }
+        for bus in snapshot.timetable(on: day, calendar: calendar) {
+          guard let date = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
+            for: bus.departure, from: day, calendar: calendar
+          ), date > now else { continue }
+          departures.append(UpcomingBus(bus: bus, departureDate: date))
+          if departures.count == limit { return departures }
+        }
+      }
+      return departures
+    }
+    return timetable(for: route)
       .compactMap { bus -> UpcomingBus? in
         guard let date = BusNotificationTimeCalculator.nextDepartureDate(
           for: bus.departure,
@@ -229,162 +271,5 @@ enum BusSchedule {
       : BusRoute.route(from: preferredPartner, to: homeStop)
 
     return preferred ?? (isOutbound ? .mansionToStation : .stationToMansion)
-  }
-
-  // MARK: - 時刻表そのもの
-
-  private static func makeTimetables() -> [BusRoute: [Bus]] {
-    var timetables: [BusRoute: [Bus]] = [:]
-
-    let columbusCity = "コロンブスシティ"
-    let station = "海浜幕張駅"
-    let yokado = "ヨーカドー前"
-    let shoppingNote = L10n.BusNote.shopping
-    let viaYokadoNote = L10n.BusNote.viaYokado
-    let viaStationNote = L10n.BusNote.viaStation
-
-    let shoppingRows = [
-        (columbus: "9:30", station: "9:38", yokado: "9:46", columbusReturn: "9:53"),
-        (columbus: "10:30", station: "10:38", yokado: "10:46", columbusReturn: "10:53"),
-        (columbus: "11:30", station: "11:38", yokado: "11:46", columbusReturn: "11:53"),
-        (columbus: "13:30", station: "13:38", yokado: "13:46", columbusReturn: "13:53"),
-        (columbus: "14:30", station: "14:38", yokado: "14:46", columbusReturn: "14:53"),
-        (columbus: "15:30", station: "15:38", yokado: "15:46", columbusReturn: "15:53"),
-        (columbus: "16:30", station: "16:38", yokado: "16:46", columbusReturn: "16:53")
-    ]
-
-    func directBus(_ departure: String, _ arrival: String, from origin: String, to destination: String, note: String? = nil) -> Bus {
-        Bus(departure: departure, arrival: arrival, originName: origin, destinationName: destination, note: note)
-    }
-
-    func shoppingBusToStation(_ row: (columbus: String, station: String, yokado: String, columbusReturn: String)) -> Bus {
-        directBus(row.columbus, row.station, from: columbusCity, to: station, note: shoppingNote)
-    }
-
-    func shoppingBusStationToMansion(_ row: (columbus: String, station: String, yokado: String, columbusReturn: String)) -> Bus {
-        Bus(stops: [
-            BusStopTime(name: station, time: row.station),
-            BusStopTime(name: yokado, time: row.yokado),
-            BusStopTime(name: columbusCity, time: row.columbusReturn)
-        ], note: viaYokadoNote)
-    }
-
-    timetables[.mansionToStation] = [
-        directBus("6:03", "6:11", from: columbusCity, to: station),
-        directBus("6:30", "6:38", from: columbusCity, to: station),
-        directBus("6:40", "6:48", from: columbusCity, to: station),
-        directBus("6:50", "6:58", from: columbusCity, to: station),
-        directBus("7:00", "7:08", from: columbusCity, to: station),
-        directBus("7:10", "7:18", from: columbusCity, to: station),
-        directBus("7:20", "7:28", from: columbusCity, to: station),
-        directBus("7:30", "7:38", from: columbusCity, to: station),
-        directBus("7:40", "7:48", from: columbusCity, to: station),
-        directBus("7:50", "7:58", from: columbusCity, to: station),
-        directBus("8:00", "8:08", from: columbusCity, to: station),
-        directBus("8:10", "8:18", from: columbusCity, to: station),
-        directBus("8:20", "8:28", from: columbusCity, to: station),
-        directBus("8:30", "8:38", from: columbusCity, to: station),
-        directBus("8:40", "8:48", from: columbusCity, to: station),
-        directBus("9:00", "9:08", from: columbusCity, to: station),
-        shoppingBusToStation(shoppingRows[0]),
-        directBus("10:00", "10:08", from: columbusCity, to: station),
-        shoppingBusToStation(shoppingRows[1]),
-        directBus("11:00", "11:08", from: columbusCity, to: station),
-        shoppingBusToStation(shoppingRows[2]),
-        directBus("13:00", "13:08", from: columbusCity, to: station),
-        shoppingBusToStation(shoppingRows[3]),
-        directBus("14:00", "14:08", from: columbusCity, to: station),
-        shoppingBusToStation(shoppingRows[4]),
-        directBus("15:00", "15:08", from: columbusCity, to: station),
-        shoppingBusToStation(shoppingRows[5]),
-        directBus("16:00", "16:08", from: columbusCity, to: station),
-        shoppingBusToStation(shoppingRows[6]),
-        directBus("17:04", "17:11", from: columbusCity, to: station),
-        directBus("17:37", "17:44", from: columbusCity, to: station),
-        directBus("18:02", "18:09", from: columbusCity, to: station),
-        directBus("18:19", "18:26", from: columbusCity, to: station),
-        directBus("18:37", "18:44", from: columbusCity, to: station),
-        directBus("19:01", "19:08", from: columbusCity, to: station),
-        directBus("19:20", "19:27", from: columbusCity, to: station),
-        directBus("19:39", "19:46", from: columbusCity, to: station),
-        directBus("19:59", "20:06", from: columbusCity, to: station),
-        directBus("20:17", "20:24", from: columbusCity, to: station),
-        directBus("20:51", "20:58", from: columbusCity, to: station),
-        directBus("21:08", "21:15", from: columbusCity, to: station),
-        directBus("21:55", "22:02", from: columbusCity, to: station),
-        directBus("22:19", "22:26", from: columbusCity, to: station),
-        directBus("22:37", "22:44", from: columbusCity, to: station),
-        directBus("23:06", "23:13", from: columbusCity, to: station),
-        directBus("23:38", "23:45", from: columbusCity, to: station),
-        directBus("0:04", "0:11", from: columbusCity, to: station)
-    ]
-
-    timetables[.stationToMansion] = [
-        directBus("6:11", "6:18", from: station, to: columbusCity),
-        directBus("6:38", "6:45", from: station, to: columbusCity),
-        directBus("6:48", "6:55", from: station, to: columbusCity),
-        directBus("6:58", "7:05", from: station, to: columbusCity),
-        directBus("7:08", "7:15", from: station, to: columbusCity),
-        directBus("7:18", "7:25", from: station, to: columbusCity),
-        directBus("7:28", "7:35", from: station, to: columbusCity),
-        directBus("7:38", "7:45", from: station, to: columbusCity),
-        directBus("7:48", "7:55", from: station, to: columbusCity),
-        directBus("7:58", "8:05", from: station, to: columbusCity),
-        directBus("8:08", "8:15", from: station, to: columbusCity),
-        directBus("8:18", "8:25", from: station, to: columbusCity),
-        directBus("8:28", "8:35", from: station, to: columbusCity),
-        directBus("8:48", "8:55", from: station, to: columbusCity),
-        shoppingBusStationToMansion(shoppingRows[0]),
-        directBus("10:08", "10:16", from: station, to: columbusCity),
-        shoppingBusStationToMansion(shoppingRows[1]),
-        directBus("11:08", "11:16", from: station, to: columbusCity),
-        shoppingBusStationToMansion(shoppingRows[2]),
-        directBus("13:08", "13:16", from: station, to: columbusCity),
-        shoppingBusStationToMansion(shoppingRows[3]),
-        directBus("14:08", "14:16", from: station, to: columbusCity),
-        shoppingBusStationToMansion(shoppingRows[4]),
-        directBus("15:08", "15:16", from: station, to: columbusCity),
-        shoppingBusStationToMansion(shoppingRows[5]),
-        directBus("16:08", "16:16", from: station, to: columbusCity),
-        shoppingBusStationToMansion(shoppingRows[6]),
-        directBus("17:12", "17:19", from: station, to: columbusCity),
-        directBus("17:46", "17:53", from: station, to: columbusCity),
-        directBus("18:11", "18:18", from: station, to: columbusCity),
-        directBus("18:28", "18:35", from: station, to: columbusCity),
-        directBus("18:46", "18:53", from: station, to: columbusCity),
-        directBus("19:10", "19:17", from: station, to: columbusCity),
-        directBus("19:29", "19:36", from: station, to: columbusCity),
-        directBus("19:48", "19:55", from: station, to: columbusCity),
-        directBus("20:08", "20:15", from: station, to: columbusCity),
-        directBus("20:26", "20:33", from: station, to: columbusCity),
-        directBus("20:43", "20:50", from: station, to: columbusCity),
-        directBus("21:00", "21:07", from: station, to: columbusCity),
-        directBus("21:17", "21:24", from: station, to: columbusCity),
-        directBus("21:39", "21:46", from: station, to: columbusCity),
-        directBus("22:04", "22:11", from: station, to: columbusCity),
-        directBus("22:28", "22:35", from: station, to: columbusCity),
-        directBus("22:46", "22:53", from: station, to: columbusCity),
-        directBus("23:15", "23:22", from: station, to: columbusCity),
-        directBus("23:47", "23:54", from: station, to: columbusCity),
-        directBus("0:13", "0:19", from: station, to: columbusCity)
-    ]
-
-    timetables[.mansionToYokado] = shoppingRows.map { row in
-        Bus(stops: [
-            BusStopTime(name: columbusCity, time: row.columbus),
-            BusStopTime(name: station, time: row.station),
-            BusStopTime(name: yokado, time: row.yokado)
-        ], note: viaStationNote)
-    }
-
-    timetables[.stationToYokado] = shoppingRows.map { row in
-        directBus(row.station, row.yokado, from: station, to: yokado, note: shoppingNote)
-    }
-
-    timetables[.yokadoToMansion] = shoppingRows.map { row in
-        directBus(row.yokado, row.columbusReturn, from: yokado, to: columbusCity, note: shoppingNote)
-    }
-
-    return timetables
   }
 }

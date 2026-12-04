@@ -58,7 +58,7 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published private(set) var timetableSyncInfo = TimetableSyncInfo()
     private var remoteTimetables: [String: TimetableSnapshot] = [:]
     private let timetableRepository: TimetableRepository?
-    private var allTimetables: [Route: [Bus]] = [:] // 全ルートの時刻表データ
+    private var loadedTimetablesThisSession = false
     private var timer: AnyCancellable?              // カウントダウン用のタイマー
     
     private var currentActivity: Activity<BusActivityAttributes>? = nil
@@ -200,7 +200,6 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
         self.availabilityReferenceDate = nowProvider()
         super.init()
-        setupTimetables() // 時刻表データを準備する
 
         // 手動で選んだ経路はアプリを開き直すと解除されます。
         // ウィジェットにだけ古い選択が残らないよう、同じところで消しておきます。
@@ -597,19 +596,19 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         selectedDestination = route.destination
     }
     
-    // 時刻表はウィジェットとも共有するため、`BusSchedule` から受け取ります。
-    private func setupTimetables() {
-        allTimetables = BusSchedule.timetables
-    }
-
     @MainActor
-    func refreshTimetables() async {
+    func refreshTimetables(force: Bool = false) async {
         guard let timetableRepository else { return }
         timetableSyncInfo.connection = .syncing
         do {
-            remoteTimetables = try await timetableRepository.refresh()
+            remoteTimetables = try await timetableRepository.refresh(force: force)
             refreshRouteAvailability()
             performSearch()
+            let info = await timetableRepository.info()
+            if info.connection == .current && (!loadedTimetablesThisSession || info.didUpdate) {
+                loadedTimetablesThisSession = true
+                SharedAppData.reloadWidgets()
+            }
         } catch {
             // Keep the last validated timetable (or bundled fallback) on server failure.
             AppLogger.timetable.error("Timetable refresh failed: \(String(describing: error), privacy: .public)")
@@ -617,7 +616,18 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         timetableSyncInfo = await timetableRepository.info()
     }
 
+    /// Latest data revision reported by the API, independent of local sync time.
+    var timetableLastUpdatedAt: Date? {
+        let fractional = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        let wholeSeconds = Date.ISO8601FormatStyle()
+        return remoteTimetables.values.compactMap { snapshot in
+            (try? fractional.parse(snapshot.updatedAt)) ?? (try? wholeSeconds.parse(snapshot.updatedAt))
+        }.max()
+    }
+
     var hasTimetableAPI: Bool { timetableRepository != nil }
+    private var usesTestTimetable: Bool { timetableRepository == nil && BusSchedule.usesTestTimetable }
+    var hasTimetableData: Bool { !remoteTimetables.isEmpty || usesTestTimetable }
 
     @MainActor
     func watchTimetableConnectivity() async {
@@ -630,10 +640,15 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
     }
 
+    func timetableSnapshot(for route: Route) -> TimetableSnapshot? {
+        remoteTimetables[route.timetableID]
+    }
+
     private func timetable(for route: Route, on date: Date) -> [Bus] {
-        let id = route.origin.identifier + "-" + route.destination.identifier
-        if let snapshot = remoteTimetables[id] { return snapshot.timetable(on: date, calendar: calendar) }
-        return allTimetables[route] ?? []
+        if let snapshot = timetableSnapshot(for: route) {
+            return snapshot.timetable(on: date, calendar: calendar)
+        }
+        return usesTestTimetable ? BusSchedule.timetable(for: route) : []
     }
 
     private var timetableServiceDate: Date {
@@ -786,7 +801,9 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
             }
         }
         updateSearchCriteriaDescription() // 検索条件の表示を更新します。
-        if searchResults.isEmpty {
+        if !hasTimetableData {
+            searchResultDescription = L10n.Sync.noTimetable
+        } else if searchResults.isEmpty {
             searchResultDescription = L10n.Search.noResults
         } else if !selectedDayHasService {
             searchResultDescription = L10n.Search.resultCountSuspended(searchResults.count)
@@ -871,7 +888,8 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private func initialArrivalDeadline(from currentDate: Date) -> Date {
         let defaultDeadline = currentDate.addingTimeInterval(Self.initialArrivalLeadTime)
-        let earliestArrival = (allTimetables[selectedRoute] ?? []).compactMap { bus -> Date? in
+        let serviceDate = serviceDayStart(for: currentDate) ?? currentDate
+        let earliestArrival = timetable(for: selectedRoute, on: serviceDate).compactMap { bus -> Date? in
             guard let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
                 for: bus.departure, from: currentDate, calendar: calendar
             ), departure > currentDate,
@@ -953,7 +971,7 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
             }
             return nil
         }
-        return BusServiceCalendar.suspensionReason(for: date, calendar: calendar)
+        return usesTestTimetable ? BusServiceCalendar.suspensionReason(for: date, calendar: calendar) : nil
     }
 
     /// 深夜0〜3時台に、暦の上での今日の始発から探し直すべきかどうかです。
@@ -1048,7 +1066,7 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     /// 選んでいる運行日に運行があるかどうかです。
     var selectedDayHasService: Bool {
-        suspensionReason(for: timetableServiceDate) == nil
+        hasTimetableData && suspensionReason(for: timetableServiceDate) == nil
     }
 
     /// 今日の便を見ているかどうかです。

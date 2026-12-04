@@ -23,7 +23,13 @@ struct NextBusIntent: AppIntent {
 
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<Date> {
-    guard let answer = NextBusAnswer.answer(for: route?.route, at: Date()) else {
+    let now = Date()
+    let resolvedRoute = route?.route ?? ShortcutRouteResolver.automaticRoute(at: now)
+    let cache = TimetableCacheStore.shared?.load() ?? TimetableCacheStore.standard.load()
+    guard let snapshot = cache?.snapshots[resolvedRoute.timetableID] else {
+      throw ShortcutActionError.failed(L10n.Sync.openAppToSync)
+    }
+    guard let answer = NextBusAnswer.answer(for: resolvedRoute, at: now, snapshot: snapshot) else {
       throw ShortcutActionError.failed(L10n.Shortcut.noService)
     }
     return .result(value: answer.departureDate, dialog: IntentDialog(stringLiteral: answer.text))
@@ -42,13 +48,14 @@ enum NextBusAnswer {
 
   /// 指定した経路の次の便について答えます。経路を指定しなければアプリと同じ判断で決めます。
   /// どの経路にも次の便がなければnilを返します。
-  static func answer(for route: BusRoute?, at now: Date) -> Answer? {
+  static func answer(for route: BusRoute?, at now: Date, snapshot: TimetableSnapshot? = nil) -> Answer? {
     let route = route ?? ShortcutRouteResolver.automaticRoute(at: now)
 
     guard let next = BusSchedule.upcomingDepartures(
       on: route,
       from: now,
-      limit: 1
+      limit: 1,
+      snapshot: snapshot
     ).first else {
       return nil
     }

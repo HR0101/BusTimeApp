@@ -145,6 +145,8 @@ actor TimetableRepository {
         if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "TimetableAPIBaseURL"),
            ProcessInfo.processInfo.arguments.indices.contains(index + 1) {
             endpoint = ProcessInfo.processInfo.arguments[index + 1]
+        } else if BusSchedule.usesTestTimetable && !ProcessInfo.processInfo.arguments.contains("-UITestTimetableOffline") {
+            return nil
         }
         #endif
         guard let endpoint, let url = URL(string: endpoint), url.host != nil else { return nil }
@@ -158,11 +160,13 @@ actor TimetableRepository {
         #else
         let offline = false
         #endif
-        return TimetableRepository(baseURL: url, cacheStore: .standard,
+        let store = TimetableCacheStore.shared ?? .standard
+        let previousCache = store.load() ?? TimetableCacheStore.standard.load()
+        return TimetableRepository(baseURL: url, cacheStore: store, fallbackCache: previousCache,
                                    nowProvider: { AppDate.now() }, monitorConnection: !offline, initiallyOnline: !offline)
     }
 
-    init(baseURL: URL, session: URLSession = .shared, cacheStore: TimetableCacheStore? = nil,
+    init(baseURL: URL, session: URLSession = .shared, cacheStore: TimetableCacheStore? = nil, fallbackCache: TimetableCache? = nil,
          nowProvider: @escaping @Sendable () -> Date = { Date() }, monitorConnection: Bool = false, initiallyOnline: Bool = true,
          connectionStream: AsyncStream<Bool>? = nil) {
         self.baseURL = baseURL
@@ -171,11 +175,12 @@ actor TimetableRepository {
         self.nowProvider = nowProvider
         self.isOnline = initiallyOnline
         let cache = cacheStore?.load(endpoint: baseURL)
-        self.initialCache = cache
+            ?? fallbackCache.flatMap { $0.endpoint == baseURL.absoluteString ? $0 : nil }
+        self.initialCache = cache ?? fallbackCache
         self.snapshots = cache?.snapshots ?? [:]
         self.catalogETag = cache?.catalogETag
         self.syncInfo = TimetableSyncInfo(connection: initiallyOnline ? .cached : .offline,
-                                          verifiedAt: cache?.verifiedAt, hasCache: cache != nil)
+                                          verifiedAt: initialCache?.verifiedAt, hasCache: initialCache != nil)
         var continuation: AsyncStream<Bool>.Continuation!
         if let connectionStream { connectionUpdates = connectionStream }
         else { connectionUpdates = AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation = $0 } }
@@ -200,9 +205,21 @@ actor TimetableRepository {
 
     func info() -> TimetableSyncInfo { syncInfo }
 
-    func refresh() async throws -> [String: TimetableSnapshot] {
+    func refresh(force: Bool = false) async throws -> [String: TimetableSnapshot] {
         if let inFlight { return try await inFlight.value }
-        guard isOnline else { syncInfo.connection = .offline; return snapshots }
+        guard isOnline else {
+            syncInfo.connection = .offline
+            return snapshots.isEmpty ? initialCache?.snapshots ?? [:] : snapshots
+        }
+        // Persisted verification time also throttles checks after an app restart.
+        if !force, !snapshots.isEmpty, let verifiedAt = syncInfo.verifiedAt {
+            let age = nowProvider().timeIntervalSince(verifiedAt)
+            if age >= 0 && age < 6 * 60 * 60 {
+                syncInfo.connection = .cached
+                syncInfo.didUpdate = false
+                return snapshots
+            }
+        }
         syncInfo.connection = .syncing
         syncInfo.didUpdate = false
         let task = Task { try await self.fetchUpdates() }
@@ -247,7 +264,7 @@ actor TimetableRepository {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let catalog = try decoder.decode(Catalog.self, from: data)
-        let knownRoutes = BusRoute.allCases.map { $0.origin.identifier + "-" + $0.destination.identifier }
+        let knownRoutes = BusRoute.allCases.map(\.timetableID)
         guard catalog.schemaVersion == 1, Set(catalog.routes.map(\.id)).isSuperset(of: knownRoutes) else {
             throw TimetableAPIError.invalidData
         }
@@ -255,28 +272,39 @@ actor TimetableRepository {
         var updated = snapshots
         for route in catalog.routes where knownRoutes.contains(route.id) && snapshots[route.id]?.version != route.version {
             let previous = snapshots[route.id]
-            let useDelta = previous != nil && previous!.version < route.version
-            var url = baseURL.appendingPathComponent("timetables/\(route.id)")
-            if useDelta {
-                url.appendPathComponent("changes")
-                var components = URLComponents(url: url, resolvingAgainstBaseURL: false)!
-                components.queryItems = [URLQueryItem(name: "since_version", value: String(previous!.version))]
-                url = components.url!
+            let url = baseURL.appendingPathComponent("timetables/\(route.id)")
+            let snapshot: TimetableSnapshot
+            if let previous, previous.version < route.version,
+               var delta = URLComponents(url: url.appendingPathComponent("changes"), resolvingAgainstBaseURL: false) {
+                delta.queryItems = [URLQueryItem(name: "since_version", value: String(previous.version))]
+                guard let deltaURL = delta.url else { throw TimetableAPIError.invalidData }
+                let (body, status) = try await requestTimetable(deltaURL)
+                if status == 422 || status == 404 {
+                    let (full, fullStatus) = try await requestTimetable(url)
+                    guard fullStatus == 200 else { throw TimetableAPIError.status(fullStatus) }
+                    snapshot = try decoder.decode(TimetableSnapshot.self, from: full)
+                } else {
+                    guard status == 200 else { throw TimetableAPIError.status(status) }
+                    snapshot = try decoder.decode(TimetableDelta.self, from: body).applying(to: previous)
+                }
+            } else {
+                let (body, status) = try await requestTimetable(url)
+                guard status == 200 else { throw TimetableAPIError.status(status) }
+                snapshot = try decoder.decode(TimetableSnapshot.self, from: body)
             }
-            var tripRequest = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-            tripRequest.timeoutInterval = 15
-            let (body, result) = try await session.data(for: tripRequest)
-            guard let http = result as? HTTPURLResponse, http.statusCode == 200 else {
-                throw TimetableAPIError.status((result as? HTTPURLResponse)?.statusCode ?? 0)
-            }
-            let snapshot = try useDelta
-                ? decoder.decode(TimetableDelta.self, from: body).applying(to: previous!)
-                : decoder.decode(TimetableSnapshot.self, from: body)
             try snapshot.validate(expectedRoute: route.id)
             updated[route.id] = snapshot
         }
         let changed = !snapshots.isEmpty && updated.contains { snapshots[$0.key]?.version != $0.value.version }
         try accept(updated, etag: response.value(forHTTPHeaderField: "ETag"), changed: changed)
         return snapshots
+    }
+
+    private func requestTimetable(_ url: URL) async throws -> (Data, Int) {
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.timeoutInterval = 15
+        let (data, response) = try await session.data(for: request)
+        guard let response = response as? HTTPURLResponse else { throw TimetableAPIError.invalidData }
+        return (data, response.statusCode)
     }
 }
