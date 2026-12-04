@@ -567,8 +567,10 @@ public enum L10n {
     public static var appearanceLight: String { String(localized: "settings.appearanceLight") }
     /// ダーク
     public static var appearanceDark: String { String(localized: "settings.appearanceDark") }
-    /// 海浜幕張駅の周辺で雨が降っているときは、背景にも雨が降ります。天気の情報は Open-Meteo から取得しています。
+    /// 海浜幕張駅付近の天気をもとに、雨や雲などを背景に描きます。
     public static var weatherNotice: String { String(localized: "settings.weatherNotice") }
+    /// 天気データ提供：Open-Meteo
+    public static var weatherAttribution: String { String(localized: "settings.weatherAttribution") }
     /// 天気は%@に更新しました
     public static func weatherUpdated(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "settings.weatherUpdated"), arg0)

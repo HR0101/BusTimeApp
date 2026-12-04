@@ -8,12 +8,25 @@
 	<key>NSPrivacyTrackingDomains</key>
 	<array/>
 	<!--
-		外部へ送るデータはありません。
+		時刻表と天気のAPIは、運用や不正利用防止のために接続元IPアドレスなどを通信ログに記録する場合があります。
 		現在地は最寄りの停留所を選ぶために端末の中だけで使い、送信しません。
 		天気は固定の座標（海浜幕張駅）で問い合わせるため、利用者の位置は含みません。
 	-->
 	<key>NSPrivacyCollectedDataTypes</key>
-	<array/>
+	<array>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeOtherDiagnosticData</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<true/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSPrivacyAccessedAPITypes</key>
 	<array>
 		<dict>
