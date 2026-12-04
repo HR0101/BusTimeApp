@@ -400,7 +400,7 @@ struct ContentView: View {
       .frame(maxWidth: SkyMetrics.contentMaxWidth)
       .frame(maxWidth: .infinity)
     }
-    .refreshable { await viewModel.refreshTimetables() }
+    .refreshable { await viewModel.refreshTimetables(force: true) }
   }
 
   /// 便の情報をまとめたカードです。
@@ -430,7 +430,7 @@ struct ContentView: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .skyCard(padding: 20)
-    } else {
+    } else if viewModel.hasTimetableData {
       NoticeCard(
         title: L10n.Result.emptyTitle,
         message: L10n.Result.emptyMessage,
@@ -605,7 +605,12 @@ struct ContentView: View {
     let now = AppDate.now()
 
     let bus: Bus
-    switch ShortcutBusSelector.select(on: route, minutesBefore: minutesBefore, now: now) {
+    switch ShortcutBusSelector.select(
+      on: route,
+      minutesBefore: minutesBefore,
+      now: now,
+      snapshot: viewModel.timetableSnapshot(for: route)
+    ) {
     case let .success(selectedBus):
       bus = selectedBus
     case let .failure(failure):

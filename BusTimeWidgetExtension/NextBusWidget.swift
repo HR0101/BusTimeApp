@@ -44,8 +44,10 @@ struct NextBusEntry: TimelineEntry {
   let isFromLocation: Bool
   /// これから出発する便です。早い順に入ります。
   let departures: [BusSchedule.UpcomingBus]
+  let needsTimetable: Bool
 
   var next: BusSchedule.UpcomingBus? { departures.first }
+  var emptyMessage: String { needsTimetable ? L10n.Sync.openAppToSync : L10n.Widget.noService }
   var following: BusSchedule.UpcomingBus? {
     departures.count > 1 ? departures[1] : nil
   }
@@ -57,7 +59,8 @@ struct NextBusEntry: TimelineEntry {
       date: date,
       route: route,
       isFromLocation: false,
-      departures: BusSchedule.upcomingDepartures(on: route, from: date, limit: 2)
+      departures: [],
+      needsTimetable: true
     )
   }
 }
@@ -115,7 +118,8 @@ struct NextBusProvider: TimelineProvider {
             date: step == 0 ? now : date,
             route: entry.route,
             isFromLocation: entry.isFromLocation,
-            departures: Array(remaining.prefix(2))
+            departures: Array(remaining.prefix(2)),
+            needsTimetable: entry.needsTimetable
           )
         )
       }
@@ -125,7 +129,9 @@ struct NextBusProvider: TimelineProvider {
       }
 
       // 用意した分を出しきったら、そこで作り直してもらいます。
-      let reloadDate = entries.last?.date ?? now.addingTimeInterval(60 * 60)
+      let reloadDate = departures.isEmpty
+        ? now.addingTimeInterval(60 * 60)
+        : max(entries.last?.date ?? now, now.addingTimeInterval(60))
       completion(Timeline(entries: entries, policy: .after(reloadDate)))
     }
   }
@@ -144,17 +150,20 @@ struct NextBusProvider: TimelineProvider {
       preferredPartner: SharedAppData.preferredPartnerStop
     )
 
+    let snapshot = TimetableCacheStore.shared?.load()?.snapshots[route.timetableID]
     let departures = BusSchedule.upcomingDepartures(
       on: route,
       from: date,
-      limit: Self.plannedDepartureCount
+      limit: Self.plannedDepartureCount,
+      snapshot: snapshot
     )
 
     let entry = NextBusEntry(
       date: date,
       route: route,
       isFromLocation: manualRoute == nil && location != nil,
-      departures: Array(departures.prefix(2))
+      departures: Array(departures.prefix(2)),
+      needsTimetable: snapshot == nil
     )
     return (entry, departures)
   }

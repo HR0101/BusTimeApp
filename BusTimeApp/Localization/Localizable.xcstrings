@@ -4875,29 +4875,6 @@
         }
       }
     },
-    "sync.bundledTimetable": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Showing the bundled timetable"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "同梱の時刻表を表示しています"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "正在显示应用内置时刻表"
-          }
-        }
-      }
-    },
     "sync.failed": {
       "extractionState": "manual",
       "localizations": {
@@ -4944,6 +4921,29 @@
         }
       }
     },
+    "sync.noTimetable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No timetable has been downloaded yet"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時刻表をまだ取得していません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "尚未下载时刻表"
+          }
+        }
+      }
+    },
     "sync.offline": {
       "extractionState": "manual",
       "localizations": {
@@ -4963,6 +4963,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "离线"
+          }
+        }
+      }
+    },
+    "sync.openAppToSync": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open the app to download the timetable"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリを開いて時刻表を取得してください"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请打开应用下载时刻表"
           }
         }
       }

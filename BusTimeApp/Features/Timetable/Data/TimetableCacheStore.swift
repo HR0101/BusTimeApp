@@ -16,15 +16,21 @@ struct TimetableCacheStore: Sendable {
         return TimetableCacheStore(url: directory.appendingPathComponent("Timetables/cache-v1.json"))
     }
 
-    func load(endpoint: URL) -> TimetableCache? {
+    static var shared: TimetableCacheStore? {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedAppData.appGroupIdentifier)
+            .map { TimetableCacheStore(url: $0.appendingPathComponent("Timetables/cache-v1.json")) }
+    }
+
+    func load(endpoint: URL? = nil) -> TimetableCache? {
         guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize,
               size <= 5_000_000, let data = try? Data(contentsOf: url) else { return nil }
         do {
             let decoder = JSONDecoder()
             decoder.dateDecodingStrategy = .iso8601
             let cache = try decoder.decode(TimetableCache.self, from: data)
-            guard cache.formatVersion == 1, cache.endpoint == endpoint.absoluteString else { return nil }
-            let known = BusRoute.allCases.map { $0.origin.identifier + "-" + $0.destination.identifier }
+            guard cache.formatVersion == 1,
+                  endpoint.map({ cache.endpoint == $0.absoluteString }) ?? true else { return nil }
+            let known = BusRoute.allCases.map(\.timetableID)
             guard Set(cache.snapshots.keys) == Set(known) else { return nil }
             for (route, snapshot) in cache.snapshots { try snapshot.validate(expectedRoute: route) }
             return cache

@@ -46,7 +46,7 @@ private struct MediumView: View {
           now: entry.date
         )
       } else {
-        Text(L10n.Widget.noService)
+        Text(entry.emptyMessage)
           .font(.footnote)
           .foregroundStyle(.secondary)
       }
@@ -131,7 +131,7 @@ private struct SmallView: View {
           .font(.caption2.bold())
           .foregroundStyle(.tint)
       } else {
-        Text(L10n.Widget.noService)
+        Text(entry.emptyMessage)
           .font(.caption)
           .foregroundStyle(.secondary)
       }
@@ -188,7 +188,7 @@ private struct LockScreenView: View {
           .lineLimit(1)
         }
       } else {
-        Text(L10n.Widget.noService)
+        Text(entry.emptyMessage)
           .font(.caption2)
       }
     }

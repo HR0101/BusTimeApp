@@ -50,6 +50,7 @@ enum ShortcutBusSelector {
     case noService
     /// 今日これから通知を設定できる便がありません。
     case noBusAvailable
+    case timetableUnavailable
 
     /// 利用者へ伝える理由です。
     var message: String {
@@ -58,6 +59,8 @@ enum ShortcutBusSelector {
         return L10n.Notify.unavailableSuspended
       case .noBusAvailable:
         return L10n.Shortcut.noBusToAlert
+      case .timetableUnavailable:
+        return L10n.Sync.openAppToSync
       }
     }
   }
@@ -66,18 +69,30 @@ enum ShortcutBusSelector {
     on route: BusRoute,
     minutesBefore: Int,
     now: Date,
-    calendar: Calendar = AppCalendar.japan
+    calendar: Calendar = AppCalendar.japan,
+    snapshot: TimetableSnapshot? = nil
   ) -> Result<Bus, Failure> {
     guard
       let serviceDayStart = BusNotificationTimeCalculator.serviceDayStart(
         for: now,
         calendar: calendar
-      ), BusServiceCalendar.isServiceDay(serviceDayStart, calendar: calendar)
+      )
     else {
       return .failure(.noService)
     }
 
-    let candidates = BusSchedule.timetable(for: route).compactMap { bus in
+    let buses: [Bus]
+    if let snapshot {
+      guard let schedule = snapshot.schedule(on: serviceDayStart, calendar: calendar), !schedule.isSuspended else {
+        return .failure(.noService)
+      }
+      buses = snapshot.timetable(on: serviceDayStart, calendar: calendar)
+    } else {
+      guard BusSchedule.usesTestTimetable else { return .failure(.timetableUnavailable) }
+      guard BusServiceCalendar.isServiceDay(serviceDayStart, calendar: calendar) else { return .failure(.noService) }
+      buses = BusSchedule.timetable(for: route)
+    }
+    let candidates = buses.compactMap { bus in
       notificationCandidate(
         for: bus,
         minutesBefore: minutesBefore,

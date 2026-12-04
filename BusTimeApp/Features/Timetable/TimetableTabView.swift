@@ -79,16 +79,18 @@ struct TimetableTabView: View {
               isWarning: true
             )
           }
-          if viewModel.currentFullTimetable.isEmpty {
-            NoticeCard(
-              title: L10n.Timetable.emptyTitle,
-              message: L10n.Timetable.emptyMessage,
-              systemImage: "bus",
-              isWarning: false
-            )
-          } else {
-            timetableGrid
-            legend
+          if viewModel.hasTimetableData {
+            if viewModel.currentFullTimetable.isEmpty {
+              NoticeCard(
+                title: L10n.Timetable.emptyTitle,
+                message: L10n.Timetable.emptyMessage,
+                systemImage: "bus",
+                isWarning: false
+              )
+            } else {
+              timetableGrid
+              legend
+            }
           }
         }
         .padding(.horizontal, horizontalPadding)
@@ -104,7 +106,7 @@ struct TimetableTabView: View {
         proxy.scrollTo(hour, anchor: .center)
       }
     }
-    .refreshable { await viewModel.refreshTimetables() }
+    .refreshable { await viewModel.refreshTimetables(force: true) }
   }
 
   // MARK: - 見出し

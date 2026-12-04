@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
     <key>TimetableAPIBaseURL</key>
-    <string>https://bus-api.hr0101.dev/api/v1</string>
+    <string>https://bustime-timetable.hararyuto0101.workers.dev/api/v1</string>
     <key>ITSAppUsesNonExemptEncryption</key>
     <false/>
     <key>NSAppTransportSecurity</key>

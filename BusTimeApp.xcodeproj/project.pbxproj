@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		9E77A485ABE744D2B8E7870A /* timetableSeed.json in Resources */ = {isa = PBXBuildFile; fileRef = 9E77A485ABE744D2B8E78709 /* timetableSeed.json */; };
 		29DD0D9665C8E36874FAB44C /* Foundation.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 464BC155A008069131F992D8 /* Foundation.framework */; };
 		695518C71A6236A5268C2C21 /* BusTimeWidgetExtension.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = F98EB8B4AC49FE191699CDD7 /* BusTimeWidgetExtension.appex */; };
 		A1B2C3D40000000000000002 /* NextBusWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D40000000000000001 /* NextBusWidget.swift */; };
@@ -55,6 +56,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		9E77A485ABE744D2B8E78709 /* timetableSeed.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; name = timetableSeed.json; path = BusTimeAppTests/Fixtures/timetableSeed.json; sourceTree = SOURCE_ROOT; };
 		32361D82DF72B28244F3BCEC /* BusTimeWidgetBundle.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = BusTimeWidgetBundle.swift; sourceTree = "<group>"; };
 		464BC155A008069131F992D8 /* Foundation.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = Foundation.framework; path = Platforms/iPhoneOS.platform/Developer/SDKs/iPhoneOS18.0.sdk/System/Library/Frameworks/Foundation.framework; sourceTree = DEVELOPER_DIR; };
 		7934EAFC2DFBF98100C306D1 /* BusTimeApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BusTimeApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -74,8 +76,11 @@
 				BusActivityAttributes.swift,
 				DataModels.swift,
 				Features/Notifications/NotificationModels.swift,
+				Features/Timetable/Data/TimetableCacheStore.swift,
+				Features/Timetable/Data/TimetableRepository.swift,
 				Localization/L10n.swift,
 				Localization/Localizable.xcstrings,
+				Shared/AppDate.swift,
 				Shared/BusSchedule.swift,
 				Shared/ServiceCalendar.swift,
 				Shared/SharedAppData.swift,
@@ -150,6 +155,7 @@
 			isa = PBXGroup;
 			children = (
 				7934EAFE2DFBF98100C306D1 /* BusTimeApp */,
+				9E77A485ABE744D2B8E78709 /* timetableSeed.json */,
 				7934EB0C2DFBF98200C306D1 /* BusTimeAppTests */,
 				7934EB162DFBF98200C306D1 /* BusTimeAppUITests */,
 				7934EAFD2DFBF98100C306D1 /* Products */,
@@ -325,6 +331,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				9E77A485ABE744D2B8E7870A /* timetableSeed.json in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -599,6 +606,7 @@
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = FDKP7YY7G8;
 				ENABLE_PREVIEWS = YES;
+				EXCLUDED_SOURCE_FILE_NAMES = timetableSeed.json;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = "BusTimeApp-Info.plist";
 				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "現在地から最も近い出発地を自動で選択するために位置情報を使用します。";

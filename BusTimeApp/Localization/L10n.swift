@@ -693,8 +693,10 @@ public enum L10n {
     public static var offline: String { String(localized: "sync.offline") }
     /// 保存済みの時刻表を表示しています
     public static var savedTimetable: String { String(localized: "sync.savedTimetable") }
-    /// 同梱の時刻表を表示しています
-    public static var bundledTimetable: String { String(localized: "sync.bundledTimetable") }
+    /// 時刻表をまだ取得していません
+    public static var noTimetable: String { String(localized: "sync.noTimetable") }
+    /// アプリを開いて時刻表を取得してください
+    public static var openAppToSync: String { String(localized: "sync.openAppToSync") }
     /// 時刻表を更新できませんでした
     public static var failed: String { String(localized: "sync.failed") }
     /// 時刻表を確認中…
