@@ -18,6 +18,10 @@ jobs:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: Backend/requirements.lock
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: node --test Backend/cloudflare/worker.test.mjs
       - run: pip install -r Backend/requirements.lock
       - run: python -m Backend.generate_test_fixture
       - run: git diff --exit-code BusTimeAppTests/Fixtures/timetableSeed.json

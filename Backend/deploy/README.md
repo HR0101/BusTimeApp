@@ -1,5 +1,17 @@
 # hr0101.devの時刻表API配備
 
+## 旧サーバーの運用停止（2026-12-05）
+
+通常運用は Cloudflare Workers + D1 のみを使用します。旧 Lightsail `bustime-api`（ap-southeast-2）は停止済みで、公開ポートはすべて閉じています。SSH を一時開放する作業は実施していません。以下の Lightsail 配備・管理画面の手順は過去構成の参照用です。通常のダイヤ更新やセキュリティ保守のために旧サーバーを再起動・公開しないでください。
+
+停止前に、新旧 API のダイヤ内容が一致すること（3停留所・5経路・115便、データ更新日時と版番号を除いて比較）と、Release の接続先が Cloudflare であることを確認しました。公開 API の JSON と停止前の AWS 設定は、作業端末の Git 管理外 `Backend/deploy/backups/retired-legacy-20261205T004007+0900/` に保存しています。これらは公開データの控えであり、SQLite 全体・予約公開・変更履歴・管理用設定のバックアップではありません。旧 SQLite と設定は停止したインスタンスのディスクに残しています。
+
+停止は削除ではなく、[Lightsail は停止中も削除するまで課金が継続](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-frequently-asked-questions-faq-billing-and-account-management.html)します。インスタンス・S3 配布物・DNS レコードは削除していません。費用停止のために削除する場合は、必要な履歴・設定の退避と復旧方法を確認してから別途実施します。
+
+再利用が明示的に依頼された場合のみ、保管した元の設定と本番データを確認し、依存関係・OS・認証・ネットワーク制限を点検してから起動・公開します。起動だけで公開ポートを元に戻してはいけません。
+
+## 過去の配備手順
+
 公開先: `https://bus-api.hr0101.dev/api/v1`。既存ポートフォリオはCloudFrontのまま、APIだけ別のLightsailインスタンスに配備する。
 
 ## 想定構成

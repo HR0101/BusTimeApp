@@ -1,137 +1,186 @@
 const schemaVersion = 1;
+const routeIds = new Set([
+  "mansion-station", "mansion-yokado", "station-mansion", "station-yokado", "yokado-mansion",
+]);
+const securityHeaders = {
+  "Content-Type": "application/json; charset=utf-8",
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Referrer-Policy": "no-referrer",
+  "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'",
+  "Strict-Transport-Security": "max-age=31536000",
+};
 
-function error(status, detail) {
-  return Response.json({ detail }, { status, headers: { "Cache-Control": "no-store" } });
+function error(status, detail, extraHeaders = {}) {
+  return Response.json({ detail }, {
+    status, headers: { ...securityHeaders, "Cache-Control": "no-store", ...extraHeaders },
+  });
 }
 
-async function reply(request, payload) {
+function tooManyRequests() {
+  return error(429, "Too many requests. Try again later.", { "Retry-After": "60" });
+}
+
+class DatabaseLimitExceeded extends Error {}
+
+async function allowDatabaseRead(env) {
+  const { success } = await env.DATABASE_LIMITER.limit({ key: "database-reads" });
+  if (!success) throw new DatabaseLimitExceeded();
+}
+
+async function reply(payload) {
   const body = JSON.stringify(payload);
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
   const etag = `"${Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")}"`;
-  const headers = {
-    "Content-Type": "application/json; charset=utf-8",
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "public, max-age=600",
-    ETag: etag,
-  };
-  const validators = request.headers.get("If-None-Match")?.split(",").map(value => value.trim());
-  if (validators?.some(value => value === "*" || value.replace(/^W\//, "") === etag)) {
-    return new Response(null, { status: 304, headers });
-  }
-  return new Response(request.method === "HEAD" ? null : body, { headers });
+  return new Response(body, {
+    headers: { ...securityHeaders, "Cache-Control": "public, max-age=600", ETag: etag },
+  });
 }
 
-async function timetable(request, db, routeId, since) {
-  const route = await db.prepare("SELECT * FROM current_timetables WHERE route_id = ?").bind(routeId).first();
-  if (!route) return error(404, "Unknown route");
-  const snapshot = {
-    schema_version: schemaVersion,
-    route_id: route.route_id,
-    route_name: route.route_name,
-    version: route.version,
-    updated_at: route.updated_at,
-    schedules: JSON.parse(route.schedules),
-  };
-  const buses = JSON.parse(route.buses);
-  if (since === null) return reply(request, { ...snapshot, buses });
-  if (since === 0) return reply(request, { ...snapshot, upserts: buses, deleted_ids: [] });
-  if (since === route.version) return reply(request, { ...snapshot, upserts: [], deleted_ids: [] });
-  if (since > route.version) return error(422, "Version unavailable. Fetch the full timetable.");
+// The key excludes caller headers and unvalidated parameters. Store a complete
+// response so conditional requests and HEAD cannot poison the cached body.
+async function cached(url, ctx, load) {
+  const cacheURL = new URL(url);
+  cacheURL.pathname = "/__timetable_cache/v3" + cacheURL.pathname;
+  const key = new Request(cacheURL, { method: "GET" });
+  let response = await caches.default.match(key).catch(() => undefined);
+  const hit = response !== undefined;
+  if (!response) {
+    response = await load();
+    if (response.status === 200) {
+      ctx.waitUntil(caches.default.put(key, response.clone()).catch(() => {}));
+    }
+  }
+  const result = new Response(response.body, response);
+  result.headers.set("X-Timetable-Cache", hit ? "HIT" : "MISS");
+  return result;
+}
 
-  const previous = await db.prepare("SELECT buses FROM timetable_revisions WHERE route_id = ? AND version = ?")
+async function currentTimetable(url, env, ctx, routeId) {
+  const fullURL = new URL(`/api/v1/timetables/${routeId}`, url);
+  return cached(fullURL, ctx, async () => {
+    await allowDatabaseRead(env);
+    const route = await env.DB.prepare("SELECT * FROM current_timetables WHERE route_id = ?")
+      .bind(routeId).first();
+    if (!route) return error(404, "Unknown route");
+    return reply({
+      schema_version: schemaVersion,
+      route_id: route.route_id,
+      route_name: route.route_name,
+      version: route.version,
+      updated_at: route.updated_at,
+      schedules: JSON.parse(route.schedules),
+      buses: JSON.parse(route.buses),
+    });
+  });
+}
+
+async function timetableChanges(url, env, ctx, routeId, since) {
+  const current = await currentTimetable(url, env, ctx, routeId);
+  if (current.status !== 200) return current;
+  const { buses, ...snapshot } = await current.json();
+  if (since > snapshot.version) return error(422, "Version unavailable. Fetch the full timetable.");
+  if (since === 0) return reply({ ...snapshot, upserts: buses, deleted_ids: [] });
+  if (since === snapshot.version) return reply({ ...snapshot, upserts: [], deleted_ids: [] });
+
+  await allowDatabaseRead(env);
+  const previous = await env.DB.prepare("SELECT buses FROM timetable_revisions WHERE route_id = ? AND version = ?")
     .bind(routeId, since).first();
   if (!previous) return error(422, "Version unavailable. Fetch the full timetable.");
   const oldBuses = new Map(JSON.parse(previous.buses).map(bus => [bus.id, JSON.stringify(bus)]));
   const currentIds = new Set(buses.map(bus => bus.id));
-  return reply(request, {
+  return reply({
     ...snapshot,
     upserts: buses.filter(bus => oldBuses.get(bus.id) !== JSON.stringify(bus)),
     deleted_ids: [...oldBuses.keys()].filter(id => !currentIds.has(id)),
   });
 }
 
-const databaseAPI = {
-  async fetch(request, { DB }) {
-    if (request.method !== "GET" && request.method !== "HEAD") {
-      return Response.json({ detail: "Read-only timetable API" }, {
-        status: 405,
-        headers: { Allow: "GET, HEAD", "Cache-Control": "no-store" },
+async function serve(url, env, ctx, match, since) {
+  switch (url.pathname) {
+    case "/health":
+      // Liveness only. Timetable readiness can be checked through /api/v1/routes.
+      return Response.json({ status: "ok", schema_version: schemaVersion }, {
+        headers: { ...securityHeaders, "Cache-Control": "no-store" },
       });
-    }
-
-    const { pathname, searchParams } = new URL(request.url);
-    try {
-      switch (pathname) {
-        case "/health":
-        case "/api/v1/routes": {
-          const { results: routes } = await DB.prepare(
-            "SELECT route_id AS id, route_name AS name, origin_stop_id, destination_stop_id, version, updated_at " +
-            "FROM current_timetables ORDER BY route_id",
-          ).all();
-          if (routes.length === 0) return error(503, "Timetable data has not been published");
-          if (pathname === "/health") {
-            return Response.json({ status: "ok", schema_version: schemaVersion }, {
-              headers: { "Cache-Control": "no-store" },
-            });
-          }
-          return reply(request, { schema_version: schemaVersion, routes });
-        }
-        case "/api/v1/stops": {
-          const { results: stops } = await DB.prepare(
-            "SELECT id, name, latitude, longitude FROM stops ORDER BY id",
-          ).all();
-          return reply(request, { stops });
-        }
-        default: {
-          const match = pathname.match(/^\/api\/v1\/timetables\/([a-z0-9-]{1,80})(\/changes)?$/);
-          if (!match) return error(404, "Not found");
-          const value = searchParams.get("since_version");
-          const since = match[2] ? Number(value) : null;
-          if (since !== null && (!/^\d+$/.test(value ?? "") || !Number.isSafeInteger(since))) {
-            return error(422, "since_version must be a nonnegative integer");
-          }
-          return await timetable(request, DB, match[1], since);
-        }
+    case "/api/v1/routes":
+      return cached(url, ctx, async () => {
+        await allowDatabaseRead(env);
+        const { results: routes } = await env.DB.prepare(
+          "SELECT route_id AS id, route_name AS name, origin_stop_id, destination_stop_id, version, updated_at " +
+          "FROM current_timetables ORDER BY route_id",
+        ).all();
+        if (routes.length === 0) return error(503, "Timetable data has not been published");
+        return reply({ schema_version: schemaVersion, routes });
+      });
+    case "/api/v1/stops":
+      return cached(url, ctx, async () => {
+        await allowDatabaseRead(env);
+        const { results: stops } = await env.DB.prepare(
+          "SELECT id, name, latitude, longitude FROM stops ORDER BY id",
+        ).all();
+        return reply({ stops });
+      });
+    default:
+      if (match[2]) {
+        return cached(url, ctx, () => timetableChanges(url, env, ctx, match[1], since));
       }
-    } catch {
-      return error(503, "Timetable data temporarily unavailable");
-    }
-  },
-};
+      return currentTimetable(url, env, ctx, match[1]);
+  }
+}
 
-// Cache complete public responses before checking client validators so a 304
-// can be returned without querying D1. A cold edge or expired entry reads D1.
 export default {
   async fetch(request, env, ctx) {
-    const url = new URL(request.url);
-    if (!["GET", "HEAD"].includes(request.method) || !url.pathname.startsWith("/api/v1/")) {
-      return databaseAPI.fetch(request, env);
-    }
-    const sinceVersion = url.searchParams.get("since_version");
-    url.search = "";
-    if (url.pathname.endsWith("/changes") && sinceVersion !== null) {
-      url.searchParams.set("since_version", sinceVersion);
-    }
-    const key = new Request(url, { method: "GET" });
-    const cache = caches.default;
-    let response = await cache.match(key).catch(() => undefined);
-    const hit = response !== undefined;
-    if (!response) {
-      response = await databaseAPI.fetch(key, env);
-      if (response.status === 200) {
-        ctx.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+    try {
+      // Missing or unavailable rate-limit bindings fail closed before any DB read.
+      if (!env.REQUEST_LIMITER || !env.DATABASE_LIMITER) {
+        return error(503, "Service temporarily unavailable");
       }
+      // Cloudflare sets CF-Connecting-IP at ingress. Do not use caller-supplied
+      // X-Forwarded-For as an identity or accept an API key embedded in the app.
+      const client = request.headers.get("CF-Connecting-IP") || "unknown";
+      const { success } = await env.REQUEST_LIMITER.limit({ key: client });
+      if (!success) return tooManyRequests();
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return error(405, "Read-only timetable API", { Allow: "GET, HEAD" });
+      }
+      if (request.url.length > 2048) return error(414, "URL too long");
+      if ((request.headers.get("If-None-Match") || "").length > 2048) {
+        return error(431, "Request headers too large");
+      }
+      const url = new URL(request.url);
+      if (url.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
+        url.protocol = "https:";
+        return new Response(null, { status: 308, headers: { ...securityHeaders, Location: url.href } });
+      }
+      const match = url.pathname.match(/^\/api\/v1\/timetables\/([a-z0-9-]{1,80})(\/changes)?$/);
+      const fixed = ["/health", "/api/v1/routes", "/api/v1/stops"].includes(url.pathname);
+      if (!fixed && (!match || !routeIds.has(match[1]))) return error(404, "Not found");
+      const changes = Boolean(match?.[2]);
+      const parameters = [...url.searchParams.keys()];
+      if (parameters.length !== (changes ? 1 : 0) ||
+          (changes && parameters[0] !== "since_version")) {
+        return error(422, "Unexpected query parameters");
+      }
+      const value = url.searchParams.get("since_version");
+      const since = changes ? Number(value) : null;
+      if (changes && (!/^\d{1,16}$/.test(value) || !Number.isSafeInteger(since))) {
+        return error(422, "since_version must be a nonnegative integer");
+      }
+      // Collapse 01 and 1 into one cache key.
+      if (changes) url.searchParams.set("since_version", String(since));
+      const response = await serve(url, env, ctx, match, since);
+      const etag = response.headers.get("ETag");
+      const validators = request.headers.get("If-None-Match")?.split(",").map(value => value.trim());
+      if (response.status === 200 && etag &&
+          validators?.some(value => value === "*" || value.replace(/^W\//, "") === etag)) {
+        return new Response(null, { status: 304, headers: response.headers });
+      }
+      return request.method === "HEAD"
+        ? new Response(null, { status: response.status, headers: response.headers }) : response;
+    } catch (failure) {
+      if (failure instanceof DatabaseLimitExceeded) return tooManyRequests();
+      return error(503, "Service temporarily unavailable");
     }
-    const headers = new Headers(response.headers);
-    headers.set("X-Timetable-Cache", hit ? "HIT" : "MISS");
-    const etag = headers.get("ETag");
-    const validators = request.headers.get("If-None-Match")?.split(",").map(value => value.trim());
-    if (response.status === 200 && etag &&
-        validators?.some(value => value === "*" || value.replace(/^W\//, "") === etag)) {
-      return new Response(null, { status: 304, headers });
-    }
-    return new Response(request.method === "HEAD" ? null : response.body, {
-      status: response.status, headers,
-    });
   },
 };
