@@ -1,0 +1,3 @@
+# Public API hostname was classified as a generic token in these exact historical lines.
+cd06eefb652d35a6b1ec45c7f7523275032d1201:Backend/deploy/.env.example:generic-api-key:1
+d2967847ab1dbf7aee72f61af0a90380256baa8a:Backend/deploy/.env.example:generic-api-key:1

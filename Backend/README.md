@@ -90,3 +90,7 @@ Debugのシミュレーター検証では`-UITestTimetableOffline`を追加す�
 ## hr0101.devへの配備準備
 
 Lightsail + Cloudflareで`bus-api.hr0101.dev`を公開するCompose設定と運用・セキュリティ手順は[deploy/README.md](deploy/README.md)を参照してください。
+
+## 依存関係のセキュリティ確認
+
+`Backend/requirements.lock` を `pip-audit -r Backend/requirements.lock` で検査し、GitHub Actions でも同じ検査を行います。certifi は2026.10.19、opentelemetry-api は1.45.2へ更新しています。ロックファイルの変更だけでは、従来の Lightsail 上で稼働中のコンテナは更新されません。[配備手順](deploy/README.md#更新バックアップ) に従って再ビルドし、稼働中のバージョンと API の応答を確認してください。Cloudflare Worker はこれらの Python パッケージを使用しません。

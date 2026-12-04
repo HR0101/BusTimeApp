@@ -282,6 +282,8 @@ Release アプリには時刻表のテスト fixture を含めず、初回に AP
 
 端末キャッシュ・6時間の境界・手動確認・ETag・差分と削除・不正な更新からの復旧・API 更新日時の維持は `TimetableRepositoryTests` で検証しています。Worker の本番応答では `X-Timetable-Cache` の `MISS`／`HIT` と304応答も確認しています。
 
+公開 API では、既知の経路・クエリだけを D1 読み取り前に受け付け、IP ごとのリクエスト制限と D1 問い合わせの共有制限を設けています。制限中も端末に保存した時刻表は利用できます。Cloudflare の制限は拠点ごとの近似値であり、分散攻撃や無料枠の枯渇を完全に防ぐ保証はありません。設定、運用上の注意、CI の秘密情報・依存関係検査は [API の防御と限界](Backend/cloudflare/README.md#公開-api-の防御と限界) を参照してください。
+
 具体的なコマンド、D1 のバックアップ、公開後の確認、復旧と AI エージェントの作業ルールは [Cloudflare の運用手順](Backend/cloudflare/README.md) にまとめています。従来の FastAPI 管理画面の使い方は [バックエンドの README](Backend/README.md) を参照してください。
 
 ## 画面と情報の流れ
