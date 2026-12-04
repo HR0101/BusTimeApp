@@ -1,0 +1,14 @@
+{
+  "name": "bustime-timetable",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bustime-timetable",
+      "database_id": "e1f20b66-a8b4-4fe2-916d-4ed4084b0e78"
+    }
+  ]
+}

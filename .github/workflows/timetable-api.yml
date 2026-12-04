@@ -19,6 +19,6 @@ jobs:
           cache: pip
           cache-dependency-path: Backend/requirements.lock
       - run: pip install -r Backend/requirements.lock
-      - run: python Backend/generate_seed.py
-      - run: git diff --exit-code Backend/seed.json
+      - run: python -m Backend.generate_test_fixture
+      - run: git diff --exit-code BusTimeAppTests/Fixtures/timetableSeed.json
       - run: pytest Backend/test_api.py Backend/test_security.py -q
