@@ -92,6 +92,8 @@ Debug の Launch Arguments に `TimetableAPIBaseURL` と `http://127.0.0.1:8787/
 
 7. D1 の現行版と件数を確認し、10分のキャッシュ反映を踏まえて API の全件・差分・ETag を確認します。失敗した場合も実際の現行版と停留所を読み返し、途中の状態を把握してから再試行します。変更経路の版と `updated_at`、未変更経路の維持、削除便の反映を作業記録に残します。
 
+旧 Lightsail は2026-12-05に停止し、公開ポートを全閉鎖しました。通常運用は本 README の D1 更新手順だけを使用します。以下は過去の FastAPI データ移行用の参考であり、移行のために旧サーバーを自動で再起動しないでください。
+
 FastAPI 管理画面で編集した運用データを移す場合は、手順3の SQL 生成を次に置き換えます。FastAPI と D1 のデータの差を確認してから取り込みます。
 
 ```sh
@@ -112,7 +114,7 @@ curl -fsS https://bustime-timetable.hararyuto0101.workers.dev/api/v1/timetables/
 curl -fsS 'https://bustime-timetable.hararyuto0101.workers.dev/api/v1/timetables/mansion-station/changes?since_version=1'
 ```
 
-差分確認には更新前に記録した版番号を `since_version` に指定します。`/routes` の ETag を `If-None-Match` に入れて再確認し、未変更なら304になることも確認します。`X-Timetable-Cache` が `HIT` の応答は D1 の読み取りを省略しています。公開 API の GET／HEAD 以外は405を返します。`/health` は公開データの存在を D1 へ問い合わせる確認用のエンドポイントです。アプリの時刻表同期は `/api/v1/routes` を使用します。
+差分確認には更新前に記録した版番号を `since_version` に指定します。`/routes` の ETag を `If-None-Match` に入れて再確認し、未変更なら304になることも確認します。`X-Timetable-Cache` が `HIT` の応答は D1 の読み取りを省略しています。公開 API の GET／HEAD 以外は405を返します。`/health` は Worker の生存確認だけを行い、D1 へ問い合わせません。データ配信の準備状態は `/api/v1/routes` で確認します。アプリの時刻表同期は `/api/v1/routes` を使用します。
 
 ## 端末保存と更新確認
 
@@ -130,13 +132,13 @@ curl -fsS 'https://bustime-timetable.hararyuto0101.workers.dev/api/v1/timetables
 
 ## Worker の変更と新規環境
 
-Worker のロジックを変更した場合は、`node --check Backend/cloudflare/worker.mjs` とキャッシュ・ETag・差分の検証を行ってから配備します。
+Worker のロジックを変更した場合は、`node --test Backend/cloudflare/worker.test.mjs` とキャッシュ・ETag・差分の検証を行ってから配備します。
 
 ```sh
 npx wrangler@4.170.0 deploy --cwd Backend/cloudflare
 ```
 
-本番の初回公開時は、Wrangler に Worker スクリプトの書き込み権限が不足していたため、サインイン済み Cloudflare Dashboard のコード編集から同じソースを配備しました。CLI で権限エラーが出た場合は認証先と付与範囲を確認します。Dashboard を使う場合も `worker.mjs` と同じソースを貼り付け、`DB` が上記の D1 を指していることと、配備後の API 応答を確認します。
+本番の初回公開時は、Wrangler に Worker スクリプトの書き込み権限が不足していたため、サインイン済み Cloudflare Dashboard のコード編集から同じソースを配備しました。CLI で権限エラーが出た場合は認証先と付与範囲を確認します。Dashboard を使う場合も `worker.mjs` と同じソースを貼り付け、`DB` が上記の D1 を指していること、下記の2つの rate limit binding が設定済みであることと、配備後の API 応答を確認します。
 
 別環境を新設するときは、その環境専用の D1 を作成し、対象を区別できる Wrangler 設定を用意します。マイグレーション、初期ダイヤ取込、Worker 配備、API 検証を順に実施します。スキーマ変更時は追加のマイグレーションで、既存の履歴とアプリとの互換性を扱います。本番へ適用する前にバックアップとローカルでの移行確認を行います。対象の確認後、次のコマンドで未適用のマイグレーションを実行します。
 
@@ -161,3 +163,24 @@ DB 全体をバックアップから復元するときは、復元先と影響�
 - 自動確認の6時間、ETag、変更経路の差分取得、同時同期の集約、検証後の原子的保存、エッジの10分キャッシュを変更する際は、通信量と反映遅延への影響を README とテストにも反映する。
 - `updated_at` はデータの更新日時、`verifiedAt` は端末の確認日時として維持する。画面の最終更新表示は API のデータ更新日時を使う。
 - 本番への反映後は版番号、日時、件数、公開 API、キャッシュ応答を確認する。ダイヤの通常更新、Worker の配備、アプリの再ビルドと App Store 提出を、依頼された作業範囲に合わせて実施する。
+
+## 公開 API の防御と限界
+
+公開 API に書き込みエンドポイントはありません。経路 ID は対応済み5経路だけを許可し、未知の経路、不正な版番号、重複・未知のクエリを D1 の問い合わせ前に拒否します。SQL は固定の SELECT とプレースホルダーを使用します。API に管理用キーを追加したり、アプリへ Cloudflare のトークンを埋め込んだりしないでください。
+
+Wrangler 設定に次の native rate limit binding を定義しています。Dashboard からソースだけを配備する場合は、**コードより先に両方を設定**します。名前・namespace・制限・期間を設定ファイルと一致させます。未設定または保護機能の障害時には503で停止し、D1 へは問い合わせません。
+
+| binding | namespace | 上限とキー |
+| --- | --- | --- |
+| `REQUEST_LIMITER` | `67904418731` | Cloudflare が付けたクライアント IP ごとに300件／60秒。キャッシュへのアクセスも対象 |
+| `DATABASE_LIMITER` | `67904418732` | 共有キー `database-reads` で60回／60秒。各 D1 問い合わせ直前に判定 |
+
+上限時は429と `Retry-After: 60`、エラー応答には `Cache-Control: no-store` を返します。D1 の制限中も保存済みのエッジキャッシュは利用できます。アプリは通信に失敗しても端末に保存した時刻表を維持します。同じ IP を共有する利用者もいるため、利用実績を確認してから制限値を変更します。
+
+キャッシュキーは検証済みパラメーターから生成します。`01` と `1` は同一視し、未来の `since_version` を変えても現在の全件キャッシュを再利用します。HEAD や条件付き GET も完全な GET 応答から処理し、空本文によるキャッシュ汚染を防ぎます。HTTPS、HSTS、nosniff、フレーム埋め込み禁止、CSP を使用し、内部エラーの詳細を公開しません。
+
+[Cloudflare の rate limit binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/) は拠点単位の近似的な制限です。全世界で共有する厳密な上限ではありません。Worker 内で判定するため、拒否したリクエストも Worker の呼び出しを消費します。分散攻撃による無料枠の枯渇を完全には防げません。より強い入口対策が必要な場合は、Worker より手前の WAF とプランの適用範囲・費用を確認します。制限を追加しただけで無料枠や可用性を保証したとは扱わないでください。
+
+GitHub Actions の `Security checks` は全 Git 履歴の Gitleaks 検査と、Python の固定依存関係の `pip-audit` を実行します。Gitleaks は公式バイナリのチェックサムを検証します。`.gitleaksignore` は履歴中の公開ホスト名の誤検知2件だけを fingerprint で除外しています。新しい検出を広い除外設定で隠さないでください。GitHub 側の secret scanning・push protection と依存関係のアラート・自動修正も併用します。
+
+認証情報は必要最小限の権限で運用端末に保持し、ログ・PR・README・アプリへ出力しません。D1 のダイヤ変更では事前バックアップと版履歴を維持します。Cloudflare や GitHub の管理者権限・多要素認証は、それぞれの所有者が管理します。セキュリティ修正の検証はローカルの低い上限で行い、本番へ大量アクセスを送る試験は行いません。

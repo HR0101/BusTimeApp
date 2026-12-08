@@ -1,7 +1,7 @@
 {
   "name": "bustime-timetable",
   "main": "worker.mjs",
-  "compatibility_date": "2026-11-29",
+  "compatibility_date": "2026-12-03",
   "workers_dev": true,
   "preview_urls": false,
   "d1_databases": [
@@ -10,5 +10,29 @@
       "database_name": "bustime-timetable",
       "database_id": "e1f20b66-a8b4-4fe2-916d-4ed4084b0e78"
     }
-  ]
+  ],
+  "ratelimits": [
+    {
+      "name": "REQUEST_LIMITER",
+      "namespace_id": "67904418731",
+      "simple": {
+        "limit": 300,
+        "period": 60
+      }
+    },
+    {
+      "name": "DATABASE_LIMITER",
+      "namespace_id": "67904418732",
+      "simple": {
+        "limit": 60,
+        "period": 60
+      }
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true
+    }
+  }
 }
