@@ -144,6 +144,28 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars.firstMatch.waitForExistence(timeout: 5))
     }
 
+    @MainActor
+    func testReportDraftIncludesTheTripSelectedInTheTimetable() {
+        let app = launchApp()
+        app.buttons["時刻表タブ"].tap()
+        let bus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "10:30発")).firstMatch
+        XCTAssertTrue(bus.waitForExistence(timeout: 5))
+        bus.tap()
+
+        let report = app.buttons["時刻表の誤りを報告"]
+        XCTAssertTrue(report.waitForExistence(timeout: 5))
+        report.tap()
+
+        let draft = app.textViews["報告文"]
+        XCTAssertTrue(draft.waitForExistence(timeout: 5))
+        XCTAssertTrue((draft.value as? String)?.contains("2026-08-12") == true)
+        XCTAssertTrue((draft.value as? String)?.contains("10:30") == true)
+        app.buttons["報告文をコピー"].tap()
+        XCTAssertTrue(app.buttons["報告文をコピーしました"].exists)
+        app.buttons["閉じる"].firstMatch.tap()
+        XCTAssertTrue(report.waitForExistence(timeout: 5))
+    }
+
     // MARK: - 文字サイズ
 
     /// 文字を最大にしても、主要な操作が画面から消えたり押せなくなったりしないことを確かめます。
