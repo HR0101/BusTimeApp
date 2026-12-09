@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// 月の満ち欠けを、実際の日付から求めます。
@@ -238,9 +239,11 @@ struct SkyBackground: View {
 struct SkyCanvas: View {
   @Environment(\.sky) private var sky
   @Environment(\.skyWeather) private var weather
+  @Environment(\.scenePhase) private var scenePhase
   /// iPhoneの「視差効果を減らす」設定です。
   /// オンのときは背景を動かさず、静止した一枚として描きます。
   @Environment(\.accessibilityReduceMotion) private var reduceMotion
+  @State private var isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
 
   /// 背景を静止させるかどうかです。
   ///
@@ -248,7 +251,7 @@ struct SkyCanvas: View {
   /// 動き続ける層があるとアプリが静止状態にならず、
   /// UIテストの画面問い合わせが応答を待ち続けて失敗するためです。
   private var isStill: Bool {
-    reduceMotion || Self.isStillBackgroundRequested
+    reduceMotion || Self.isStillBackgroundRequested || scenePhase != .active
   }
 
   /// UIテストから背景の静止を指定されているかどうかです。
@@ -286,6 +289,8 @@ struct SkyCanvas: View {
 
   /// 雨粒を描き直す間隔です。落下が速いので海面より短くします。
   private static let rainInterval: TimeInterval = 0.05
+  /// 低電力中は降水と流れ星を2コマに1回描き、移動速度は経過時間から求めます。
+  private static let lowPowerIntervalMultiplier: TimeInterval = 2
   /// 雨粒が1秒間に落ちるマス数です。
   /// 描き直しの間隔を変えても見た目の速さが変わらないよう、秒あたりで持ちます。
   private static let rainSpeedPerSecond: Double = 110
@@ -642,6 +647,19 @@ struct SkyCanvas: View {
       shootingStarLayer
       rainLayer
     }
+    .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
+      .receive(on: RunLoop.main)) { _ in
+      isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
+    .onChange(of: scenePhase, initial: true) { _, phase in
+      if phase == .active {
+        isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
+      }
+    }
+  }
+
+  private func drawingInterval(_ interval: TimeInterval) -> TimeInterval {
+    isLowPowerModeEnabled ? interval * Self.lowPowerIntervalMultiplier : interval
   }
 
   /// 時刻が変わるまで描き直す必要のない層です。
@@ -1025,13 +1043,14 @@ struct SkyCanvas: View {
   @ViewBuilder
   private var shootingStarLayer: some View {
     if !isStill, sky.nightness > Self.starVisibilityThreshold {
-      TimelineView(.periodic(from: Self.animationEpoch, by: Self.shootingStarInterval)) { timeline in
+      TimelineView(.periodic(from: Self.animationEpoch, by: drawingInterval(Self.shootingStarInterval))) { timeline in
         let elapsed = timeline.date.timeIntervalSinceReferenceDate
 
         Canvas { context, size in
           drawShootingStar(in: &context, size: size, elapsed: elapsed)
         }
       }
+      .id(isLowPowerModeEnabled)
     }
   }
 
@@ -1107,7 +1126,7 @@ struct SkyCanvas: View {
           drawPrecipitation(in: &context, size: size, frame: Self.stillTick, elapsed: 0)
         }
       } else {
-        TimelineView(.periodic(from: Self.animationEpoch, by: Self.rainInterval)) { timeline in
+        TimelineView(.periodic(from: Self.animationEpoch, by: drawingInterval(Self.rainInterval))) { timeline in
           let elapsed = timeline.date.timeIntervalSinceReferenceDate
           let frame = Int(elapsed / Self.rainInterval)
 
@@ -1115,6 +1134,7 @@ struct SkyCanvas: View {
             drawPrecipitation(in: &context, size: size, frame: frame, elapsed: elapsed)
           }
         }
+        .id(isLowPowerModeEnabled)
       }
     }
   }
