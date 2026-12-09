@@ -5882,19 +5882,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "closest to your arrival time first"
+            "value": "closest to target arrival"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "到着が指定時刻に近い順"
+            "value": "希望到着時刻に近い順"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按到达时间由近及远"
+            "value": "按接近目标到达时间排序"
           }
         }
       }
@@ -5974,7 +5974,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "earliest first"
+            "value": "earliest departure first"
           }
         },
         "ja": {
@@ -5986,7 +5986,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "按出发先后"
+            "value": "按发车时间排序"
           }
         }
       }

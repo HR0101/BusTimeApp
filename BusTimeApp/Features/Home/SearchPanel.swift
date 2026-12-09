@@ -350,7 +350,7 @@ struct ServiceDayTimeCard: View {
   }
 
   private var timePicker: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    DynamicTypeStack(spacing: 6) {
       Text(viewModel.searchType.timeTitle)
         .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
         .foregroundStyle(sky.inkSecondary)
@@ -425,8 +425,7 @@ struct ServiceDayTimeCard: View {
   /// 結果カードはこのすぐ下にありますが、条件を変えた瞬間の手応えを
   /// 同じ場所で返すための行です。
   ///
-  /// 見つかったときは件数と並び順だけを短く出し、印は付けません。
-  /// 見つからなかったときだけ注意の印を添え、ふだんとの違いを形でも示します。
+  /// 通常の結果は見出しに並べ、運休時や結果がないときは条件欄の最後に案内します。
   private var resultSummary: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
       if viewModel.searchResults.isEmpty {
