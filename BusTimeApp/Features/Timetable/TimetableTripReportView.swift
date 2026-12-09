@@ -1,10 +1,11 @@
 import SwiftUI
 import UIKit
 
-struct TimetableTripReport {
+struct TimetableTripReport: Identifiable {
   // 同じアドレスを BusTimeApp の公開プライバシーポリシーにも掲載しています。
   static let recipient = "hr0101.dev@gmail.com"
 
+  let id = UUID()
   let text: String
 
   init(routeName: String, serviceDate: Date, bus: Bus) {

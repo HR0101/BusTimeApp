@@ -16,7 +16,7 @@ struct NotificationOptionsView: View {
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.sky) private var sky
-  @State private var showsTripReport = false
+  @State private var presentedTripReport: TimetableTripReport?
 
   /// 選べる通知タイミングです。
   private let reminderMinutes = [5, 10, 15]
@@ -52,10 +52,8 @@ struct NotificationOptionsView: View {
         }
       }
     }
-    .sheet(isPresented: $showsTripReport) {
-      if let tripReport {
-        TimetableTripReportView(report: tripReport)
-      }
+    .sheet(item: $presentedTripReport) { report in
+      TimetableTripReportView(report: report)
     }
   }
 
@@ -98,9 +96,9 @@ struct NotificationOptionsView: View {
           .fixedSize(horizontal: false, vertical: true)
       }
 
-      if tripReport != nil {
+      if let tripReport {
         Button {
-          showsTripReport = true
+          presentedTripReport = tripReport
         } label: {
           Label(L10n.Report.title, systemImage: "exclamationmark.bubble")
             .font(.subheadline)

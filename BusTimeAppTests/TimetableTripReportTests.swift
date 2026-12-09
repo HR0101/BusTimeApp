@@ -4,7 +4,10 @@ import Testing
 
 struct TimetableTripReportTests {
     @Test func nightTripKeepsItsSelectedServiceDateInJapan() throws {
-        let serviceDate = try Date.ISO8601FormatStyle().parse("2026-12-08T19:00:00Z")
+        let departure = try Date.ISO8601FormatStyle().parse("2026-12-09T17:15:00Z")
+        let serviceDate = try #require(BusNotificationTimeCalculator.serviceDayStart(
+            for: departure, calendar: AppCalendar.japan
+        ))
         let bus = Bus(departure: "02:15", arrival: "02:32", originName: "A", destinationName: "B")
         let report = TimetableTripReport(routeName: "A → B", serviceDate: serviceDate, bus: bus)
 
