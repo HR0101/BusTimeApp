@@ -146,7 +146,7 @@ final class BusTimeAppUITests: XCTestCase {
 
     @MainActor
     func testReportDraftIncludesTheTripSelectedInTheTimetable() {
-        let app = launchApp()
+        let app = launchApp(now: "1786496400")
         app.buttons["時刻表タブ"].tap()
         let bus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "10:30発")).firstMatch
         XCTAssertTrue(bus.waitForExistence(timeout: 5))
@@ -162,7 +162,7 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue((draft.value as? String)?.contains("10:30") == true)
         app.buttons["報告文をコピー"].tap()
         XCTAssertTrue(app.buttons["報告文をコピーしました"].exists)
-        app.buttons["閉じる"].firstMatch.tap()
+        app.navigationBars["時刻表の誤りを報告"].buttons["閉じる"].tap()
         XCTAssertTrue(report.waitForExistence(timeout: 5))
     }
 

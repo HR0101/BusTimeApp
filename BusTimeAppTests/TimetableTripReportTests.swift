@@ -17,6 +17,19 @@ struct TimetableTripReportTests {
         #expect(report.text.contains("02:32"))
     }
 
+    @Test @MainActor func earlyMorningReportUsesTheUpcomingServiceDayWhenSundayIsSuspended() throws {
+        let now = try Date.ISO8601FormatStyle().parse("2026-08-09T17:15:00Z")
+        let suite = "TimetableTripReport-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = HomeViewModel(nowProvider: { now }, defaults: defaults, timetableRepository: nil)
+        let bus = try #require(model.currentFullTimetable.first)
+        let report = TimetableTripReport(routeName: model.selectedRoute.rawValue,
+                                         serviceDate: model.timetableServiceDate, bus: bus)
+
+        #expect(report.text.contains("2026-08-10"))
+    }
+
     @Test func emailDraftPreservesEditsAndEscapesQueryCharacters() throws {
         let bus = Bus(departure: "08:00", arrival: "08:15", originName: "A", destinationName: "B")
         let report = TimetableTripReport(routeName: "A → B", serviceDate: Date(), bus: bus)
