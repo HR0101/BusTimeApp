@@ -58,7 +58,9 @@ function runtime({
         bind(...parameters) { values = parameters; return this; },
         async all() {
           reads++;
-          return { results: sql.includes("FROM stops") ? [] : routes };
+          return { results: sql.includes("FROM stops") ? [] : routes.map(route => ({
+            ...route, source_revised_on: sourceRevisionDate(route.id),
+          })) };
         },
         async run() {
           writes.push({ sql, values });
@@ -80,6 +82,7 @@ function runtime({
             ...snapshot,
             version,
             route_name: snapshot.route_id,
+            source_revised_on: sourceRevisionDate(snapshot.route_id),
             schedules: JSON.stringify(snapshot.schedules),
             buses: JSON.stringify(buses),
           };
@@ -110,6 +113,37 @@ function runtime({
   };
 }
 
+function sourceRevisionDate(routeId) {
+  return routeId === "mansion-station" ? "2026-03-16" : null;
+}
+
+test("the posted revision date is available in the catalog, full response and delta", async () => {
+  const api = runtime({ version: 2 });
+  const catalog = await (await api.fetch("/api/v1/routes")).json();
+  assert.equal(catalog.routes.find(route => route.id === "mansion-station").source_revised_on, "2026-03-16");
+  assert.equal(catalog.routes.find(route => route.id === "station-mansion").source_revised_on, null);
+
+  const full = await (await api.fetch("/api/v1/timetables/mansion-station")).json();
+  const delta = await (await api.fetch("/api/v1/timetables/mansion-station/changes?since_version=1")).json();
+  assert.equal(full.source_revised_on, "2026-03-16");
+  assert.equal(delta.source_revised_on, full.source_revised_on);
+  assert.equal(delta.updated_at, full.updated_at);
+});
+
+test("responses use the new cache namespace after the posted revision date is added", async () => {
+  const api = runtime({ version: 2 });
+  for (const path of ["/api/v1/routes", "/api/v1/timetables/mansion-station",
+    "/api/v1/timetables/mansion-station/changes?since_version=1"]) {
+    cacheEntries.set(`https://api.test/__timetable_cache/v3${path}`, Response.json({ schema_version: 1 }));
+    const response = await api.fetch(path);
+    assert.equal(response.headers.get("X-Timetable-Cache"), "MISS");
+    const data = await response.json();
+    const route = data.routes?.find(entry => entry.id === "mansion-station") ?? data;
+    assert.equal(route.source_revised_on, "2026-03-16");
+    assert.equal((await api.fetch(path)).headers.get("X-Timetable-Cache"), "HIT");
+  }
+});
+
 test("all supported routes remain available with the existing schema", async () => {
   const api = runtime();
   for (const route of routes) {
@@ -133,7 +167,7 @@ test("health remains available without querying D1", async () => {
 test("unknown and injection-shaped routes never reach D1", async () => {
   const api = runtime();
   for (const path of ["/api/v1/timetables/fake", "/api/v1/timetables/unknown/changes?since_version=1",
-    "/api/v1/timetables/mansion-station%27%20OR%201=1--", "/__timetable_cache/v3/api/v1/routes", "/admin"]) {
+    "/api/v1/timetables/mansion-station%27%20OR%201=1--", "/__timetable_cache/v4/api/v1/routes", "/admin"]) {
     assert.equal((await api.fetch(path)).status, 404);
   }
   assert.equal(api.reads, 0);

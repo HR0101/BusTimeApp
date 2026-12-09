@@ -45,6 +45,9 @@
       }
     }
   ],
+  "vars": {
+    "INQUIRY_EMAIL_FROM": "noreply@hr0101.dev"
+  },
   "observability": {
     "enabled": true,
     "logs": {

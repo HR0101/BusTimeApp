@@ -13,7 +13,7 @@
 | database ID | `e1f20b66-a8b4-4fe2-916d-4ed4084b0e78` |
 | 配備設定 | `Backend/cloudflare/wrangler.jsonc` |
 | Worker の原本 | `Backend/cloudflare/worker.mjs` |
-| スキーマ | `Backend/cloudflare/migrations/0001_timetable.sql`, `0003_inquiries.sql` |
+| スキーマ | `Backend/cloudflare/migrations/0001_timetable.sql`, `0002_source_revised_on.sql`, `0003_inquiries.sql` |
 | 取込ツール | `Backend/cloudflare/publish.py` |
 
 Workers Free と D1 を使う構成です。初期移行では3停留所・5経路・15件の運行日設定・115便を確認しました。現行の内容と版は D1 または公開 API で確認します。
@@ -162,7 +162,7 @@ D1 への保存後、以下の環境変数・Secret が設定されていれば 
 | --- | --- | --- |
 | `SLACK_WEBHOOK_URL` | Slack Incoming Webhook への即時通知（Secret） | `npx wrangler@4.170.0 secret put SLACK_WEBHOOK_URL --cwd Backend/cloudflare` |
 | `RESEND_API_KEY` | Resend API によるメール送信（Secret） | `npx wrangler@4.170.0 secret put RESEND_API_KEY --cwd Backend/cloudflare` |
-| `INQUIRY_EMAIL_FROM` | メール送信元アドレス（Resend 認証済みドメイン） | `noreply@hr0101.dev` |
+| `INQUIRY_EMAIL_FROM` | メール送信元アドレス（`wrangler.jsonc` の `vars` に `noreply@hr0101.dev` を設定） | `noreply@hr0101.dev` |
 | `INQUIRY_EMAIL_TO` | メール宛先（省略時は `hr0101.dev@gmail.com`） | `hr0101.dev@gmail.com` |
 
 受信した問い合わせは読み取り API では公開しません。管理者が D1 で直接確認・ステータス更新します。
