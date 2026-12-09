@@ -78,7 +78,6 @@ private struct SkyTabBar: View {
 struct ContentView: View {
   @StateObject private var viewModel = HomeViewModel()
   @StateObject private var coordinator = AppCoordinator()
-  @State private var selectedTripReport: TimetableTripReport?
   @StateObject private var settingsViewModel = SettingsViewModel()
   @StateObject private var notificationViewModel = NotificationViewModel()
   @StateObject private var skyClock = SkyClock()
@@ -224,7 +223,7 @@ struct ContentView: View {
             NotificationOptionsView(
               bus: bus,
               routeName: viewModel.selectedRoute.rawValue,
-              tripReport: selectedTripReport,
+              tripReport: coordinator.selectedTripReport,
               scheduledNotification: notificationViewModel.notification(for: bus.id),
               permissionStatus: notificationViewModel.permissionStatus,
               liveActivityBusID: viewModel.trackedBusId,
@@ -500,10 +499,10 @@ struct ContentView: View {
   // MARK: - 通知の操作
 
   private func selectBus(_ bus: Bus, fallbackServiceDate: Date? = nil) {
-    selectedTripReport = (bus.scheduledServiceDate ?? fallbackServiceDate).map {
+    let report = (bus.scheduledServiceDate ?? fallbackServiceDate).map {
       TimetableTripReport(routeName: viewModel.selectedRoute.rawValue, serviceDate: $0, bus: bus)
     }
-    coordinator.send(.selectBus(bus))
+    coordinator.send(.selectBus(bus, report: report))
   }
 
   private func scheduleNotification(
