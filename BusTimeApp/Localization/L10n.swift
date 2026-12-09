@@ -696,8 +696,8 @@ public enum L10n {
     /// 時刻表をまだ取得していません
     public static var noTimetable: String { String(localized: "sync.noTimetable") }
     /// アプリの時刻表データ更新: %@
-    public static func appDataUpdatedAt(_ arg0: String) -> String {
-      String.localizedStringWithFormat(String(localized: "sync.appDataUpdatedAt"), arg0)
+    public static func publishedUpdateAt(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "sync.publishedUpdateAt"), arg0)
     }
     /// マンション掲示の改定日: %@
     public static func sourceRevisedOn(_ arg0: String) -> String {

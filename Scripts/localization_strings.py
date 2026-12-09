@@ -397,7 +397,7 @@ ENTRIES += [
     ('sync.offline', 'オフライン', 'Offline', '离线', []),
     ('sync.savedTimetable', '保存済みの時刻表を表示しています', 'Showing the saved timetable', '正在显示已保存的时刻表', []),
     ('sync.noTimetable', '時刻表をまだ取得していません', 'No timetable has been downloaded yet', '尚未下载时刻表', []),
-    ('sync.appDataUpdatedAt', 'アプリの時刻表データ更新: %@', 'App timetable data updated: %@', '应用时刻表数据更新：%@', ['String']),
+    ('sync.publishedUpdateAt', 'アプリの時刻表データ更新: %@', 'App timetable data updated: %@', '应用时刻表数据更新：%@', ['String']),
     ('sync.sourceRevisedOn', 'マンション掲示の改定日: %@', 'Building’s posted timetable revised: %@', '公寓公告时刻表修订日：%@', ['String']),
     ('sync.openAppToSync', 'アプリを開いて時刻表を取得してください', 'Open the app to download the timetable', '请打开应用下载时刻表', []),
     ('sync.failed', '時刻表を更新できませんでした', 'Could not update the timetable', '无法更新时刻表', []),
