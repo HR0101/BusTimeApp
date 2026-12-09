@@ -271,6 +271,7 @@ ENTRIES = [
     ('options.minutesBefore', '%lld分前に通知', '%lld min before', '提前%lld分钟提醒', ['Int']),
     ('options.notificationTime', '通知時刻：%@', 'Alert time: %@', '提醒时间：%@', ['String']),
     ('options.notAvailable', 'この便では設定できません', 'Not available for this service', '该班次无法设置', []),
+    ('options.notificationTimePassed', '通知時刻を過ぎています', 'The alert time has passed', '提醒时间已过', []),
     ('options.liveActivityDescription', 'ロック画面やDynamic Islandで、出発までの時間を確認できます。', 'See the time until departure on the Lock Screen and Dynamic Island.', '可在锁定屏幕和灵动岛上查看距离出发的时间。', []),
     ('options.liveActivityUnavailable', 'この端末では利用できないか、iPhoneの設定でLive Activityがオフになっています。', 'Not available on this device, or Live Activities are turned off in iPhone Settings.', '本设备不支持，或已在 iPhone 设置中关闭实时活动。', []),
     ('options.autoStartOff', 'アプリの設定で自動表示がオフです。必要なときは下のボタンから開始できます。', 'Automatic display is off in the app settings. You can start it with the button below.', '已在应用设置中关闭自动显示。需要时可通过下方按钮启动。', []),

@@ -137,13 +137,25 @@ struct NotificationOptionsView: View {
   }
 
   private func reminderButton(minutes: Int) -> some View {
+    let now = AppDate.now()
     let schedule = BusNotificationTimeCalculator.notificationDate(
       for: bus.departure,
       minutesBefore: minutes,
-      from: AppDate.now(),
+      from: now,
       serviceDate: bus.scheduledServiceDate
     )
     let isAvailable = schedule != nil
+    let detail: String
+    if let schedule {
+      detail = L10n.Options.notificationTime(
+        BusNotificationTimeCalculator.displayString(schedule.notificationDate)
+      )
+    } else if bus.scheduledServiceDate != nil ||
+      BusNotificationTimeCalculator.nextDepartureDate(for: bus.departure, from: now) != nil {
+      detail = L10n.Options.notificationTimePassed
+    } else {
+      detail = L10n.Options.notAvailable
+    }
 
     return Button {
       onSchedule(minutes)
@@ -158,13 +170,7 @@ struct NotificationOptionsView: View {
           Text(L10n.Options.minutesBefore(minutes))
             .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
             .foregroundStyle(isAvailable ? sky.ink : sky.inkSecondary)
-          Text(
-            schedule.map {
-              L10n.Options.notificationTime(
-              BusNotificationTimeCalculator.displayString($0.notificationDate)
-            )
-            } ?? L10n.Options.notAvailable
-          )
+          Text(detail)
           .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
           .foregroundStyle(sky.inkSecondary)
           .fixedSize(horizontal: false, vertical: true)

@@ -345,4 +345,21 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(app.buttons["時刻表タブ"].isHittable)
     }
 
+    @MainActor
+    func testReminderExplainsWhenItsAlertTimeHasPassed() {
+        let app = launchApp(now: "1786488720") // 2026-08-12 07:52 JST
+        app.buttons["この便を通知する"].tap()
+
+        let elapsed = app.buttons.matching(NSPredicate(
+            format: "label CONTAINS %@ AND label CONTAINS %@",
+            "10分前に通知", "通知時刻を過ぎています"
+        )).firstMatch
+        XCTAssertTrue(elapsed.waitForExistence(timeout: 5))
+        XCTAssertFalse(elapsed.isEnabled)
+
+        let upcoming = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "5分前に通知")).firstMatch
+        XCTAssertTrue(upcoming.exists)
+        XCTAssertTrue(upcoming.isEnabled)
+    }
+
 }
