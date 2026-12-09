@@ -5629,7 +5629,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See when buses around Columbus City are scheduled to leave and how much time you have before departure."
+            "value": "See scheduled departures around Columbus City and how long until each bus leaves."
           }
         },
         "ja": {
@@ -5652,7 +5652,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "When is the next bus?"
+            "value": "How long until the next bus?"
           }
         },
         "ja": {
