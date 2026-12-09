@@ -695,13 +695,21 @@ public enum L10n {
     public static var savedTimetable: String { String(localized: "sync.savedTimetable") }
     /// 時刻表をまだ取得していません
     public static var noTimetable: String { String(localized: "sync.noTimetable") }
-    /// アプリの時刻表データ更新: %@
+    /// データ更新: %@
     public static func publishedUpdateAt(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "sync.publishedUpdateAt"), arg0)
     }
-    /// マンション掲示の改定日: %@
+    /// 掲示の改定日: %@
     public static func sourceRevisedOn(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "sync.sourceRevisedOn"), arg0)
+    }
+    /// データ更新:\n%@
+    public static func publishedUpdateAtWrapped(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "sync.publishedUpdateAtWrapped"), arg0)
+    }
+    /// 掲示の改定日:\n%@
+    public static func sourceRevisedOnWrapped(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "sync.sourceRevisedOnWrapped"), arg0)
     }
     /// アプリを開いて時刻表を取得してください
     public static var openAppToSync: String { String(localized: "sync.openAppToSync") }
@@ -714,6 +722,10 @@ public enum L10n {
     /// 最終更新: %@
     public static func lastUpdated(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "sync.lastUpdated"), arg0)
+    }
+    /// 最終更新:\n%@
+    public static func lastUpdatedWrapped(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "sync.lastUpdatedWrapped"), arg0)
     }
     /// 3日以上前の時刻表です。通信できる場所で更新してください。
     public static var stale: String { String(localized: "sync.stale") }

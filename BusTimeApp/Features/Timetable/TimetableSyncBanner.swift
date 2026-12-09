@@ -11,7 +11,7 @@ struct TimetableSyncBanner: View {
     var body: some View {
         let sourceRevisionDate = viewModel.timetableSourceRevisionDate
         if viewModel.hasTimetableAPI {
-            HStack(alignment: .top, spacing: 12) {
+            DynamicTypeStack(horizontalAlignment: .trailing, verticalAlignment: .top, spacing: 12) {
               VStack(alignment: .leading, spacing: 8) {
                 switch info.connection {
                 case .offline:
@@ -31,8 +31,16 @@ struct TimetableSyncBanner: View {
 
                 if let date = viewModel.timetableLastUpdatedAt {
                     let displayDate = date.formatted(date: .abbreviated, time: .shortened)
-                    Text(sourceRevisionDate == nil ? L10n.Sync.lastUpdated(displayDate) : L10n.Sync.publishedUpdateAt(displayDate))
-                        .accessibilityIdentifier("timetable-last-updated")
+                    let labels = if sourceRevisionDate == nil {
+                        (L10n.Sync.lastUpdated(displayDate), L10n.Sync.lastUpdatedWrapped(displayDate))
+                    } else {
+                        (L10n.Sync.publishedUpdateAt(displayDate), L10n.Sync.publishedUpdateAtWrapped(displayDate))
+                    }
+                    dateLabel(
+                        labels.0,
+                        wrappingTo: labels.1,
+                        identifier: "timetable-last-updated"
+                    )
                 } else if info.connection == .cached || info.connection == .syncing {
                     Text(fallbackText)
                 }
@@ -42,8 +50,11 @@ struct TimetableSyncBanner: View {
                         date: .abbreviated, time: .omitted, calendar: AppCalendar.japan,
                         timeZone: AppCalendar.timeZone
                     ))
-                    Text(L10n.Sync.sourceRevisedOn(displayDate))
-                        .accessibilityIdentifier("timetable-source-revised-on")
+                    dateLabel(
+                        L10n.Sync.sourceRevisedOn(displayDate),
+                        wrappingTo: L10n.Sync.sourceRevisedOnWrapped(displayDate),
+                        identifier: "timetable-source-revised-on"
+                    )
                 }
 
                 if info.isStale(at: AppDate.now()) {
@@ -52,7 +63,7 @@ struct TimetableSyncBanner: View {
                         .accessibilityIdentifier("timetable-stale-warning")
                 }
               }
-              Spacer(minLength: 0)
+              .frame(maxWidth: .infinity, alignment: .leading)
               Button {
                   Task { await viewModel.refreshTimetables(force: true) }
               } label: {
@@ -67,6 +78,17 @@ struct TimetableSyncBanner: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .skyCard(padding: 16)
+        }
+    }
+
+    private func dateLabel(_ label: String, wrappingTo wrappedLabel: String, identifier: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            Text(label)
+                .fixedSize()
+                .accessibilityIdentifier(identifier)
+            Text(wrappedLabel)
+                .accessibilityLabel(label)
+                .accessibilityIdentifier(identifier)
         }
     }
 }
