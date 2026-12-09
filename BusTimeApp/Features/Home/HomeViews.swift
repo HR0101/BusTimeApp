@@ -102,7 +102,7 @@ struct NextDepartureHero: View {
   private let minutesPerHour = 60
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 16) {
+    VStack(alignment: .leading, spacing: 10) {
       SkySectionLabel(text: sectionTitle)
 
       countdown

@@ -371,17 +371,13 @@ struct ContentView: View {
 
   private var homeTab: some View {
     ScrollView(showsIndicators: false) {
-      VStack(alignment: .leading, spacing: SkyMetrics.sectionSpacing) {
+      VStack(alignment: .leading, spacing: 12) {
         HomeHeaderBar(
           hasScheduledNotification: !scheduledBusIDs.isEmpty,
           notificationAction: { coordinator.send(.showNotifications) },
           settingsAction: { coordinator.send(.showSettings) },
           helpAction: { coordinator.send(.showTutorial) }
         )
-
-        serviceDayNotice
-        departuresSection
-        TimetableSyncBanner(viewModel: viewModel)
 
         RouteHeaderCard(
           viewModel: viewModel,
@@ -390,6 +386,9 @@ struct ContentView: View {
 
         ServiceDayTimeCard(viewModel: viewModel)
 
+        serviceDayNotice
+        departuresSection
+        TimetableSyncBanner(viewModel: viewModel)
         followingDepartures
         serviceFooter
       }
@@ -405,7 +404,7 @@ struct ContentView: View {
 
   /// 便の情報をまとめたカードです。
   ///
-  /// 最も重要な発車時刻と通知操作を、条件入力より上に置きます。
+  /// 発車時刻と通知操作を、コンパクトな条件欄のすぐ下に表示します。
   @ViewBuilder
   private var departuresSection: some View {
     if case let .failed(message) = viewModel.state {
@@ -416,20 +415,16 @@ struct ContentView: View {
         isWarning: true
       )
     } else if let nextBus = viewModel.searchResults.first {
-      VStack(alignment: .leading, spacing: 16) {
-        NextDepartureHero(
-          bus: nextBus,
-          remainingMinutes: viewModel.remainingMinutes[nextBus.id],
-          isNotificationScheduled: scheduledBusIDs.contains(nextBus.id),
-          sectionTitle: viewModel.resultSectionTitle,
-          isRealtime: viewModel.isRealtimeContext,
-          notificationUnavailableReason: viewModel.notificationUnavailableReason,
-          notifyAction: { selectBus(nextBus) }
-        )
-
-      }
-      .frame(maxWidth: .infinity, alignment: .leading)
-      .skyCard(padding: 20)
+      NextDepartureHero(
+        bus: nextBus,
+        remainingMinutes: viewModel.remainingMinutes[nextBus.id],
+        isNotificationScheduled: scheduledBusIDs.contains(nextBus.id),
+        sectionTitle: viewModel.resultSectionTitle,
+        isRealtime: viewModel.isRealtimeContext,
+        notificationUnavailableReason: viewModel.notificationUnavailableReason,
+        notifyAction: { selectBus(nextBus) }
+      )
+      .skyCard(padding: 16)
     } else if viewModel.hasTimetableData {
       NoticeCard(
         title: L10n.Result.emptyTitle,

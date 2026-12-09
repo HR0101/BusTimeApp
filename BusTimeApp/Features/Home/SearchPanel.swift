@@ -23,7 +23,7 @@ struct RouteHeaderCard: View {
   private let stopNameSize: CGFloat = 17
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 6) {
       routeRow
         // 停留所名が変わるときはアニメーションを付けません。
         // 動かすと、古い名前と新しい名前が重なったまま枠の幅や矢印の位置も動くため、
@@ -56,7 +56,7 @@ struct RouteHeaderCard: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard(padding: 16)
+    .skyCard(padding: 12)
   }
 
   /// 出発地と目的地を並べる行です。
@@ -220,12 +220,6 @@ struct RouteHeaderCard: View {
         locationButton
       }
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .background(
-      RoundedRectangle(cornerRadius: SkyMetrics.controlRadius, style: .continuous)
-        .fill(sky.surfaceOpaque)
-    )
   }
 
   private var locationButton: some View {
@@ -269,16 +263,30 @@ struct ServiceDayTimeCard: View {
   @ObservedObject var viewModel: HomeViewModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      SkySectionLabel(text: L10n.When.title)
+    VStack(alignment: .leading, spacing: 6) {
+      if showsCompactResult {
+        DynamicTypeStack(verticalAlignment: .firstTextBaseline, spacing: 6) {
+          SkySectionLabel(text: L10n.When.title)
+          resultText
+            .foregroundStyle(sky.ink)
+        }
+      } else {
+        SkySectionLabel(text: L10n.When.title)
+      }
 
       serviceDayChips
       searchTypeChips
       timeSelection
-      resultSummary
+      if !showsCompactResult {
+        resultSummary
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard(padding: 16)
+    .skyCard(padding: 12)
+  }
+
+  private var showsCompactResult: Bool {
+    !viewModel.searchResults.isEmpty && viewModel.selectedDayHasService
   }
 
   /// 運行日の選択です。平日ダイヤが1本しかないため、
@@ -429,11 +437,8 @@ struct ServiceDayTimeCard: View {
           .foregroundStyle(sky.ink)
           .accessibilityHidden(true)
       }
-      Text(viewModel.searchResultDescription)
-        .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular, design: .rounded)
-        .monospacedDigit()
+      resultText
         .foregroundStyle(sky.ink)
-        .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
@@ -444,5 +449,12 @@ struct ServiceDayTimeCard: View {
       RoundedRectangle(cornerRadius: SkyMetrics.controlRadius, style: .continuous)
         .fill(sky.surfaceOpaque)
     )
+  }
+
+  private var resultText: some View {
+    Text(viewModel.searchResultDescription)
+      .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular, design: .rounded)
+      .monospacedDigit()
+      .fixedSize(horizontal: false, vertical: true)
   }
 }
