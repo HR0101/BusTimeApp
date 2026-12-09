@@ -33,12 +33,12 @@ struct TimetableTripReportTests {
     @Test func emailDraftPreservesEditsAndEscapesQueryCharacters() throws {
         let bus = Bus(departure: "08:00", arrival: "08:15", originName: "A", destinationName: "B")
         let report = TimetableTripReport(routeName: "A → B", serviceDate: Date(), bus: bus)
-        let url = try #require(report.emailURL(with: "変更 + 補足 & 時刻=?\n次の行"))
+        let url = try #require(report.emailURL(with: "変更 + 補足 & 時刻=?\n次の行\r\n3行目\r4行目"))
         let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
 
         #expect(components.scheme == "mailto")
         #expect(components.path == TimetableTripReport.recipient)
-        #expect(components.queryItems?.first(where: { $0.name == "body" })?.value == "変更 + 補足 & 時刻=?\r\n次の行")
+        #expect(components.queryItems?.first(where: { $0.name == "body" })?.value == "変更 + 補足 & 時刻=?\r\n次の行\r\n3行目\r\n4行目")
     }
 
     @Test func reportIncludesIntermediateStopsWhenTheTripPathDiffers() {

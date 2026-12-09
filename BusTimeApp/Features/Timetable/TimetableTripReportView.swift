@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 struct TimetableTripReport: Identifiable {
   // 同じアドレスを BusTimeApp の公開プライバシーポリシーにも掲載しています。
@@ -9,17 +10,13 @@ struct TimetableTripReport: Identifiable {
   let text: String
 
   init(routeName: String, serviceDate: Date, bus: Bus) {
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.calendar = AppCalendar.japan
-    formatter.timeZone = AppCalendar.timeZone
-    formatter.dateFormat = "yyyy-MM-dd"
+    let dateFormat = Date.ISO8601FormatStyle(timeZone: AppCalendar.timeZone).year().month().day()
     var lines = [L10n.Report.route(routeName)]
     if bus.stopSummary != routeName {
       lines.append(L10n.Report.tripStops(bus.stopSummary))
     }
     lines += [
-      L10n.Report.serviceDate(formatter.string(from: serviceDate)),
+      L10n.Report.serviceDate(dateFormat.format(serviceDate)),
       L10n.Report.tripTimes(bus.departure, bus.arrival),
       "",
       L10n.Report.details,
@@ -29,12 +26,15 @@ struct TimetableTripReport: Identifiable {
   }
 
   func emailURL(with body: String) -> URL? {
+    let emailBody = body.replacingOccurrences(of: "\r\n", with: "\n")
+      .replacingOccurrences(of: "\r", with: "\n")
+      .replacingOccurrences(of: "\n", with: "\r\n")
     var components = URLComponents()
     components.scheme = "mailto"
     components.path = Self.recipient
     components.queryItems = [
       URLQueryItem(name: "subject", value: L10n.Report.subject),
-      URLQueryItem(name: "body", value: body.replacingOccurrences(of: "\n", with: "\r\n"))
+      URLQueryItem(name: "body", value: emailBody)
     ]
     components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
     return components.url
@@ -85,7 +85,10 @@ struct TimetableTripReportView: View {
           }
 
           Button {
-            UIPasteboard.general.string = draft
+            UIPasteboard.general.setItems(
+              [[UTType.utf8PlainText.identifier: draft]],
+              options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(10 * 60)]
+            )
             didCopy = true
             AccessibilityNotification.Announcement(L10n.Report.copied).post()
           } label: {
