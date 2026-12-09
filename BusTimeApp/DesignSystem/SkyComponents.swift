@@ -307,7 +307,14 @@ struct SkyChip: View {
 
   var body: some View {
     Button(action: action) {
-      Text(title)
+      HStack(spacing: 4) {
+        if isSelected {
+          Image(systemName: "checkmark")
+            .accessibilityHidden(true)
+        }
+        Text(title)
+          .multilineTextAlignment(.center)
+      }
         .dynamicFont(
           size: 14,
           relativeTo: .subheadline,
