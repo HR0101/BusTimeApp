@@ -247,7 +247,7 @@ struct SkyCanvas: View {
 
   /// 背景を静止させるかどうかです。
   ///
-  /// 「視差効果を減らす」設定に加えて、UIテストからの指定でも静止させます。
+  /// 「視差効果を減らす」設定、非アクティブ時、UIテストからの指定で静止させます。
   /// 動き続ける層があるとアプリが静止状態にならず、
   /// UIテストの画面問い合わせが応答を待ち続けて失敗するためです。
   private var isStill: Bool {
@@ -648,7 +648,7 @@ struct SkyCanvas: View {
       rainLayer
     }
     .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)
-      .receive(on: RunLoop.main)) { _ in
+      .receive(on: DispatchQueue.main)) { _ in
       isLowPowerModeEnabled = ProcessInfo.processInfo.isLowPowerModeEnabled
     }
     .onChange(of: scenePhase, initial: true) { _, phase in
@@ -1050,6 +1050,7 @@ struct SkyCanvas: View {
           drawShootingStar(in: &context, size: size, elapsed: elapsed)
         }
       }
+      // 電力モードが変わった時点で描画スケジュールを組み直します。
       .id(isLowPowerModeEnabled)
     }
   }
