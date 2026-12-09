@@ -35,6 +35,15 @@ struct TimetableSyncBanner: View {
                     Text(fallbackText)
                 }
 
+                if let date = viewModel.timetableSourceRevisionDate {
+                    let displayDate = date.formatted(Date.FormatStyle(
+                        date: .abbreviated, time: .omitted, calendar: AppCalendar.japan,
+                        timeZone: AppCalendar.timeZone
+                    ))
+                    Text(L10n.Sync.sourceRevisedOn(displayDate))
+                        .accessibilityIdentifier("timetable-source-revised-on")
+                }
+
                 if info.isStale(at: AppDate.now()) {
                     Label(L10n.Sync.stale, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(sky.warning)

@@ -69,6 +69,7 @@ async function currentTimetable(url, env, ctx, routeId) {
       route_name: route.route_name,
       version: route.version,
       updated_at: route.updated_at,
+      source_revised_on: route.source_revised_on ?? null,
       schedules: JSON.parse(route.schedules),
       buses: JSON.parse(route.buses),
     });
@@ -107,7 +108,7 @@ async function serve(url, env, ctx, match, since) {
       return cached(url, ctx, async () => {
         await allowDatabaseRead(env);
         const { results: routes } = await env.DB.prepare(
-          "SELECT route_id AS id, route_name AS name, origin_stop_id, destination_stop_id, version, updated_at " +
+          "SELECT route_id AS id, route_name AS name, origin_stop_id, destination_stop_id, version, updated_at, source_revised_on " +
           "FROM current_timetables ORDER BY route_id",
         ).all();
         if (routes.length === 0) return error(503, "Timetable data has not been published");

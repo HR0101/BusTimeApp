@@ -38,7 +38,9 @@ function runtime({ requestLimit = 300, databaseLimit = 60, version = 1 } = {}) {
         bind(...parameters) { values = parameters; return this; },
         async all() {
           reads++;
-          return { results: sql.includes("FROM stops") ? [] : routes };
+          return { results: sql.includes("FROM stops") ? [] : routes.map(route => ({
+            ...route, source_revised_on: sourceRevisionDate(route.id),
+          })) };
         },
         async first() {
           reads++;
@@ -56,6 +58,7 @@ function runtime({ requestLimit = 300, databaseLimit = 60, version = 1 } = {}) {
             ...snapshot,
             version,
             route_name: snapshot.route_id,
+            source_revised_on: sourceRevisionDate(snapshot.route_id),
             schedules: JSON.stringify(snapshot.schedules),
             buses: JSON.stringify(buses),
           };
@@ -75,6 +78,23 @@ function runtime({ requestLimit = 300, databaseLimit = 60, version = 1 } = {}) {
     },
   };
 }
+
+function sourceRevisionDate(routeId) {
+  return routeId === "mansion-station" ? "2026-03-16" : null;
+}
+
+test("the posted revision date is available in the catalog, full response and delta", async () => {
+  const api = runtime({ version: 2 });
+  const catalog = await (await api.fetch("/api/v1/routes")).json();
+  assert.equal(catalog.routes.find(route => route.id === "mansion-station").source_revised_on, "2026-03-16");
+  assert.equal(catalog.routes.find(route => route.id === "station-mansion").source_revised_on, null);
+
+  const full = await (await api.fetch("/api/v1/timetables/mansion-station")).json();
+  const delta = await (await api.fetch("/api/v1/timetables/mansion-station/changes?since_version=1")).json();
+  assert.equal(full.source_revised_on, "2026-03-16");
+  assert.equal(delta.source_revised_on, full.source_revised_on);
+  assert.equal(delta.updated_at, full.updated_at);
+});
 
 test("all supported routes remain available with the existing schema", async () => {
   const api = runtime();

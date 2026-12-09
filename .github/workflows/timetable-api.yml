@@ -25,4 +25,4 @@ jobs:
       - run: pip install -r Backend/requirements.lock
       - run: python -m Backend.generate_test_fixture
       - run: git diff --exit-code BusTimeAppTests/Fixtures/timetableSeed.json
-      - run: pytest Backend/test_api.py Backend/test_security.py -q
+      - run: pytest Backend/test_api.py Backend/test_security.py Backend/cloudflare/test_publish.py -q

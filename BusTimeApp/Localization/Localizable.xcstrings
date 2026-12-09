@@ -4904,19 +4904,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Last updated: %@"
+            "value": "App timetable data updated: %@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "最終更新: %@"
+            "value": "アプリの時刻表データ更新: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "最后更新：%@"
+            "value": "应用时刻表数据更新：%@"
           }
         }
       }
@@ -5032,6 +5032,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "正在显示已保存的时刻表"
+          }
+        }
+      }
+    },
+    "sync.sourceRevisedOn": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Building’s posted timetable revised: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マンション掲示の改定日: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "公寓公告时刻表修订日：%@"
           }
         }
       }

@@ -29,9 +29,10 @@ Workers Free と D1 を使う構成です。初期移行では3停留所・5経�
 | `schema_version` | API のデータ形式。現行は1 |
 | 経路の `version` | ダイヤの版。差分取得と更新検知に使用 |
 | 経路の `updated_at` | そのダイヤ履歴の更新日時。`--seed` では生成時、`--from-api` では検証用 DB での再構成時の日時を使用 |
+| 経路の `source_revised_on` | マンションの掲示に記載された改定日（日本の日付、`YYYY-MM-DD`）。未登録は `null` |
 | 端末の `verifiedAt` | 端末の最終確認成功時刻。通信間隔と古さの注意判定に使用 |
 
-アプリの「最終更新」は、保存済み各経路の `updated_at` のうち最新の日時です。版番号の判定、通信確認日時、画面の更新日時をそれぞれの目的で扱います。
+「アプリの時刻表データ更新」は、保存済み各経路の `updated_at` のうち最新の日時です。「マンション掲示の改定日」は選択中の経路の `source_revised_on` を表示します。経路一覧・全件取得・差分取得で改定日を配信します。
 
 ## ローカルで確認
 
@@ -65,7 +66,7 @@ Debug の Launch Arguments に `TimetableAPIBaseURL` と `http://127.0.0.1:8787/
    PY
    ```
 
-3. `/tmp/bustime-edit.json` の必要な箇所を編集し、取込 SQL を生成します。出発・途中停留所・到着の順序、便 ID、運行日設定を確認します。同じ買い物便を複数経路へ展開している箇所は整合させます。
+3. `/tmp/bustime-edit.json` の必要な箇所を編集し、取込 SQL を生成します。出発・途中停留所・到着の順序、便 ID、運行日設定を確認します。同じ買い物便を複数経路へ展開している箇所は整合させます。掲示改定日を登録するときは、対象経路の `routes[].source_revised_on` を編集します。掲示改定日だけの変更も新しい版になります。キーを省略すると既存値を維持し、明示的な `null` で取り消します。
 
    ```sh
    python3 -m Backend.cloudflare.publish --seed /tmp/bustime-edit.json --output /tmp/bustime-change.sql
@@ -132,7 +133,7 @@ curl -fsS 'https://bustime-timetable.hararyuto0101.workers.dev/api/v1/timetables
 
 ## Worker の変更と新規環境
 
-Worker のロジックを変更した場合は、`node --test Backend/cloudflare/worker.test.mjs` とキャッシュ・ETag・差分の検証を行ってから配備します。
+Worker のロジックを変更した場合は、`node --test Backend/cloudflare/worker.test.mjs` とキャッシュ・ETag・差分の検証を行ってから配備します。掲示改定日に対応する初回配備は、本番バックアップを取得し、マイグレーション `0002_source_revised_on.sql` を適用してから Worker を配備します。改定日は現行の本番ダイヤを取得し、対象経路の改定日だけを設定して通常手順で取り込みます。
 
 ```sh
 npx wrangler@4.170.0 deploy --cwd Backend/cloudflare

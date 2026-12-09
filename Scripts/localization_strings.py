@@ -401,7 +401,8 @@ ENTRIES += [
     ('sync.failed', '時刻表を更新できませんでした', 'Could not update the timetable', '无法更新时刻表', []),
     ('sync.updating', '時刻表を確認中…', 'Checking the timetable…', '正在检查时刻表…', []),
     ('sync.updated', '新しいダイヤに更新しました', 'The timetable has been updated', '时刻表已更新', []),
-    ('sync.lastUpdated', '最終更新: %@', 'Last updated: %@', '最后更新：%@', ['String']),
+    ('sync.lastUpdated', 'アプリの時刻表データ更新: %@', 'App timetable data updated: %@', '应用时刻表数据更新：%@', ['String']),
+    ('sync.sourceRevisedOn', 'マンション掲示の改定日: %@', 'Building’s posted timetable revised: %@', '公寓公告时刻表修订日：%@', ['String']),
     ('sync.stale', '3日以上前の時刻表です。通信できる場所で更新してください。', 'This timetable is at least 3 days old. Update when connected.', '此时刻表至少已有3天未更新。请在联网时更新。', []),
     ('sync.refresh', '時刻表を更新', 'Refresh timetable', '更新时刻表', []),
 ]
