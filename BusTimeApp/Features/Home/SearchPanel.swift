@@ -42,17 +42,11 @@ struct RouteHeaderCard: View {
       }
 
       if viewModel.isLocationPermissionDenied {
-        VStack(alignment: .leading, spacing: 4) {
-          SkyNoticeRow(
-            message: L10n.Route.locationPermissionDenied,
-            systemImage: "location.slash.fill",
-            isWarning: true
-          )
-          Button(L10n.Route.openLocationSettings, action: viewModel.openAppSettings)
-            .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
-            .foregroundStyle(sky.accentReadable)
-            .frame(minHeight: SkyMetrics.minimumTapSize, alignment: .leading)
-        }
+        SkyNoticeRow(
+          message: L10n.Route.locationPermissionDenied,
+          systemImage: "location.slash.fill",
+          isWarning: true
+        )
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -216,18 +210,20 @@ struct RouteHeaderCard: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
-      if viewModel.routeDecision != .automatic {
-        locationButton
+      if viewModel.isLocationPermissionDenied {
+        locationButton(L10n.Route.openLocationSettings, systemImage: "gear", action: viewModel.openAppSettings)
+      } else if viewModel.routeDecision != .automatic {
+        locationButton(L10n.Route.useCurrentLocation, systemImage: "location", action: locationAction)
       }
     }
   }
 
-  private var locationButton: some View {
+  private func locationButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
     Button {
       SkyHaptics.tap()
-      locationAction()
+      action()
     } label: {
-      Label(L10n.Route.useCurrentLocation, systemImage: "location")
+      Label(title, systemImage: systemImage)
         .dynamicFont(size: 12, relativeTo: .caption, weight: .medium, design: .rounded)
         .foregroundStyle(sky.ink)
         .padding(.horizontal, 12)
@@ -274,8 +270,7 @@ struct ServiceDayTimeCard: View {
         SkySectionLabel(text: L10n.When.title)
       }
 
-      serviceDayChips
-      searchTypeChips
+      searchChips
       timeSelection
       if !showsCompactResult {
         resultSummary
@@ -287,6 +282,28 @@ struct ServiceDayTimeCard: View {
 
   private var showsCompactResult: Bool {
     !viewModel.searchResults.isEmpty && viewModel.selectedDayHasService
+  }
+
+  @ViewBuilder
+  private var searchChips: some View {
+    if dynamicTypeSize.isAccessibilitySize {
+      stackedSearchChips
+    } else {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 6) {
+          serviceDayChips
+          searchTypeChips
+        }
+        stackedSearchChips
+      }
+    }
+  }
+
+  private var stackedSearchChips: some View {
+    VStack(spacing: 6) {
+      serviceDayChips
+      searchTypeChips
+    }
   }
 
   /// 運行日の選択です。平日ダイヤが1本しかないため、
