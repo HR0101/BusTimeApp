@@ -4875,6 +4875,29 @@
         }
       }
     },
+    "sync.appDataUpdatedAt": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App timetable data updated: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "アプリの時刻表データ更新: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用时刻表数据更新：%@"
+          }
+        }
+      }
+    },
     "sync.failed": {
       "extractionState": "manual",
       "localizations": {
@@ -4904,19 +4927,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "App timetable data updated: %@"
+            "value": "Last updated: %@"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "アプリの時刻表データ更新: %@"
+            "value": "最終更新: %@"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "应用时刻表数据更新：%@"
+            "value": "最后更新：%@"
           }
         }
       }

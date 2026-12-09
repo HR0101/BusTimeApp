@@ -695,6 +695,14 @@ public enum L10n {
     public static var savedTimetable: String { String(localized: "sync.savedTimetable") }
     /// 時刻表をまだ取得していません
     public static var noTimetable: String { String(localized: "sync.noTimetable") }
+    /// アプリの時刻表データ更新: %@
+    public static func appDataUpdatedAt(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "sync.appDataUpdatedAt"), arg0)
+    }
+    /// マンション掲示の改定日: %@
+    public static func sourceRevisedOn(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "sync.sourceRevisedOn"), arg0)
+    }
     /// アプリを開いて時刻表を取得してください
     public static var openAppToSync: String { String(localized: "sync.openAppToSync") }
     /// 時刻表を更新できませんでした
@@ -703,13 +711,9 @@ public enum L10n {
     public static var updating: String { String(localized: "sync.updating") }
     /// 新しいダイヤに更新しました
     public static var updated: String { String(localized: "sync.updated") }
-    /// アプリの時刻表データ更新: %@
+    /// 最終更新: %@
     public static func lastUpdated(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "sync.lastUpdated"), arg0)
-    }
-    /// マンション掲示の改定日: %@
-    public static func sourceRevisedOn(_ arg0: String) -> String {
-      String.localizedStringWithFormat(String(localized: "sync.sourceRevisedOn"), arg0)
     }
     /// 3日以上前の時刻表です。通信できる場所で更新してください。
     public static var stale: String { String(localized: "sync.stale") }

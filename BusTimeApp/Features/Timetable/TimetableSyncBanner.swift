@@ -7,6 +7,7 @@ struct TimetableSyncBanner: View {
 
     private var info: TimetableSyncInfo { viewModel.timetableSyncInfo }
     private var fallbackText: String { info.hasCache ? L10n.Sync.savedTimetable : L10n.Sync.noTimetable }
+    private var sourceRevisionDate: Date? { viewModel.timetableSourceRevisionDate }
 
     var body: some View {
         if viewModel.hasTimetableAPI {
@@ -29,13 +30,14 @@ struct TimetableSyncBanner: View {
                 }
 
                 if let date = viewModel.timetableLastUpdatedAt {
-                    Text(L10n.Sync.lastUpdated(date.formatted(date: .abbreviated, time: .shortened)))
+                    let displayDate = date.formatted(date: .abbreviated, time: .shortened)
+                    Text(sourceRevisionDate == nil ? L10n.Sync.lastUpdated(displayDate) : L10n.Sync.appDataUpdatedAt(displayDate))
                         .accessibilityIdentifier("timetable-last-updated")
                 } else if info.connection == .cached || info.connection == .syncing {
                     Text(fallbackText)
                 }
 
-                if let date = viewModel.timetableSourceRevisionDate {
+                if let date = sourceRevisionDate {
                     let displayDate = date.formatted(Date.FormatStyle(
                         date: .abbreviated, time: .omitted, calendar: AppCalendar.japan,
                         timeZone: AppCalendar.timeZone
