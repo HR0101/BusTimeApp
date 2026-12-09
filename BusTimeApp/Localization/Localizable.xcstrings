@@ -5042,19 +5042,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "This timetable is at least 3 days old. Update when connected."
+            "value": "It’s been at least 3 days since the last successful check for timetable updates. Check again when connected."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "3日以上前の時刻表です。通信できる場所で更新してください。"
+            "value": "3日以上、時刻表の更新を確認できていません。通信できる場所で確認してください。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此时刻表至少已有3天未更新。请在联网时更新。"
+            "value": "距上次成功检查时刻表更新已过去至少3天。请联网后重新检查。"
           }
         }
       }
