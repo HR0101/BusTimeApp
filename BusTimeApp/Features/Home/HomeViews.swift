@@ -13,9 +13,8 @@ struct HomeHeaderBar: View {
 
   var body: some View {
     ViewThatFits(in: .horizontal) {
-      HStack(spacing: 12) {
+      HStack(spacing: 8) {
         brand
-        Spacer(minLength: 8)
         actions
       }
 
