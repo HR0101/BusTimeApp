@@ -609,6 +609,12 @@ public enum L10n {
     public static var liveActivityDescription: String { String(localized: "settings.liveActivityDescription") }
     /// 対応端末では最初からオンです。ここでいつでも変更できます。
     public static var liveActivityAvailable: String { String(localized: "settings.liveActivityAvailable") }
+    /// サポート
+    public static var supportSection: String { String(localized: "settings.supportSection") }
+    /// ご意見・お問い合わせ
+    public static var contactButton: String { String(localized: "settings.contactButton") }
+    /// 時刻表の誤りやアプリの不具合、ご要望をアプリ内から送信できます。
+    public static var contactDescription: String { String(localized: "settings.contactDescription") }
   }
 
   public enum Tutorial {
@@ -716,8 +722,6 @@ public enum L10n {
   public enum Report {
     /// 時刻表の誤りを報告
     public static var title: String { String(localized: "report.title") }
-    /// BusTimeApp 時刻表の誤り
-    public static var subject: String { String(localized: "report.subject") }
     /// 経路：%@
     public static func route(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "report.route"), arg0)
@@ -736,20 +740,67 @@ public enum L10n {
     }
     /// 誤りの内容：
     public static var details: String { String(localized: "report.details") }
-    /// 報告文を確認し、気づいた点を書き加えてください。
+    /// 気づいた点や正しい時刻を入力して送信してください。
     public static var editPrompt: String { String(localized: "report.editPrompt") }
-    /// 報告文
-    public static var editorLabel: String { String(localized: "report.editorLabel") }
-    /// メールアプリで開く
-    public static var openMail: String { String(localized: "report.openMail") }
-    /// メールアプリを開けませんでした。文面をコピーして %@ にお送りください。
-    public static func mailUnavailable(_ arg0: String) -> String {
-      String.localizedStringWithFormat(String(localized: "report.mailUnavailable"), arg0)
-    }
-    /// 報告文をコピー
+    /// 内容をコピー
     public static var copy: String { String(localized: "report.copy") }
-    /// 報告文をコピーしました
+    /// 内容をコピーしました
     public static var copied: String { String(localized: "report.copied") }
+  }
+
+  public enum Inquiry {
+    /// お問い合わせ
+    public static var title: String { String(localized: "inquiry.title") }
+    /// 対象の便
+    public static var targetTripSection: String { String(localized: "inquiry.targetTripSection") }
+    /// 問い合わせの種別
+    public static var categorySection: String { String(localized: "inquiry.categorySection") }
+    /// 時刻表の誤り
+    public static var categoryTimetableError: String { String(localized: "inquiry.categoryTimetableError") }
+    /// アプリの不具合
+    public static var categoryBug: String { String(localized: "inquiry.categoryBug") }
+    /// ご意見・ご要望
+    public static var categoryFeedback: String { String(localized: "inquiry.categoryFeedback") }
+    /// その他
+    public static var categoryOther: String { String(localized: "inquiry.categoryOther") }
+    /// 内容
+    public static var messageSection: String { String(localized: "inquiry.messageSection") }
+    /// お気づきの点やご要望をご記入ください。
+    public static var generalPrompt: String { String(localized: "inquiry.generalPrompt") }
+    /// お問い合わせ内容
+    public static var messageLabel: String { String(localized: "inquiry.messageLabel") }
+    /// %1$lld / %2$lld文字
+    public static func characterCount(_ arg0: Int, _ arg1: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "inquiry.characterCount"), arg0, arg1)
+    }
+    /// %lld文字以内で入力してください。
+    public static func tooLong(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "inquiry.tooLong"), arg0)
+    }
+    /// 匿名で送信されるため返信はできません。現在地や端末を特定する情報は送信しません。
+    public static var privacyNotice: String { String(localized: "inquiry.privacyNotice") }
+    /// 送信する
+    public static var send: String { String(localized: "inquiry.send") }
+    /// 送信中…
+    public static var sending: String { String(localized: "inquiry.sending") }
+    /// 送信しました
+    public static var sentTitle: String { String(localized: "inquiry.sentTitle") }
+    /// ご報告・ご意見ありがとうございます。内容を確認して改善に活かします。
+    public static var sentMessage: String { String(localized: "inquiry.sentMessage") }
+    /// 受付番号：%@
+    public static func receiptID(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "inquiry.receiptID"), arg0)
+    }
+    /// オフラインのため送信できませんでした。入力内容は残っています。通信できる場所でやり直してください。
+    public static var errorOffline: String { String(localized: "inquiry.errorOffline") }
+    /// 短時間に送信が集中しています。1分ほど待ってからもう一度お試しください。
+    public static var errorRateLimited: String { String(localized: "inquiry.errorRateLimited") }
+    /// 入力内容の形式を確認してください。
+    public static var errorInvalidInput: String { String(localized: "inquiry.errorInvalidInput") }
+    /// ただいま送信を受け付けられませんでした。時間をおいて再度お試しください。
+    public static var errorServer: String { String(localized: "inquiry.errorServer") }
+    /// 送信先の接続設定が見つかりませんでした。
+    public static var errorNotConfigured: String { String(localized: "inquiry.errorNotConfigured") }
   }
 
 }

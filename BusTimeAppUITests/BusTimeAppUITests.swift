@@ -33,7 +33,8 @@ final class BusTimeAppUITests: XCTestCase {
         contentSize: String = ContentSize.standard,
         language: String = "ja",
         locale: String = "ja_JP",
-        now: String = "1786496400"
+        now: String = "1786496400",
+        extraArguments: [String] = []
     ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments += [
@@ -45,7 +46,7 @@ final class BusTimeAppUITests: XCTestCase {
             "-UITestResetState",
             "-forceWeather", "clear",
             "-hasSeenTutorial", "YES"
-        ]
+        ] + extraArguments
         app.launch()
         dismissTutorialIfNeeded(in: app)
         return app
@@ -145,8 +146,8 @@ final class BusTimeAppUITests: XCTestCase {
     }
 
     @MainActor
-    func testReportDraftIncludesTheTripSelectedInTheTimetable() {
-        let app = launchApp(now: "1786496400")
+    func testTimetableReportSubmitsInAppAndShowsReceipt() {
+        let app = launchApp(now: "1786496400", extraArguments: ["-UITestInquiryMode", "success"])
         app.buttons["時刻表タブ"].tap()
         let bus = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "10:30発")).firstMatch
         XCTAssertTrue(bus.waitForExistence(timeout: 5))
@@ -156,14 +157,110 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(report.waitForExistence(timeout: 5))
         report.tap()
 
-        let draft = app.textViews["報告文"]
-        XCTAssertTrue(draft.waitForExistence(timeout: 5))
-        XCTAssertTrue((draft.value as? String)?.contains("2026-08-12") == true)
-        XCTAssertTrue((draft.value as? String)?.contains("10:30") == true)
-        app.buttons["報告文をコピー"].tap()
-        XCTAssertTrue(app.buttons["報告文をコピーしました"].exists)
-        app.navigationBars["時刻表の誤りを報告"].buttons["閉じる"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "2026-08-12")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "10:30")).firstMatch.exists)
+
+        let sendButton = app.buttons["送信する"]
+        XCTAssertTrue(sendButton.exists)
+        XCTAssertFalse(sendButton.isEnabled)
+
+        let editor = app.textViews["inquiry-message-editor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("10:35 departure")
+
+        if app.toolbars.buttons["完了"].exists {
+            app.toolbars.buttons["完了"].tap()
+        }
+
+        let copyButton = app.buttons["内容をコピー"]
+        XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
+        copyButton.tap()
+        XCTAssertTrue(app.buttons["内容をコピーしました"].exists)
+
+        XCTAssertTrue(sendButton.isEnabled)
+        sendButton.tap()
+
+        XCTAssertTrue(app.staticTexts["送信しました"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "inq_uitest_0001")).firstMatch.exists)
+        app.buttons["閉じる"].firstMatch.tap()
         XCTAssertTrue(report.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testSettingsInquiryPreservesDraftWhenOffline() {
+        let app = launchApp(now: "1786496400", extraArguments: ["-UITestInquiryMode", "offline"])
+        app.buttons["設定を開く"].tap()
+
+        let contactButton = app.buttons["ご意見・お問い合わせ"]
+        var scrolls = 0
+        while !contactButton.isHittable && scrolls < 6 {
+            app.swipeUp()
+            scrolls += 1
+        }
+        XCTAssertTrue(contactButton.waitForExistence(timeout: 5))
+        contactButton.tap()
+
+        let editor = app.textViews["inquiry-message-editor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("offline test draft")
+        if app.toolbars.buttons["完了"].exists {
+            app.toolbars.buttons["完了"].tap()
+        }
+
+        let sendButton = app.buttons["送信する"]
+        var buttonScrolls = 0
+        while !sendButton.isHittable && buttonScrolls < 4 {
+            editor.swipeUp()
+            buttonScrolls += 1
+        }
+        XCTAssertTrue(sendButton.isHittable)
+        sendButton.tap()
+
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "オフラインのため送信できませんでした")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue((editor.value as? String)?.contains("offline test draft") == true)
+
+        app.navigationBars["お問い合わせ"].buttons["閉じる"].tap()
+        XCTAssertTrue(contactButton.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testInquiryRemainsUsableAtLargestTextSize() {
+        let app = launchApp(
+            contentSize: ContentSize.largest,
+            now: "1786496400",
+            extraArguments: ["-UITestInquiryMode", "success"]
+        )
+        app.buttons["設定を開く"].tap()
+
+        let contactButton = app.buttons["ご意見・お問い合わせ"]
+        var scrolls = 0
+        while !contactButton.isHittable && scrolls < 10 {
+            app.swipeUp()
+            scrolls += 1
+        }
+        XCTAssertTrue(contactButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(contactButton.isHittable)
+        contactButton.tap()
+
+        let editor = app.textViews["inquiry-message-editor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 5))
+        editor.tap()
+        editor.typeText("large text")
+        if app.toolbars.buttons["完了"].exists {
+            app.toolbars.buttons["完了"].tap()
+        }
+
+        let sendButton = app.buttons["送信する"]
+        var sendScrolls = 0
+        while !sendButton.isHittable && sendScrolls < 6 {
+            editor.swipeUp()
+            sendScrolls += 1
+        }
+        XCTAssertTrue(sendButton.isHittable)
+        sendButton.tap()
+        XCTAssertTrue(app.staticTexts["送信しました"].waitForExistence(timeout: 5))
     }
 
     // MARK: - 文字サイズ

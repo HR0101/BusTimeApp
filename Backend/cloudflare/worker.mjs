@@ -1,6 +1,19 @@
 const schemaVersion = 1;
+const defaultSupportEmail = "hr0101.dev@gmail.com";
+const maxInquiryBodyBytes = 8192;
+const maxInquiryMessageLength = 2000;
 const routeIds = new Set([
   "mansion-station", "mansion-yokado", "station-mansion", "station-yokado", "yokado-mansion",
+]);
+const inquiryCategories = {
+  timetable_error: "時刻表の誤り",
+  bug: "アプリの不具合",
+  feedback: "ご意見・ご要望",
+  other: "その他",
+};
+const allowedInquiryKeys = new Set(["category", "message", "trip", "app_version", "locale"]);
+const allowedTripKeys = new Set([
+  "route_id", "route_name", "trip_stops", "service_date", "departure_time", "arrival_time",
 ]);
 const securityHeaders = {
   "Content-Type": "application/json; charset=utf-8",
@@ -22,10 +35,376 @@ function tooManyRequests() {
 }
 
 class DatabaseLimitExceeded extends Error {}
+class PayloadTooLargeError extends Error {}
+class InvalidUTF8Error extends Error {}
 
 async function allowDatabaseRead(env) {
   const { success } = await env.DATABASE_LIMITER.limit({ key: "database-reads" });
   if (!success) throw new DatabaseLimitExceeded();
+}
+
+function sanitizeSingleLine(value) {
+  return value.replace(/[\r\n\t\x00-\x1F\x7F]+/g, " ").trim();
+}
+
+function sanitizeMultiline(value) {
+  return value
+    .replace(/\r\n?/g, "\n")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, "")
+    .trim();
+}
+
+function codePointLength(value) {
+  return [...value].length;
+}
+
+function isPlainObject(value) {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isValidIsoDate(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const [year, month, day] = value.split("-").map(Number);
+  if (year < 2000 || year > 2100 || month < 1 || month > 12 || day < 1 || day > 31) return false;
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+  return parsed.getUTCFullYear() === year &&
+    parsed.getUTCMonth() === month - 1 &&
+    parsed.getUTCDate() === day;
+}
+
+function isValidTime(value) {
+  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+}
+
+async function readLimitedBody(request, maxBytes) {
+  if (!request.body) return "";
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => {});
+        throw new PayloadTooLargeError();
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(merged);
+  } catch {
+    throw new InvalidUTF8Error();
+  }
+}
+
+function validateInquiryPayload(payload) {
+  if (!isPlainObject(payload)) return { error: "Inquiry payload must be a JSON object" };
+  for (const key of Object.keys(payload)) {
+    if (!allowedInquiryKeys.has(key)) return { error: "Unexpected inquiry fields" };
+  }
+  if (typeof payload.category !== "string" || !Object.hasOwn(inquiryCategories, payload.category)) {
+    return { error: "Invalid inquiry category" };
+  }
+  if (typeof payload.message !== "string") {
+    return { error: "message must be a string" };
+  }
+  const message = sanitizeMultiline(payload.message);
+  const messageLength = codePointLength(message);
+  if (messageLength < 1 || messageLength > maxInquiryMessageLength) {
+    return { error: `message must be between 1 and ${maxInquiryMessageLength} characters` };
+  }
+
+  let trip = null;
+  if (payload.trip !== undefined && payload.trip !== null) {
+    if (payload.category !== "timetable_error") {
+      return { error: "trip is only allowed for timetable_error inquiries" };
+    }
+    if (!isPlainObject(payload.trip)) return { error: "trip must be an object" };
+    for (const key of Object.keys(payload.trip)) {
+      if (!allowedTripKeys.has(key)) return { error: "Unexpected trip fields" };
+    }
+    if (typeof payload.trip.route_name !== "string") {
+      return { error: "trip.route_name is required" };
+    }
+    const routeName = sanitizeSingleLine(payload.trip.route_name);
+    if (codePointLength(routeName) < 1 || codePointLength(routeName) > 120) {
+      return { error: "trip.route_name must be between 1 and 120 characters" };
+    }
+    let routeId = null;
+    if (payload.trip.route_id !== undefined && payload.trip.route_id !== null) {
+      if (typeof payload.trip.route_id !== "string" || !routeIds.has(payload.trip.route_id)) {
+        return { error: "Invalid trip.route_id" };
+      }
+      routeId = payload.trip.route_id;
+    }
+    let tripStops = null;
+    if (payload.trip.trip_stops !== undefined && payload.trip.trip_stops !== null) {
+      if (typeof payload.trip.trip_stops !== "string") {
+        return { error: "trip.trip_stops must be a string" };
+      }
+      tripStops = sanitizeSingleLine(payload.trip.trip_stops);
+      if (codePointLength(tripStops) < 1 || codePointLength(tripStops) > 240) {
+        return { error: "trip.trip_stops must be between 1 and 240 characters" };
+      }
+    }
+    if (typeof payload.trip.service_date !== "string" || !isValidIsoDate(payload.trip.service_date)) {
+      return { error: "trip.service_date must be a valid YYYY-MM-DD date" };
+    }
+    if (typeof payload.trip.departure_time !== "string" || !isValidTime(payload.trip.departure_time)) {
+      return { error: "trip.departure_time must be HH:MM" };
+    }
+    if (typeof payload.trip.arrival_time !== "string" || !isValidTime(payload.trip.arrival_time)) {
+      return { error: "trip.arrival_time must be HH:MM" };
+    }
+    trip = {
+      route_id: routeId,
+      route_name: routeName,
+      trip_stops: tripStops,
+      service_date: payload.trip.service_date,
+      departure_time: payload.trip.departure_time,
+      arrival_time: payload.trip.arrival_time,
+    };
+  }
+
+  let appVersion = null;
+  if (payload.app_version !== undefined && payload.app_version !== null) {
+    if (typeof payload.app_version !== "string") return { error: "app_version must be a string" };
+    appVersion = sanitizeSingleLine(payload.app_version);
+    if (codePointLength(appVersion) < 1 || codePointLength(appVersion) > 40) {
+      return { error: "app_version must be between 1 and 40 characters" };
+    }
+  }
+
+  let locale = null;
+  if (payload.locale !== undefined && payload.locale !== null) {
+    if (typeof payload.locale !== "string" || !/^[A-Za-z0-9_-]{1,20}$/.test(payload.locale)) {
+      return { error: "Invalid locale" };
+    }
+    locale = payload.locale;
+  }
+
+  return {
+    value: {
+      category: payload.category,
+      message,
+      trip,
+      app_version: appVersion,
+      locale,
+    },
+  };
+}
+
+function formatJapanTime(isoString) {
+  const formatter = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Tokyo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hour12: false,
+  });
+  return `${formatter.format(new Date(isoString))} JST`;
+}
+
+function sanitizeSlackText(value) {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/@(channel|here|everyone)/gi, "＠$1");
+}
+
+function buildInquirySummaryLines(record, { forSlack = false } = {}) {
+  const format = forSlack ? sanitizeSlackText : value => value;
+  const categoryLabel = inquiryCategories[record.category] || record.category;
+  const lines = [
+    `種別: ${categoryLabel} (${record.category})`,
+    `受付ID: ${record.id}`,
+    `受付日時: ${formatJapanTime(record.created_at)}`,
+  ];
+  if (record.trip) {
+    lines.push(`経路: ${format(record.trip.route_name)}`);
+    if (record.trip.trip_stops && record.trip.trip_stops !== record.trip.route_name) {
+      lines.push(`停留所: ${format(record.trip.trip_stops)}`);
+    }
+    lines.push(`運行日: ${record.trip.service_date}`);
+    lines.push(`予定時刻: ${record.trip.departure_time} 発 -> ${record.trip.arrival_time} 着`);
+  }
+  if (record.app_version || record.locale) {
+    const meta = [record.app_version ? format(record.app_version) : null, record.locale].filter(Boolean);
+    lines.push(`環境: ${meta.join(" / ")}`);
+  }
+  lines.push("", "内容:", format(record.message));
+  return lines;
+}
+
+function isValidHttpsEndpoint(value) {
+  if (typeof value !== "string" || !value) return false;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+async function sendSlackNotification(env, record) {
+  if (!isValidHttpsEndpoint(env.SLACK_WEBHOOK_URL)) return;
+  const lines = buildInquirySummaryLines(record, { forSlack: true });
+  const text = ["*[BusTimeApp] 新しいお問い合わせ*", ...lines].join("\n");
+  const response = await fetch(env.SLACK_WEBHOOK_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json; charset=utf-8" },
+    body: JSON.stringify({ text }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) {
+    console.error(`Slack inquiry notification failed with status ${response.status}`);
+  }
+}
+
+async function sendEmailNotification(env, record) {
+  if (typeof env.RESEND_API_KEY !== "string" || !env.RESEND_API_KEY.trim()) return;
+  if (typeof env.INQUIRY_EMAIL_FROM !== "string" || !env.INQUIRY_EMAIL_FROM.trim()) {
+    console.error("Email inquiry notification skipped: INQUIRY_EMAIL_FROM is not configured");
+    return;
+  }
+  const recipient = typeof env.INQUIRY_EMAIL_TO === "string" && env.INQUIRY_EMAIL_TO.trim()
+    ? sanitizeSingleLine(env.INQUIRY_EMAIL_TO)
+    : defaultSupportEmail;
+  const categoryLabel = inquiryCategories[record.category] || record.category;
+  const subject = sanitizeSingleLine(`[BusTimeApp] お問い合わせ（${categoryLabel}）`);
+  const text = buildInquirySummaryLines(record, { forSlack: false }).join("\n");
+
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.RESEND_API_KEY.trim()}`,
+      "Content-Type": "application/json; charset=utf-8",
+    },
+    body: JSON.stringify({
+      from: sanitizeSingleLine(env.INQUIRY_EMAIL_FROM),
+      to: [recipient],
+      subject,
+      text,
+    }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!response.ok) {
+    console.error(`Email inquiry notification failed with status ${response.status}`);
+  }
+}
+
+async function notifyInquiry(env, record) {
+  const results = await Promise.allSettled([
+    sendSlackNotification(env, record),
+    sendEmailNotification(env, record),
+  ]);
+  for (const result of results) {
+    if (result.status === "rejected") {
+      console.error("Inquiry notification error:", result.reason?.name || "UnknownError");
+    }
+  }
+}
+
+async function handleInquiry(request, env, ctx, client, url) {
+  if (request.method !== "POST") {
+    return error(405, "Method not allowed", { Allow: "POST" });
+  }
+  if (!env.INQUIRY_LIMITER || !env.INQUIRY_WRITE_LIMITER) {
+    return error(503, "Service temporarily unavailable");
+  }
+  if ([...url.searchParams.keys()].length > 0) {
+    return error(422, "Unexpected query parameters");
+  }
+
+  const { success: ipAllowed } = await env.INQUIRY_LIMITER.limit({ key: client });
+  if (!ipAllowed) return tooManyRequests();
+
+  const contentType = request.headers.get("Content-Type") || "";
+  if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
+    return error(415, "Content-Type must be application/json");
+  }
+
+  const contentLengthHeader = request.headers.get("Content-Length");
+  if (contentLengthHeader !== null) {
+    const contentLength = Number(contentLengthHeader);
+    if (!Number.isFinite(contentLength) || contentLength < 0) {
+      return error(400, "Invalid Content-Length");
+    }
+    if (contentLength > maxInquiryBodyBytes) {
+      return error(413, "Payload too large");
+    }
+  }
+
+  let rawBody;
+  try {
+    rawBody = await readLimitedBody(request, maxInquiryBodyBytes);
+  } catch (failure) {
+    if (failure instanceof PayloadTooLargeError) return error(413, "Payload too large");
+    if (failure instanceof InvalidUTF8Error) return error(400, "Invalid UTF-8 body");
+    throw failure;
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(rawBody);
+  } catch {
+    return error(400, "Invalid JSON body");
+  }
+
+  const validated = validateInquiryPayload(parsed);
+  if (validated.error) {
+    return error(422, validated.error);
+  }
+
+  const { success: writeAllowed } = await env.INQUIRY_WRITE_LIMITER.limit({ key: "inquiry-writes" });
+  if (!writeAllowed) return tooManyRequests();
+
+  const id = `inq_${crypto.randomUUID()}`;
+  const createdAt = new Date().toISOString();
+  const entry = validated.value;
+  const trip = entry.trip;
+
+  await env.DB.prepare(
+    "INSERT INTO inquiries " +
+    "(id, category, message, route_id, route_name, trip_stops, service_date, departure_time, arrival_time, app_version, locale, status, created_at) " +
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)"
+  ).bind(
+    id,
+    entry.category,
+    entry.message,
+    trip?.route_id ?? null,
+    trip?.route_name ?? null,
+    trip?.trip_stops ?? null,
+    trip?.service_date ?? null,
+    trip?.departure_time ?? null,
+    trip?.arrival_time ?? null,
+    entry.app_version,
+    entry.locale,
+    createdAt
+  ).run();
+
+  const record = { id, created_at: createdAt, ...entry };
+  ctx.waitUntil(notifyInquiry(env, record));
+
+  return Response.json(
+    { id, status: "received", created_at: createdAt },
+    { status: 201, headers: { ...securityHeaders, "Cache-Control": "no-store" } }
+  );
 }
 
 async function reply(payload) {
@@ -141,17 +520,20 @@ export default {
       const client = request.headers.get("CF-Connecting-IP") || "unknown";
       const { success } = await env.REQUEST_LIMITER.limit({ key: client });
       if (!success) return tooManyRequests();
-      if (request.method !== "GET" && request.method !== "HEAD") {
-        return error(405, "Read-only timetable API", { Allow: "GET, HEAD" });
-      }
       if (request.url.length > 2048) return error(414, "URL too long");
-      if ((request.headers.get("If-None-Match") || "").length > 2048) {
-        return error(431, "Request headers too large");
-      }
       const url = new URL(request.url);
       if (url.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
         url.protocol = "https:";
         return new Response(null, { status: 308, headers: { ...securityHeaders, Location: url.href } });
+      }
+      if (url.pathname === "/api/v1/inquiries") {
+        return await handleInquiry(request, env, ctx, client, url);
+      }
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return error(405, "Read-only timetable API", { Allow: "GET, HEAD" });
+      }
+      if ((request.headers.get("If-None-Match") || "").length > 2048) {
+        return error(431, "Request headers too large");
       }
       const match = url.pathname.match(/^\/api\/v1\/timetables\/([a-z0-9-]{1,80})(\/changes)?$/);
       const fixed = ["/health", "/api/v1/routes", "/api/v1/stops"].includes(url.pathname);

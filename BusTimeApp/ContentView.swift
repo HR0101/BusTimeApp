@@ -500,7 +500,12 @@ struct ContentView: View {
 
   private func selectBus(_ bus: Bus, fallbackServiceDate: Date? = nil) {
     let report = (bus.scheduledServiceDate ?? fallbackServiceDate).map {
-      TimetableTripReport(routeName: viewModel.selectedRoute.rawValue, serviceDate: $0, bus: bus)
+      TimetableTripReport(
+        routeID: viewModel.selectedRoute.timetableID,
+        routeName: viewModel.selectedRoute.rawValue,
+        serviceDate: $0,
+        bus: bus
+      )
     }
     coordinator.send(.selectBus(bus, report: report))
   }

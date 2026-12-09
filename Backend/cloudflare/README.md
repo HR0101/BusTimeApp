@@ -13,7 +13,7 @@
 | database ID | `e1f20b66-a8b4-4fe2-916d-4ed4084b0e78` |
 | 配備設定 | `Backend/cloudflare/wrangler.jsonc` |
 | Worker の原本 | `Backend/cloudflare/worker.mjs` |
-| スキーマ | `Backend/cloudflare/migrations/0001_timetable.sql` |
+| スキーマ | `Backend/cloudflare/migrations/0001_timetable.sql`, `0003_inquiries.sql` |
 | 取込ツール | `Backend/cloudflare/publish.py` |
 
 Workers Free と D1 を使う構成です。初期移行では3停留所・5経路・15件の運行日設定・115便を確認しました。現行の内容と版は D1 または公開 API で確認します。
@@ -152,6 +152,26 @@ npx wrangler@4.170.0 d1 migrations apply DB --remote --cwd Backend/cloudflare
 
 DB 全体をバックアップから復元するときは、復元先と影響範囲を確認します。端末より版番号が小さくなった場合、アプリは必要な経路を全件取得します。差分履歴が見つからず API が404／422を返した場合も、全件取得へ切り替えます。復元後は D1 の現行版、API の内容、端末の表示をそれぞれ確認します。
 
+### 問い合わせ受付と通知設定
+
+アプリ内の「時刻表の誤りを報告」および設定画面の「ご意見・お問い合わせ」は、`POST /api/v1/inquiries` へ送信され D1 の `inquiries` テーブル（`0003_inquiries.sql`）に匿名で保存されます。`0002` は掲示改定日用マイグレーションと番号が重複しないよう予約しています。
+
+D1 への保存後、以下の環境変数・Secret が設定されていれば Slack とメールの両方へ非同期通知します（未設定のチャネルはスキップし、通知が失敗しても D1 への保存とアプリへの応答は維持します）。
+
+| 変数 / Secret | 用途 | 設定例 |
+| --- | --- | --- |
+| `SLACK_WEBHOOK_URL` | Slack Incoming Webhook への即時通知（Secret） | `npx wrangler@4.170.0 secret put SLACK_WEBHOOK_URL --cwd Backend/cloudflare` |
+| `RESEND_API_KEY` | Resend API によるメール送信（Secret） | `npx wrangler@4.170.0 secret put RESEND_API_KEY --cwd Backend/cloudflare` |
+| `INQUIRY_EMAIL_FROM` | メール送信元アドレス（Resend 認証済みドメイン） | `noreply@hr0101.dev` |
+| `INQUIRY_EMAIL_TO` | メール宛先（省略時は `hr0101.dev@gmail.com`） | `hr0101.dev@gmail.com` |
+
+受信した問い合わせは読み取り API では公開しません。管理者が D1 で直接確認・ステータス更新します。
+
+```sh
+npx wrangler@4.170.0 d1 execute DB --remote --cwd Backend/cloudflare \
+  --command "SELECT id, category, route_name, service_date, departure_time, message, status, created_at FROM inquiries ORDER BY created_at DESC LIMIT 20"
+```
+
 ## AI エージェント向けの作業ルール
 
 - 作業前に本 README、`wrangler.jsonc`、`worker.mjs`、`publish.py` と iOS の `TimetableRepository` を確認し、対象がローカルか本番かをコマンドの `--local`／`--remote` まで含めて判断する。
@@ -166,14 +186,18 @@ DB 全体をバックアップから復元するときは、復元先と影響�
 
 ## 公開 API の防御と限界
 
-公開 API に書き込みエンドポイントはありません。経路 ID は対応済み5経路だけを許可し、未知の経路、不正な版番号、重複・未知のクエリを D1 の問い合わせ前に拒否します。SQL は固定の SELECT とプレースホルダーを使用します。API に管理用キーを追加したり、アプリへ Cloudflare のトークンを埋め込んだりしないでください。
+時刻表配信エンドポイント（`/api/v1/routes`、`/api/v1/stops`、`/api/v1/timetables/...`）は読み取り専用（`GET` / `HEAD` のみ）です。経路 ID は対応済み5経路だけを許可し、未知の経路、不正な版番号、重複・未知のクエリを D1 の問い合わせ前に拒否します。時刻表読み取り SQL は固定の `SELECT` とプレースホルダーを使用します。
 
-Wrangler 設定に次の native rate limit binding を定義しています。Dashboard からソースだけを配備する場合は、**コードより先に両方を設定**します。名前・namespace・制限・期間を設定ファイルと一致させます。未設定または保護機能の障害時には503で停止し、D1 へは問い合わせません。
+書き込みは `POST /api/v1/inquiries` のみ受け付け、問い合わせ内容の取得エンドポイントは公開しません。`Content-Type: application/json`、8KB 以下の本文サイズ、許可キーのホワイトリスト、本文 2000 文字上限、日付・時刻・経路の形式を検証したうえでプリペアドステートメントで `INSERT` します。Slack 通知ではメンション・リンク用記号を無害化し、メール通知はプレーンテキストのみで送信します。API に管理用キーを追加したり、アプリへ Cloudflare のトークンや通知用 Secret を埋め込んだりしないでください。
+
+Wrangler 設定に次の native rate limit binding を定義しています。Dashboard からソースだけを配備する場合は、**コードより先にすべて設定**します。名前・namespace・制限・期間を設定ファイルと一致させます。未設定または保護機能の障害時は 503 で停止し、D1 へはアクセスしません（`INQUIRY_*` が未設定でも時刻表読み取りは継続します）。
 
 | binding | namespace | 上限とキー |
 | --- | --- | --- |
 | `REQUEST_LIMITER` | `67904418731` | Cloudflare が付けたクライアント IP ごとに300件／60秒。キャッシュへのアクセスも対象 |
-| `DATABASE_LIMITER` | `67904418732` | 共有キー `database-reads` で60回／60秒。各 D1 問い合わせ直前に判定 |
+| `DATABASE_LIMITER` | `67904418732` | 共有キー `database-reads` で60回／60秒。時刻表の D1 読み取り直前に判定 |
+| `INQUIRY_LIMITER` | `67904418733` | クライアント IP ごとに5件／60秒。`POST /api/v1/inquiries` のみ対象 |
+| `INQUIRY_WRITE_LIMITER` | `67904418734` | 共有キー `inquiry-writes` で30件／60秒。問い合わせの D1 書き込み直前に判定 |
 
 上限時は429と `Retry-After: 60`、エラー応答には `Cache-Control: no-store` を返します。D1 の制限中も保存済みのエッジキャッシュは利用できます。アプリは通信に失敗しても端末に保存した時刻表を維持します。同じ IP を共有する利用者もいるため、利用実績を確認してから制限値を変更します。
 

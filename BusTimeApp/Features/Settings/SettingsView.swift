@@ -3,8 +3,10 @@ import SwiftUI
 struct SettingsView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.sky) private var sky
+  @Environment(\.skyWeather) private var skyWeather
   @ObservedObject var viewModel: SettingsViewModel
   @ObservedObject var weatherViewModel: WeatherViewModel
+  @State private var isShowingInquiry = false
 
   var body: some View {
     NavigationStack {
@@ -13,6 +15,7 @@ struct SettingsView: View {
           appearanceCard
           cardOpacityCard
           liveActivityCard
+          supportCard
           legalCard
         }
         .padding(.horizontal, SkyMetrics.screenPadding)
@@ -31,6 +34,13 @@ struct SettingsView: View {
       }
       .onAppear {
         viewModel.refreshLiveActivityAvailability()
+      }
+      .sheet(isPresented: $isShowingInquiry) {
+        InquiryView(tripReport: nil)
+          .environment(\.sky, sky)
+          .environment(\.skyWeather, skyWeather)
+          .environment(\.skyCardOpacity, viewModel.cardOpacity)
+          .presentationDragIndicator(.visible)
       }
     }
     // この画面自身のカードにも、選んでいる濃さをその場で反映します。
@@ -168,6 +178,37 @@ struct SettingsView: View {
       }
 
       SkyNoticeRow(message: L10n.Settings.cardOpacityNotice)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .skyCard()
+  }
+
+  private var supportCard: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      SkySectionLabel(text: L10n.Settings.supportSection)
+
+      Text(L10n.Settings.contactDescription)
+        .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
+        .foregroundStyle(sky.inkSecondary)
+        .fixedSize(horizontal: false, vertical: true)
+
+      Button {
+        isShowingInquiry = true
+      } label: {
+        HStack {
+          Label(L10n.Settings.contactButton, systemImage: "exclamationmark.bubble")
+            .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
+            .foregroundStyle(sky.accentReadable)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+          Spacer()
+          Image(systemName: "chevron.right")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(sky.inkSecondary)
+        }
+        .frame(maxWidth: .infinity, minHeight: SkyMetrics.minimumTapSize, alignment: .leading)
+      }
+      .buttonStyle(SkyPressStyle())
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .skyCard()

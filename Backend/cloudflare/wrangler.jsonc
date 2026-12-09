@@ -27,6 +27,22 @@
         "limit": 60,
         "period": 60
       }
+    },
+    {
+      "name": "INQUIRY_LIMITER",
+      "namespace_id": "67904418733",
+      "simple": {
+        "limit": 5,
+        "period": 60
+      }
+    },
+    {
+      "name": "INQUIRY_WRITE_LIMITER",
+      "namespace_id": "67904418734",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
     }
   ],
   "observability": {

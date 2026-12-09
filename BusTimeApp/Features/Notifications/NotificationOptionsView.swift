@@ -16,6 +16,8 @@ struct NotificationOptionsView: View {
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.sky) private var sky
+  @Environment(\.skyWeather) private var skyWeather
+  @Environment(\.skyCardOpacity) private var cardOpacity
   @State private var presentedTripReport: TimetableTripReport?
 
   /// 選べる通知タイミングです。
@@ -53,7 +55,11 @@ struct NotificationOptionsView: View {
       }
     }
     .sheet(item: $presentedTripReport) { report in
-      TimetableTripReportView(report: report)
+      InquiryView(tripReport: report)
+        .environment(\.sky, sky)
+        .environment(\.skyWeather, skyWeather)
+        .environment(\.skyCardOpacity, cardOpacity)
+        .presentationDragIndicator(.visible)
     }
   }
 

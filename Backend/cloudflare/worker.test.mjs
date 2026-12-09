@@ -15,13 +15,24 @@ beforeEach(() => {
   } };
 });
 
-function runtime({ requestLimit = 300, databaseLimit = 60, version = 1 } = {}) {
+function runtime({
+  requestLimit = 300,
+  databaseLimit = 60,
+  inquiryLimit = 5,
+  inquiryWriteLimit = 30,
+  version = 1,
+  secrets = {},
+} = {}) {
   const requests = new Map();
+  const inquiryRequests = new Map();
   let databaseCalls = 0;
+  let inquiryWriteCalls = 0;
   let reads = 0;
+  const writes = [];
   const statements = [];
   const pending = [];
   const env = {
+    ...secrets,
     REQUEST_LIMITER: { async limit({ key }) {
       const count = (requests.get(key) || 0) + 1;
       requests.set(key, count);
@@ -31,6 +42,15 @@ function runtime({ requestLimit = 300, databaseLimit = 60, version = 1 } = {}) {
       assert.equal(key, "database-reads");
       return { success: ++databaseCalls <= databaseLimit };
     } },
+    INQUIRY_LIMITER: { async limit({ key }) {
+      const count = (inquiryRequests.get(key) || 0) + 1;
+      inquiryRequests.set(key, count);
+      return { success: count <= inquiryLimit };
+    } },
+    INQUIRY_WRITE_LIMITER: { async limit({ key }) {
+      assert.equal(key, "inquiry-writes");
+      return { success: ++inquiryWriteCalls <= inquiryWriteLimit };
+    } },
     DB: { prepare(sql) {
       statements.push(sql);
       let values = [];
@@ -39,6 +59,10 @@ function runtime({ requestLimit = 300, databaseLimit = 60, version = 1 } = {}) {
         async all() {
           reads++;
           return { results: sql.includes("FROM stops") ? [] : routes };
+        },
+        async run() {
+          writes.push({ sql, values });
+          return { success: true };
         },
         async first() {
           reads++;
@@ -64,12 +88,22 @@ function runtime({ requestLimit = 300, databaseLimit = 60, version = 1 } = {}) {
     } },
   };
   return {
-    env, statements, requests,
+    env, statements, writes, requests,
     get reads() { return reads; },
-    async fetch(path, { method = "GET", headers = {}, origin = "https://api.test" } = {}) {
-      const response = await worker.fetch(new Request(origin + path, {
-        method, headers: { "CF-Connecting-IP": "192.0.2.1", ...headers },
-      }), env, { waitUntil(task) { pending.push(task); } });
+    async fetch(path, { method = "GET", headers = {}, body, origin = "https://api.test" } = {}) {
+      const init = {
+        method,
+        headers: { "CF-Connecting-IP": "192.0.2.1", ...headers },
+      };
+      if (body !== undefined) {
+        init.body = typeof body === "string" ? body : JSON.stringify(body);
+        if (!init.headers["Content-Type"]) {
+          init.headers["Content-Type"] = "application/json; charset=utf-8";
+        }
+      }
+      const response = await worker.fetch(new Request(origin + path, init), env, {
+        waitUntil(task) { pending.push(task); },
+      });
       while (pending.length) await Promise.all(pending.splice(0));
       return response;
     },
@@ -244,4 +278,155 @@ test("HTTP is redirected before accessing D1", async () => {
 test("local development remains usable over loopback HTTP", async () => {
   const api = runtime();
   assert.equal((await api.fetch("/api/v1/routes", { origin: "http://127.0.0.1:8787" })).status, 200);
+});
+
+test("inquiries reject read and non-POST methods without exposing stored records", async () => {
+  const api = runtime();
+  for (const method of ["GET", "HEAD", "PUT", "DELETE", "PATCH", "OPTIONS"]) {
+    const response = await api.fetch("/api/v1/inquiries", { method });
+    assert.equal(response.status, 405);
+    assert.equal(response.headers.get("Allow"), "POST");
+  }
+  assert.equal(api.writes.length, 0);
+});
+
+test("inquiry submission stores record in D1 and notifies both Slack and email", async () => {
+  const originalFetch = globalThis.fetch;
+  const outbound = [];
+  globalThis.fetch = async (url, init) => {
+    outbound.push({ url: String(url), init, body: JSON.parse(init.body) });
+    return new Response("{}", { status: 200 });
+  };
+  try {
+    const api = runtime({
+      secrets: {
+        SLACK_WEBHOOK_URL: "https://slack.example.test/incoming",
+        RESEND_API_KEY: "resend-placeholder-value",
+        INQUIRY_EMAIL_FROM: "noreply@hr0101.dev",
+        INQUIRY_EMAIL_TO: "hr0101.dev@gmail.com",
+      },
+    });
+    const response = await api.fetch("/api/v1/inquiries", {
+      method: "POST",
+      body: {
+        category: "timetable_error",
+        message: "10:30発が10:35発に変わっています @channel <script>",
+        trip: {
+          route_id: "mansion-station",
+          route_name: "コロンブスシティ → 海浜幕張駅",
+          trip_stops: "コロンブスシティ → ヨーカドー前 → 海浜幕張駅",
+          service_date: "2026-08-12",
+          departure_time: "10:30",
+          arrival_time: "10:47",
+        },
+        app_version: "1.0 (1)",
+        locale: "ja",
+      },
+    });
+    assert.equal(response.status, 201);
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    const body = await response.json();
+    assert(body.id.startsWith("inq_"));
+    assert.equal(body.status, "received");
+    assert.equal(api.writes.length, 1);
+    assert.match(api.writes[0].sql, /^INSERT INTO inquiries /);
+    assert.equal(api.writes[0].values[1], "timetable_error");
+    assert.equal(api.writes[0].values[3], "mansion-station");
+    assert.equal(api.writes[0].values[6], "2026-08-12");
+
+    assert.equal(outbound.length, 2);
+    const slackCall = outbound.find(entry => entry.url === "https://slack.example.test/incoming");
+    const emailCall = outbound.find(entry => entry.url === "https://api.resend.com/emails");
+    assert(slackCall);
+    assert(emailCall);
+    assert(slackCall.body.text.includes("＠channel"));
+    assert(!slackCall.body.text.includes("@channel"));
+    assert(slackCall.body.text.includes("&lt;script&gt;"));
+    assert(slackCall.body.text.includes("2026-08-12"));
+    assert.equal(emailCall.init.headers.Authorization, "Bearer resend-placeholder-value");
+    assert.deepEqual(emailCall.body.to, ["hr0101.dev@gmail.com"]);
+    assert.equal(emailCall.body.from, "noreply@hr0101.dev");
+    assert.equal(emailCall.body.html, undefined);
+    assert(emailCall.body.text.includes("10:30 発 -> 10:47 着"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("general feedback succeeds without trip info and survives notification failure", async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("upstream error", { status: 500 });
+  try {
+    const api = runtime({
+      secrets: {
+        SLACK_WEBHOOK_URL: "https://slack.example.test/incoming",
+        RESEND_API_KEY: "resend-placeholder-value",
+        INQUIRY_EMAIL_FROM: "noreply@hr0101.dev",
+      },
+    });
+    const response = await api.fetch("/api/v1/inquiries", {
+      method: "POST",
+      body: {
+        category: "feedback",
+        message: "通知一覧が見やすくなりました。",
+        app_version: "1.0 (2)",
+        locale: "ja",
+      },
+    });
+    assert.equal(response.status, 201);
+    assert.equal(api.writes.length, 1);
+    assert.equal(api.writes[0].values[1], "feedback");
+    assert.equal(api.writes[0].values[3], null);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("invalid, oversized, or non-JSON inquiries are rejected before D1 writes", async () => {
+  const api = runtime({ inquiryLimit: 20 });
+  assert.equal((await api.fetch("/api/v1/inquiries", {
+    method: "POST",
+    headers: { "Content-Type": "text/plain" },
+    body: "{}",
+  })).status, 415);
+
+  assert.equal((await api.fetch("/api/v1/inquiries", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: "{not-json",
+  })).status, 400);
+
+  assert.equal((await api.fetch("/api/v1/inquiries", {
+    method: "POST",
+    body: { category: "feedback", message: "x".repeat(9000) },
+  })).status, 413);
+
+  for (const invalid of [
+    { category: "unknown", message: "test" },
+    { category: "feedback", message: "   \n  " },
+    { category: "feedback", message: "ok", email: "user@example.com" },
+    { category: "bug", message: "ok", trip: { route_name: "A", service_date: "2026-08-12", departure_time: "08:00", arrival_time: "08:15" } },
+    { category: "timetable_error", message: "ok", trip: { route_name: "A", service_date: "2026-02-30", departure_time: "08:00", arrival_time: "08:15" } },
+    { category: "timetable_error", message: "ok", trip: { route_name: "A", service_date: "2026-08-12", departure_time: "25:00", arrival_time: "08:15" } },
+  ]) {
+    assert.equal((await api.fetch("/api/v1/inquiries", { method: "POST", body: invalid })).status, 422);
+  }
+  assert.equal((await api.fetch("/api/v1/inquiries?extra=1", { method: "POST", body: { category: "feedback", message: "ok" } })).status, 422);
+  assert.equal(api.writes.length, 0);
+});
+
+test("inquiry rate limiters isolate inquiry spikes from timetable reads and fail closed", async () => {
+  const limited = runtime({ inquiryLimit: 2 });
+  assert.equal((await limited.fetch("/api/v1/inquiries", { method: "POST", body: { category: "feedback", message: "one" } })).status, 201);
+  assert.equal((await limited.fetch("/api/v1/inquiries", { method: "POST", body: { category: "feedback", message: "two" } })).status, 201);
+  const blocked = await limited.fetch("/api/v1/inquiries", { method: "POST", body: { category: "feedback", message: "three" } });
+  assert.equal(blocked.status, 429);
+  assert.equal(blocked.headers.get("Retry-After"), "60");
+  // Timetable reads continue working under inquiry rate limiting.
+  assert.equal((await limited.fetch("/api/v1/routes")).status, 200);
+
+  const missing = runtime();
+  delete missing.env.INQUIRY_LIMITER;
+  assert.equal((await missing.fetch("/api/v1/inquiries", { method: "POST", body: { category: "feedback", message: "ok" } })).status, 503);
+  assert.equal((await missing.fetch("/api/v1/routes")).status, 200);
 });
