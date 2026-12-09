@@ -622,7 +622,7 @@ public enum L10n {
     public static var next: String { String(localized: "tutorial.next") }
     /// 次のバスまで、あと何分？
     public static var page1Title: String { String(localized: "tutorial.page1Title") }
-    /// コロンブスシティ周辺のバスの出発時刻と、出発までの残り時間を確認できます。
+    /// コロンブスシティ周辺のバスの出発予定時刻と、出発までの残り時間を確認できます。
     public static var page1Description: String { String(localized: "tutorial.page1Description") }
     /// 今すぐ乗れる便を\nすばやく検索
     public static var page2Title: String { String(localized: "tutorial.page2Title") }
