@@ -5629,19 +5629,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See just the services you need on clear, readable cards."
+            "value": "See when buses around Columbus City are scheduled to leave and how much time you have before departure."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "必要な便だけを、見やすいカードで確認できます。"
+            "value": "コロンブスシティ周辺のバスの出発時刻と、出発までの残り時間を確認できます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "只需在清晰易读的卡片上查看所需班次。"
+            "value": "查看哥伦布城周边巴士的计划发车时间和发车前的剩余时间。"
           }
         }
       }
@@ -5652,19 +5652,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A nicer way to\ncatch your bus"
+            "value": "When is the next bus?"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "バスの時間を、\nもっと気持ちよく"
+            "value": "次のバスまで、あと何分？"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "让乘车时间\n更加舒心"
+            "value": "下一班车还有几分钟？"
           }
         }
       }

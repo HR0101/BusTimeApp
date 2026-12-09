@@ -620,9 +620,9 @@ public enum L10n {
     public static var start: String { String(localized: "tutorial.start") }
     /// 次へ
     public static var next: String { String(localized: "tutorial.next") }
-    /// バスの時間を、\nもっと気持ちよく
+    /// 次のバスまで、あと何分？
     public static var page1Title: String { String(localized: "tutorial.page1Title") }
-    /// 必要な便だけを、見やすいカードで確認できます。
+    /// コロンブスシティ周辺のバスの出発時刻と、出発までの残り時間を確認できます。
     public static var page1Description: String { String(localized: "tutorial.page1Description") }
     /// 今すぐ乗れる便を\nすばやく検索
     public static var page2Title: String { String(localized: "tutorial.page2Title") }
