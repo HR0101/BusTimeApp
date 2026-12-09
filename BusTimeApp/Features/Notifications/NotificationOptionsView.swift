@@ -143,19 +143,21 @@ struct NotificationOptionsView: View {
       from: AppDate.now(),
       serviceDate: bus.scheduledServiceDate
     )
+    let isAvailable = schedule != nil
 
     return Button {
       onSchedule(minutes)
     } label: {
       DynamicTypeStack(spacing: 12) {
-        Image(systemName: "bell")
+        Image(systemName: isAvailable ? "bell" : "bell.slash")
           .dynamicFont(size: 16, relativeTo: .body, weight: .medium)
           .foregroundStyle(sky.inkSecondary)
+          .accessibilityHidden(true)
 
         VStack(alignment: .leading, spacing: 4) {
           Text(L10n.Options.minutesBefore(minutes))
             .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
-            .foregroundStyle(sky.ink)
+            .foregroundStyle(isAvailable ? sky.ink : sky.inkSecondary)
           Text(
             schedule.map {
               L10n.Options.notificationTime(
@@ -169,17 +171,17 @@ struct NotificationOptionsView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
 
-        Image(systemName: "chevron.right")
-          .font(.caption.weight(.medium))
-          .foregroundStyle(sky.inkSecondary)
+        if isAvailable {
+          Image(systemName: "chevron.right")
+            .font(.caption.weight(.medium))
+            .foregroundStyle(sky.inkSecondary)
+            .accessibilityHidden(true)
+        }
       }
-      // 設定できない行は中身だけを淡くし、カードの地は残します。
-      // 行ごと淡くすると地まで透けて、うしろの風景が文字に重なるためです。
-      .opacity(schedule == nil ? disabledContentOpacity : 1)
       .skyCard(radius: rowRadius, padding: rowPadding)
     }
     .buttonStyle(SkyPressStyle())
-    .disabled(schedule == nil)
+    .disabled(!isAvailable)
   }
 
   // MARK: - Live Activity
