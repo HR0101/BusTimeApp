@@ -135,11 +135,12 @@ struct TimetableRepositoryTests {
 
     @Test @MainActor func manualRefreshShowsOutcomeAndClearsItOnFailure() async {
         let repo = repository()
+        defer { TimetableURLProtocol.state.reset() }
         let defaults = UserDefaults(suiteName: "ManualTimetableRefresh-" + UUID().uuidString)!
         let model = HomeViewModel(defaults: defaults, timetableRepository: repo)
 
-        await model.refreshTimetables()
-        #expect(model.manualTimetableRefreshNotice == nil)
+        await model.refreshTimetables(force: true)
+        #expect(model.manualTimetableRefreshNotice == .downloaded)
         await model.refreshTimetables(force: true)
         #expect(model.manualTimetableRefreshNotice == .unchanged)
 
@@ -151,6 +152,14 @@ struct TimetableRepositoryTests {
         #expect(model.manualTimetableRefreshNotice == nil)
         #expect(model.timetableSyncInfo.connection == .offline)
         #expect(model.timetableSyncInfo.hasCache)
+    }
+
+    @Test @MainActor func automaticRefreshDoesNotShowManualResult() async {
+        let repo = repository()
+        let defaults = UserDefaults(suiteName: "AutomaticTimetableRefresh-" + UUID().uuidString)!
+        let model = HomeViewModel(defaults: defaults, timetableRepository: repo)
+        await model.refreshTimetables()
+        #expect(model.manualTimetableRefreshNotice == nil)
     }
 
     @Test func initialDatabaseExactlyPreservesBundledTrips() async throws {

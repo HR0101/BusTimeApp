@@ -626,7 +626,8 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
             AppLogger.timetable.error("Timetable refresh failed: \(String(describing: error), privacy: .public)")
         }
         timetableSyncInfo = await timetableRepository.info()
-        if let refreshID, manualRefreshID == refreshID, let outcome {
+        guard let refreshID, manualRefreshID == refreshID else { return }
+        if let outcome {
             manualTimetableRefreshNotice = outcome
             UIAccessibility.post(notification: .announcement, argument: outcome.localizedMessage)
             manualRefreshNoticeTask = Task { [weak self] in
@@ -634,6 +635,8 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
                 guard !Task.isCancelled else { return }
                 self?.manualTimetableRefreshNotice = nil
             }
+        } else if let message = timetableSyncInfo.failureMessage {
+            UIAccessibility.post(notification: .announcement, argument: message)
         }
     }
 
