@@ -713,4 +713,39 @@ public enum L10n {
     public static var refresh: String { String(localized: "sync.refresh") }
   }
 
+  public enum Report {
+    /// 時刻表の誤りを報告
+    public static var title: String { String(localized: "report.title") }
+    /// BusTimeApp 時刻表の誤り
+    public static var subject: String { String(localized: "report.subject") }
+    /// 経路：%@
+    public static func route(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "report.route"), arg0)
+    }
+    /// 運行日（日本時間・午前4時区切り）：%@
+    public static func serviceDate(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "report.serviceDate"), arg0)
+    }
+    /// 予定時刻（日本時間）：%@ 発 → %@ 着
+    public static func tripTimes(_ arg0: String, _ arg1: String) -> String {
+      String.localizedStringWithFormat(String(localized: "report.tripTimes"), arg0, arg1)
+    }
+    /// 誤りの内容：
+    public static var details: String { String(localized: "report.details") }
+    /// 報告文を確認し、気づいた点を書き加えてください。
+    public static var editPrompt: String { String(localized: "report.editPrompt") }
+    /// 報告文
+    public static var editorLabel: String { String(localized: "report.editorLabel") }
+    /// メールアプリで開く
+    public static var openMail: String { String(localized: "report.openMail") }
+    /// メールアプリを開けませんでした。文面をコピーして %@ にお送りください。
+    public static func mailUnavailable(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "report.mailUnavailable"), arg0)
+    }
+    /// 報告文をコピー
+    public static var copy: String { String(localized: "report.copy") }
+    /// 報告文をコピーしました
+    public static var copied: String { String(localized: "report.copied") }
+  }
+
 }

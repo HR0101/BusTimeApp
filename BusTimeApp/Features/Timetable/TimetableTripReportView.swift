@@ -1,0 +1,119 @@
+import SwiftUI
+import UIKit
+
+struct TimetableTripReport {
+  // 同じアドレスを BusTimeApp の公開プライバシーポリシーにも掲載しています。
+  static let recipient = "hr0101.dev@gmail.com"
+
+  let text: String
+
+  init(routeName: String, serviceDate: Date, bus: Bus) {
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.calendar = AppCalendar.japan
+    formatter.timeZone = AppCalendar.timeZone
+    formatter.dateFormat = "yyyy-MM-dd"
+    text = [
+      L10n.Report.route(routeName),
+      L10n.Report.serviceDate(formatter.string(from: serviceDate)),
+      L10n.Report.tripTimes(bus.departure, bus.arrival),
+      "",
+      L10n.Report.details,
+      ""
+    ].joined(separator: "\n")
+  }
+
+  func emailURL(with body: String) -> URL? {
+    var components = URLComponents()
+    components.scheme = "mailto"
+    components.path = Self.recipient
+    components.queryItems = [
+      URLQueryItem(name: "subject", value: L10n.Report.subject),
+      URLQueryItem(name: "body", value: body.replacingOccurrences(of: "\n", with: "\r\n"))
+    ]
+    components.percentEncodedQuery = components.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")
+    return components.url
+  }
+}
+
+struct TimetableTripReportView: View {
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.openURL) private var openURL
+  @State private var draft: String
+  @State private var mailUnavailable = false
+  @State private var didCopy = false
+  let report: TimetableTripReport
+
+  init(report: TimetableTripReport) {
+    self.report = report
+    _draft = State(initialValue: report.text)
+  }
+
+  var body: some View {
+    NavigationStack {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 12) {
+          Text(L10n.Report.editPrompt)
+
+          TextEditor(text: $draft)
+            .font(.body)
+            .frame(minHeight: 210)
+            .padding(8)
+            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+            .accessibilityLabel(L10n.Report.editorLabel)
+
+          Button {
+            openMail()
+          } label: {
+            Label(L10n.Report.openMail, systemImage: "envelope")
+              .frame(minHeight: SkyMetrics.minimumTapSize)
+          }
+          .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+
+          if mailUnavailable {
+            Text(L10n.Report.mailUnavailable(TimetableTripReport.recipient))
+              .foregroundStyle(.secondary)
+          }
+
+          Button {
+            UIPasteboard.general.string = draft
+            didCopy = true
+            AccessibilityNotification.Announcement(L10n.Report.copied).post()
+          } label: {
+            Label(didCopy ? L10n.Report.copied : L10n.Report.copy,
+                  systemImage: didCopy ? "checkmark" : "doc.on.doc")
+              .frame(minHeight: SkyMetrics.minimumTapSize)
+          }
+          .disabled(draft.isEmpty)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding()
+      }
+      .onChange(of: draft) { didCopy = false }
+      .navigationTitle(L10n.Report.title)
+      .navigationBarTitleDisplayMode(.inline)
+      .toolbar {
+        ToolbarItem(placement: .cancellationAction) {
+          Button(L10n.Common.close) { dismiss() }
+        }
+      }
+    }
+  }
+
+  private func openMail() {
+    guard let url = report.emailURL(with: draft) else {
+      showMailUnavailable()
+      return
+    }
+    openURL(url) { accepted in
+      if !accepted { showMailUnavailable() }
+    }
+  }
+
+  private func showMailUnavailable() {
+    mailUnavailable = true
+    AccessibilityNotification.Announcement(
+      L10n.Report.mailUnavailable(TimetableTripReport.recipient)
+    ).post()
+  }
+}
