@@ -703,6 +703,10 @@ public enum L10n {
     public static var updating: String { String(localized: "sync.updating") }
     /// 新しいダイヤに更新しました
     public static var updated: String { String(localized: "sync.updated") }
+    /// 時刻表を取得しました
+    public static var downloaded: String { String(localized: "sync.downloaded") }
+    /// 確認しました。ダイヤの変更はありません
+    public static var unchanged: String { String(localized: "sync.unchanged") }
     /// 最終更新: %@
     public static func lastUpdated(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "sync.lastUpdated"), arg0)

@@ -133,6 +133,26 @@ struct TimetableRepositoryTests {
         #expect(restartedModel.timetableLastUpdatedAt == apiDate)
     }
 
+    @Test @MainActor func manualRefreshShowsOutcomeAndClearsItOnFailure() async {
+        let repo = repository()
+        let defaults = UserDefaults(suiteName: "ManualTimetableRefresh-" + UUID().uuidString)!
+        let model = HomeViewModel(defaults: defaults, timetableRepository: repo)
+
+        await model.refreshTimetables()
+        #expect(model.manualTimetableRefreshNotice == nil)
+        await model.refreshTimetables(force: true)
+        #expect(model.manualTimetableRefreshNotice == .unchanged)
+
+        TimetableURLProtocol.state.changed = true
+        await model.refreshTimetables(force: true)
+        #expect(model.manualTimetableRefreshNotice == .updated)
+        TimetableURLProtocol.state.offline = true
+        await model.refreshTimetables(force: true)
+        #expect(model.manualTimetableRefreshNotice == nil)
+        #expect(model.timetableSyncInfo.connection == .offline)
+        #expect(model.timetableSyncInfo.hasCache)
+    }
+
     @Test func initialDatabaseExactlyPreservesBundledTrips() async throws {
         let snapshots = try await repository().refresh(force: true)
         #expect(snapshots.values.reduce(0) { $0 + $1.buses.count } == 115)

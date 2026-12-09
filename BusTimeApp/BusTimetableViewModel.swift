@@ -56,6 +56,9 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     // MARK: - 内部でだけ使うプロパティ
     
     @Published private(set) var timetableSyncInfo = TimetableSyncInfo()
+    @Published private(set) var manualTimetableRefreshNotice: TimetableRefreshOutcome?
+    private var manualRefreshID: UUID?
+    private var manualRefreshNoticeTask: Task<Void, Never>?
     private var remoteTimetables: [String: TimetableSnapshot] = [:]
     private let timetableRepository: TimetableRepository?
     private var loadedTimetablesThisSession = false
@@ -599,9 +602,18 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     @MainActor
     func refreshTimetables(force: Bool = false) async {
         guard let timetableRepository else { return }
+        let refreshID = force ? UUID() : nil
+        if let refreshID {
+            manualRefreshID = refreshID
+            manualRefreshNoticeTask?.cancel()
+            manualTimetableRefreshNotice = nil
+        }
         timetableSyncInfo.connection = .syncing
+        var outcome: TimetableRefreshOutcome?
         do {
-            remoteTimetables = try await timetableRepository.refresh(force: force)
+            let result = try await timetableRepository.refreshWithOutcome(force: force)
+            outcome = result.outcome
+            remoteTimetables = result.snapshots
             refreshRouteAvailability()
             performSearch()
             let info = await timetableRepository.info()
@@ -614,6 +626,15 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
             AppLogger.timetable.error("Timetable refresh failed: \(String(describing: error), privacy: .public)")
         }
         timetableSyncInfo = await timetableRepository.info()
+        if let refreshID, manualRefreshID == refreshID, let outcome {
+            manualTimetableRefreshNotice = outcome
+            UIAccessibility.post(notification: .announcement, argument: outcome.localizedMessage)
+            manualRefreshNoticeTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                guard !Task.isCancelled else { return }
+                self?.manualTimetableRefreshNotice = nil
+            }
+        }
     }
 
     /// Latest data revision reported by the API, independent of local sync time.

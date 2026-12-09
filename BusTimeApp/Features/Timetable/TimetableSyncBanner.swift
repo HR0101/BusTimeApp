@@ -1,5 +1,15 @@
 import SwiftUI
 
+extension TimetableRefreshOutcome {
+    var localizedMessage: String {
+        switch self {
+        case .downloaded: L10n.Sync.downloaded
+        case .updated: L10n.Sync.updated
+        case .unchanged: L10n.Sync.unchanged
+        }
+    }
+}
+
 /// Connection and freshness stay visible while saved timetables remain usable.
 struct TimetableSyncBanner: View {
     @Environment(\.sky) private var sky
@@ -22,7 +32,10 @@ struct TimetableSyncBanner: View {
                 case .syncing:
                     Label(L10n.Sync.updating, systemImage: "arrow.triangle.2.circlepath")
                 case .current, .cached:
-                    if info.didUpdate {
+                    if let outcome = viewModel.manualTimetableRefreshNotice {
+                        Label(outcome.localizedMessage, systemImage: "checkmark.circle.fill")
+                            .accessibilityIdentifier("timetable-manual-refresh-result")
+                    } else if info.didUpdate {
                         Label(L10n.Sync.updated, systemImage: "checkmark.circle.fill")
                             .accessibilityIdentifier("timetable-update-notice")
                     }

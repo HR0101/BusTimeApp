@@ -124,15 +124,24 @@ private struct TimetableDelta: Decodable {
 
 enum TimetableAPIError: Error { case invalidData, status(Int) }
 
+enum TimetableRefreshOutcome: Equatable, Sendable {
+    case downloaded, updated, unchanged
+}
+
 /// Uses public read endpoints only; administrator credentials never enter the app.
 actor TimetableRepository {
+    struct RefreshResult: Sendable {
+        let snapshots: [String: TimetableSnapshot]
+        let outcome: TimetableRefreshOutcome?
+    }
+
     private let baseURL: URL
     private let session: URLSession
     private var snapshots: [String: TimetableSnapshot] = [:]
     private var catalogETag: String?
     private let cacheStore: TimetableCacheStore?
     private let nowProvider: @Sendable () -> Date
-    private var inFlight: Task<[String: TimetableSnapshot], Error>?
+    private var inFlight: Task<RefreshResult, Error>?
     private var isOnline = true
     private var syncInfo: TimetableSyncInfo
     private let pathMonitor: NWPathMonitor?
@@ -206,10 +215,15 @@ actor TimetableRepository {
     func info() -> TimetableSyncInfo { syncInfo }
 
     func refresh(force: Bool = false) async throws -> [String: TimetableSnapshot] {
+        try await refreshWithOutcome(force: force).snapshots
+    }
+
+    func refreshWithOutcome(force: Bool) async throws -> RefreshResult {
         if let inFlight { return try await inFlight.value }
         guard isOnline else {
             syncInfo.connection = .offline
-            return snapshots.isEmpty ? initialCache?.snapshots ?? [:] : snapshots
+            return RefreshResult(snapshots: snapshots.isEmpty ? initialCache?.snapshots ?? [:] : snapshots,
+                                 outcome: nil)
         }
         // Persisted verification time also throttles checks after an app restart.
         if !force, !snapshots.isEmpty, let verifiedAt = syncInfo.verifiedAt {
@@ -217,7 +231,7 @@ actor TimetableRepository {
             if age >= 0 && age < 6 * 60 * 60 {
                 syncInfo.connection = .cached
                 syncInfo.didUpdate = false
-                return snapshots
+                return RefreshResult(snapshots: snapshots, outcome: nil)
             }
         }
         syncInfo.connection = .syncing
@@ -244,7 +258,7 @@ actor TimetableRepository {
                                     verifiedAt: verifiedAt, hasCache: !updated.isEmpty, didUpdate: changed)
     }
 
-    private func fetchUpdates() async throws -> [String: TimetableSnapshot] {
+    private func fetchUpdates() async throws -> RefreshResult {
         var request = URLRequest(url: baseURL.appendingPathComponent("routes"), cachePolicy: .reloadIgnoringLocalCacheData)
         request.timeoutInterval = 15
         request.setValue(catalogETag, forHTTPHeaderField: "If-None-Match")
@@ -253,7 +267,7 @@ actor TimetableRepository {
         if response.statusCode == 304 {
             guard !snapshots.isEmpty else { throw TimetableAPIError.invalidData }
             try accept(snapshots, etag: catalogETag, changed: false)
-            return snapshots
+            return RefreshResult(snapshots: snapshots, outcome: .unchanged)
         }
         guard response.statusCode == 200 else { throw TimetableAPIError.status(response.statusCode) }
         struct Catalog: Decodable {
@@ -295,9 +309,16 @@ actor TimetableRepository {
             try snapshot.validate(expectedRoute: route.id)
             updated[route.id] = snapshot
         }
-        let changed = !snapshots.isEmpty && updated.contains { snapshots[$0.key]?.version != $0.value.version }
-        try accept(updated, etag: response.value(forHTTPHeaderField: "ETag"), changed: changed)
-        return snapshots
+        let outcome: TimetableRefreshOutcome
+        if snapshots.isEmpty {
+            outcome = .downloaded
+        } else if updated.contains(where: { snapshots[$0.key]?.version != $0.value.version }) {
+            outcome = .updated
+        } else {
+            outcome = .unchanged
+        }
+        try accept(updated, etag: response.value(forHTTPHeaderField: "ETag"), changed: outcome == .updated)
+        return RefreshResult(snapshots: snapshots, outcome: outcome)
     }
 
     private func requestTimetable(_ url: URL) async throws -> (Data, Int) {
