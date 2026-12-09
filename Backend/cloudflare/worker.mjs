@@ -41,7 +41,8 @@ async function reply(payload) {
 // response so conditional requests and HEAD cannot poison the cached body.
 async function cached(url, ctx, load) {
   const cacheURL = new URL(url);
-  cacheURL.pathname = "/__timetable_cache/v3" + cacheURL.pathname;
+  // Entries from before source_revised_on omit the new response field.
+  cacheURL.pathname = "/__timetable_cache/v4" + cacheURL.pathname;
   const key = new Request(cacheURL, { method: "GET" });
   let response = await caches.default.match(key).catch(() => undefined);
   const hit = response !== undefined;
