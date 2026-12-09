@@ -262,6 +262,8 @@ ENTRIES = [
     ('options.title', 'この便をお知らせ', 'Alert for this service', '为该班次提醒', []),
     ('options.targetSection', '対象のバス', 'Selected service', '所选班次', []),
     ('options.intermediateStops', '途中停車：%@', 'Stops at: %@', '途经站点：%@', ['String']),
+    ('options.tripStops', 'この便の停留所：%@', 'Stops on this trip: %@', '此班次停靠站点：%@', ['String']),
+    ('options.selectedRoute', '選択中の経路：%@', 'Selected route: %@', '所选路线：%@', ['String']),
     ('options.standardSection', '通常の通知', 'Standard alert', '普通提醒', []),
     ('options.currentSetting', '現在の設定：%@', 'Current setting: %@', '当前设置：%@', ['String']),
     ('options.onlyOnePerBus', '同じ便の通知は1件だけ設定できます。選び直すと通知時刻が変更されます。', 'Only one alert can be set per service. Choosing again changes the alert time.', '同一班次只能设置一个提醒。重新选择将更改提醒时间。', []),

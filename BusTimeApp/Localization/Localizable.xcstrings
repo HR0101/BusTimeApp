@@ -1611,6 +1611,29 @@
         }
       }
     },
+    "options.selectedRoute": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Selected route: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "選択中の経路：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选路线：%@"
+          }
+        }
+      }
+    },
     "options.standardSection": {
       "extractionState": "manual",
       "localizations": {
@@ -1745,6 +1768,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "为该班次提醒"
+          }
+        }
+      }
+    },
+    "options.tripStops": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops on this trip: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この便の停留所：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此班次停靠站点：%@"
           }
         }
       }

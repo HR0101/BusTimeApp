@@ -453,6 +453,14 @@ public enum L10n {
     public static func intermediateStops(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "options.intermediateStops"), arg0)
     }
+    /// この便の停留所：%@
+    public static func tripStops(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "options.tripStops"), arg0)
+    }
+    /// 選択中の経路：%@
+    public static func selectedRoute(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "options.selectedRoute"), arg0)
+    }
     /// 通常の通知
     public static var standardSection: String { String(localized: "options.standardSection") }
     /// 現在の設定：%@

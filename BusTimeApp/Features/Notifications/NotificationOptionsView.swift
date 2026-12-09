@@ -55,7 +55,8 @@ struct NotificationOptionsView: View {
   // MARK: - 対象の便
 
   private var busSummary: some View {
-    VStack(alignment: .leading, spacing: 8) {
+    let showsSelectedRoute = routeName != bus.stopSummary
+    return VStack(alignment: .leading, spacing: 8) {
       SkySectionLabel(text: L10n.Options.targetSection)
 
       HStack(alignment: .lastTextBaseline, spacing: 4) {
@@ -68,7 +69,7 @@ struct NotificationOptionsView: View {
           .foregroundStyle(sky.inkSecondary)
       }
 
-      Text(bus.stopSummary)
+      Text(showsSelectedRoute ? L10n.Options.tripStops(bus.stopSummary) : bus.stopSummary)
         .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
         .foregroundStyle(sky.inkSecondary)
         .fixedSize(horizontal: false, vertical: true)
@@ -84,8 +85,8 @@ struct NotificationOptionsView: View {
 
       // 便の停留所の並びと選んでいる経路が同じなら、同じ文を2回並べません。
       // 経由便のように両者が違うときだけ、どの経路の便かを添えます。
-      if routeName != bus.stopSummary {
-        Text(routeName)
+      if showsSelectedRoute {
+        Text(L10n.Options.selectedRoute(routeName))
           .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
           .foregroundStyle(sky.inkSecondary)
           .fixedSize(horizontal: false, vertical: true)
