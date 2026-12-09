@@ -14,14 +14,18 @@ struct TimetableTripReport: Identifiable {
     formatter.calendar = AppCalendar.japan
     formatter.timeZone = AppCalendar.timeZone
     formatter.dateFormat = "yyyy-MM-dd"
-    text = [
-      L10n.Report.route(routeName),
+    var lines = [L10n.Report.route(routeName)]
+    if bus.stopSummary != routeName {
+      lines.append(L10n.Report.tripStops(bus.stopSummary))
+    }
+    lines += [
       L10n.Report.serviceDate(formatter.string(from: serviceDate)),
       L10n.Report.tripTimes(bus.departure, bus.arrival),
       "",
       L10n.Report.details,
       ""
-    ].joined(separator: "\n")
+    ]
+    text = lines.joined(separator: "\n")
   }
 
   func emailURL(with body: String) -> URL? {
@@ -50,6 +54,10 @@ struct TimetableTripReportView: View {
     _draft = State(initialValue: report.text)
   }
 
+  private var hasDraftText: Bool {
+    !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+  }
+
   var body: some View {
     NavigationStack {
       ScrollView {
@@ -69,7 +77,7 @@ struct TimetableTripReportView: View {
             Label(L10n.Report.openMail, systemImage: "envelope")
               .frame(minHeight: SkyMetrics.minimumTapSize)
           }
-          .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+          .disabled(!hasDraftText)
 
           if mailUnavailable {
             Text(L10n.Report.mailUnavailable(TimetableTripReport.recipient))
@@ -85,7 +93,7 @@ struct TimetableTripReportView: View {
                   systemImage: didCopy ? "checkmark" : "doc.on.doc")
               .frame(minHeight: SkyMetrics.minimumTapSize)
           }
-          .disabled(draft.isEmpty)
+          .disabled(!hasDraftText)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding()

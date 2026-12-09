@@ -722,6 +722,10 @@ public enum L10n {
     public static func route(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "report.route"), arg0)
     }
+    /// この便の停留所：%@
+    public static func tripStops(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "report.tripStops"), arg0)
+    }
     /// 運行日（日本時間・午前4時区切り）：%@
     public static func serviceDate(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "report.serviceDate"), arg0)

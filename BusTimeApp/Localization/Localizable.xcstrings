@@ -2186,6 +2186,29 @@
         }
       }
     },
+    "report.tripStops": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stops on this trip: %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この便の停留所：%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此班次停靠站点：%@"
+          }
+        }
+      }
+    },
     "report.tripTimes": {
       "extractionState": "manual",
       "localizations": {

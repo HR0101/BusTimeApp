@@ -407,6 +407,7 @@ ENTRIES += [
     ('report.title', '時刻表の誤りを報告', 'Report a timetable error', '报告时刻表错误', []),
     ('report.subject', 'BusTimeApp 時刻表の誤り', 'BusTimeApp timetable error', 'BusTimeApp 时刻表错误', []),
     ('report.route', '経路：%@', 'Route: %@', '路线：%@', ['String']),
+    ('report.tripStops', 'この便の停留所：%@', 'Stops on this trip: %@', '此班次停靠站点：%@', ['String']),
     ('report.serviceDate', '運行日（日本時間・午前4時区切り）：%@', 'Service day (4 am cutoff, Japan time): %@', '运营日（日本时间凌晨 4 点为界）：%@', ['String']),
     ('report.tripTimes', '予定時刻（日本時間）：%@ 発 → %@ 着', 'Scheduled times (Japan time): %@ departure → %@ arrival', '计划时间（日本时间）：%@ 出发 → %@ 到达', ['String', 'String']),
     ('report.details', '誤りの内容：', 'What is incorrect:', '错误内容：', []),
