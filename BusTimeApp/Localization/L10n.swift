@@ -707,7 +707,7 @@ public enum L10n {
     public static func lastUpdated(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "sync.lastUpdated"), arg0)
     }
-    /// 3日以上、時刻表の更新を確認できていません。通信できる場所で確認してください。
+    /// 最後に時刻表を確認できてから3日以上たちました。通信できる場所で更新してください。
     public static var stale: String { String(localized: "sync.stale") }
     /// 時刻表を更新
     public static var refresh: String { String(localized: "sync.refresh") }
