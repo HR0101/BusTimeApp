@@ -115,7 +115,11 @@ struct TimetableTripReportView: View {
       return
     }
     openURL(url) { accepted in
-      if !accepted { showMailUnavailable() }
+      if accepted {
+        mailUnavailable = false
+      } else {
+        showMailUnavailable()
+      }
     }
   }
 
