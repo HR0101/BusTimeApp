@@ -623,7 +623,7 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
             }
         } catch {
             // Keep the last validated timetable (or bundled fallback) on server failure.
-            AppLogger.timetable.error("Timetable refresh failed: \(String(describing: error), privacy: .public)")
+            AppLogger.timetable.error("Timetable refresh failed: \(String(describing: error), privacy: .private)")
         }
         timetableSyncInfo = await timetableRepository.info()
         guard let refreshID, manualRefreshID == refreshID else { return }
