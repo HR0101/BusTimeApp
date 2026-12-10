@@ -1,6 +1,11 @@
 import Foundation
 
 struct TimetableTripReport: Identifiable, Equatable, Sendable {
+  struct SummaryLine: Identifiable {
+    let id: String
+    let text: String
+  }
+
   let id = UUID()
   let routeID: String?
   let routeName: String
@@ -19,17 +24,19 @@ struct TimetableTripReport: Identifiable, Equatable, Sendable {
     self.arrival = bus.arrival
   }
 
-  var summaryLines: [String] {
-    var lines = [L10n.Report.route(routeName)]
+  var summary: [SummaryLine] {
+    var lines = [SummaryLine(id: "route", text: L10n.Report.route(routeName))]
     if let tripStops {
-      lines.append(L10n.Report.tripStops(tripStops))
+      lines.append(SummaryLine(id: "stops", text: L10n.Report.tripStops(tripStops)))
     }
     lines += [
-      L10n.Report.serviceDate(serviceDate),
-      L10n.Report.tripTimes(departure, arrival)
+      SummaryLine(id: "service-date", text: L10n.Report.serviceDate(serviceDate)),
+      SummaryLine(id: "times", text: L10n.Report.tripTimes(departure, arrival))
     ]
     return lines
   }
+
+  var summaryLines: [String] { summary.map { $0.text } }
 
   var payload: InquiryTripPayload {
     InquiryTripPayload(

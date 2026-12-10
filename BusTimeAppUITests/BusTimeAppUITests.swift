@@ -157,15 +157,15 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(report.waitForExistence(timeout: 5))
         report.tap()
 
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "2026-08-12")).firstMatch.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "10:30")).firstMatch.exists)
+        let editor = app.textViews["inquiry-message-editor"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["inquiry-trip-service-date"].label.contains("2026-08-12"))
+        XCTAssertTrue(app.staticTexts["inquiry-trip-times"].label.contains("10:30"))
 
         let sendButton = app.buttons["送信する"]
         XCTAssertTrue(sendButton.exists)
         XCTAssertFalse(sendButton.isEnabled)
 
-        let editor = app.textViews["inquiry-message-editor"]
-        XCTAssertTrue(editor.waitForExistence(timeout: 5))
         editor.tap()
         editor.typeText("10:35 departure")
 
@@ -180,7 +180,7 @@ final class BusTimeAppUITests: XCTestCase {
         sendButton.tap()
 
         XCTAssertTrue(app.staticTexts["送信しました"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "inq_uitest_0001")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts["inquiry-receipt-id"].label.contains("inq_uitest_0001"))
         app.buttons["閉じる"].firstMatch.tap()
         XCTAssertTrue(report.waitForExistence(timeout: 5))
     }

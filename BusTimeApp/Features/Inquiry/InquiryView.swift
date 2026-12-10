@@ -205,11 +205,12 @@ struct InquiryView: View {
     VStack(alignment: .leading, spacing: 8) {
       SkySectionLabel(text: L10n.Inquiry.targetTripSection)
 
-      ForEach(tripReport.summaryLines, id: \.self) { line in
-        Text(line)
+      ForEach(tripReport.summary) { line in
+        Text(line.text)
           .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
           .foregroundStyle(sky.ink)
           .fixedSize(horizontal: false, vertical: true)
+          .accessibilityIdentifier("inquiry-trip-\(line.id)")
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
@@ -323,6 +324,7 @@ struct InquiryView: View {
         .foregroundStyle(sky.ink)
         .textSelection(.enabled)
         .fixedSize(horizontal: false, vertical: true)
+        .accessibilityIdentifier("inquiry-receipt-id")
 
       Button {
         dismiss()
