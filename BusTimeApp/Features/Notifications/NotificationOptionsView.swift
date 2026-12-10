@@ -3,6 +3,7 @@ import SwiftUI
 struct NotificationOptionsView: View {
   let bus: Bus
   let routeName: String
+  let tripReport: TimetableTripReport?
   let scheduledNotification: ScheduledBusNotification?
   let permissionStatus: BusNotificationPermission
   let liveActivityBusID: String?
@@ -15,6 +16,9 @@ struct NotificationOptionsView: View {
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.sky) private var sky
+  @Environment(\.skyWeather) private var skyWeather
+  @Environment(\.skyCardOpacity) private var cardOpacity
+  @State private var presentedTripReport: TimetableTripReport?
 
   /// 選べる通知タイミングです。
   private let reminderMinutes = [5, 10, 15]
@@ -49,6 +53,13 @@ struct NotificationOptionsView: View {
             .foregroundStyle(sky.accentReadable)
         }
       }
+    }
+    .sheet(item: $presentedTripReport) { report in
+      InquiryView(tripReport: report)
+        .environment(\.sky, sky)
+        .environment(\.skyWeather, skyWeather)
+        .environment(\.skyCardOpacity, cardOpacity)
+        .presentationDragIndicator(.visible)
     }
   }
 
@@ -89,6 +100,17 @@ struct NotificationOptionsView: View {
           .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
           .foregroundStyle(sky.inkSecondary)
           .fixedSize(horizontal: false, vertical: true)
+      }
+
+      if let tripReport {
+        Button {
+          presentedTripReport = tripReport
+        } label: {
+          Label(L10n.Report.title, systemImage: "exclamationmark.bubble")
+            .font(.subheadline)
+            .frame(minHeight: SkyMetrics.minimumTapSize, alignment: .leading)
+        }
+        .tint(sky.accentReadable)
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)

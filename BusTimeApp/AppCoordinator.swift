@@ -9,7 +9,7 @@ enum AppEvent {
     case tutorialCompleted
     case showSettings
     case showNotifications
-    case selectBus(Bus)
+    case selectBus(Bus, report: TimetableTripReport? = nil)
     case notificationScheduled(String)
     case liveActivityFailed(String)
     case dismiss
@@ -36,6 +36,7 @@ enum AppState: Equatable {
 final class AppCoordinator: ObservableObject {
     @Published private(set) var state: AppState = .dashboard
     @Published private(set) var selectedBus: Bus?
+    @Published private(set) var selectedTripReport: TimetableTripReport?
     @Published private(set) var notificationMessage: String?
     @Published private(set) var liveActivityErrorMessage: String?
 
@@ -74,9 +75,10 @@ final class AppCoordinator: ObservableObject {
             guard state == .dashboard else { return }
             state = .notifications
 
-        case let .selectBus(bus):
+        case let .selectBus(bus, report):
             guard state == .dashboard else { return }
             selectedBus = bus
+            selectedTripReport = report
             state = .notificationOptions
 
         case let .notificationScheduled(message):
@@ -89,12 +91,14 @@ final class AppCoordinator: ObservableObject {
 
         case .dismiss:
             selectedBus = nil
+            selectedTripReport = nil
             state = .dashboard
 
         case .clearError:
             notificationMessage = nil
             liveActivityErrorMessage = nil
             selectedBus = nil
+            selectedTripReport = nil
             state = .dashboard
         }
     }

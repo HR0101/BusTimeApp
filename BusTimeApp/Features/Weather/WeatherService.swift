@@ -125,6 +125,8 @@ struct DebugWeatherService: WeatherFetching {
       return .rain(.light)
     case "rain-heavy":
       return .rain(.heavy)
+    case "snow":
+      return .snow(.moderate)
     default:
       return nil
     }
