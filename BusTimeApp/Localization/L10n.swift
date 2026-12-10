@@ -777,8 +777,10 @@ public enum L10n {
     public static func tooLong(_ arg0: Int) -> String {
       String.localizedStringWithFormat(String(localized: "inquiry.tooLong"), arg0)
     }
-    /// 匿名で送信されるため返信はできません。現在地や端末を特定する情報は送信しません。
+    /// 内容は保存し、担当者にSlackとメールで通知します。個人情報は入力しないでください。返信はありません。
     public static var privacyNotice: String { String(localized: "inquiry.privacyNotice") }
+    /// キーボードを閉じる
+    public static var dismissKeyboard: String { String(localized: "inquiry.dismissKeyboard") }
     /// 送信する
     public static var send: String { String(localized: "inquiry.send") }
     /// 送信中…

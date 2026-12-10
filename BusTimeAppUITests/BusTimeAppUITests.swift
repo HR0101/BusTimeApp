@@ -169,9 +169,7 @@ final class BusTimeAppUITests: XCTestCase {
         editor.tap()
         editor.typeText("10:35 departure")
 
-        if app.toolbars.buttons["完了"].exists {
-            app.toolbars.buttons["完了"].tap()
-        }
+        app.buttons["キーボードを閉じる"].tap()
 
         let copyButton = app.buttons["内容をコピー"]
         XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
@@ -205,9 +203,6 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         editor.tap()
         editor.typeText("offline test draft")
-        if app.toolbars.buttons["完了"].exists {
-            app.toolbars.buttons["完了"].tap()
-        }
 
         let sendButton = app.buttons["送信する"]
         var buttonScrolls = 0
@@ -248,18 +243,17 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
         editor.tap()
         editor.typeText("large text")
-        if app.toolbars.buttons["完了"].exists {
-            app.toolbars.buttons["完了"].tap()
-        }
-
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.exists)
         let sendButton = app.buttons["送信する"]
-        var sendScrolls = 0
-        while !sendButton.isHittable && sendScrolls < 6 {
-            editor.swipeUp()
-            sendScrolls += 1
-        }
+        XCTAssertTrue(sendButton.isHittable)
+        app.buttons["キーボードを閉じる"].tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
+        editor.tap()
+        XCTAssertTrue(keyboard.exists)
         XCTAssertTrue(sendButton.isHittable)
         sendButton.tap()
+        XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["送信しました"].waitForExistence(timeout: 5))
     }
 

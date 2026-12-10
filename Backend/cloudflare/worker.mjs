@@ -1,7 +1,11 @@
 const schemaVersion = 1;
 const defaultSupportEmail = "hr0101.dev@gmail.com";
-const maxInquiryBodyBytes = 8192;
+const maxInquiryBodyBytes = 16 * 1024;
 const maxInquiryMessageLength = 2000;
+const inquiryHourlyLimit = 60;
+const inquiryDailyLimit = 200;
+const hourInMilliseconds = 60 * 60 * 1000;
+const submissionKeyPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const routeIds = new Set([
   "mansion-station", "mansion-yokado", "station-mansion", "station-yokado", "yokado-mansion",
 ]);
@@ -72,8 +76,10 @@ function isValidIsoDate(value) {
     parsed.getUTCDate() === day;
 }
 
-function isValidTime(value) {
-  return /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+function normalizedTime(value) {
+  return typeof value === "string" && /^(?:[0-9]|[01]\d|2[0-3]):[0-5]\d$/.test(value)
+    ? value.padStart(5, "0")
+    : null;
 }
 
 async function readLimitedBody(request, maxBytes) {
@@ -161,19 +167,16 @@ function validateInquiryPayload(payload) {
     if (typeof payload.trip.service_date !== "string" || !isValidIsoDate(payload.trip.service_date)) {
       return { error: "trip.service_date must be a valid YYYY-MM-DD date" };
     }
-    if (typeof payload.trip.departure_time !== "string" || !isValidTime(payload.trip.departure_time)) {
-      return { error: "trip.departure_time must be HH:MM" };
-    }
-    if (typeof payload.trip.arrival_time !== "string" || !isValidTime(payload.trip.arrival_time)) {
-      return { error: "trip.arrival_time must be HH:MM" };
-    }
+    const departureTime = normalizedTime(payload.trip.departure_time);
+    const arrivalTime = normalizedTime(payload.trip.arrival_time);
+    if (!departureTime || !arrivalTime) return { error: "Trip times must be H:MM or HH:MM" };
     trip = {
       route_id: routeId,
       route_name: routeName,
       trip_stops: tripStops,
       service_date: payload.trip.service_date,
-      departure_time: payload.trip.departure_time,
-      arrival_time: payload.trip.arrival_time,
+      departure_time: departureTime,
+      arrival_time: arrivalTime,
     };
   }
 
@@ -264,11 +267,11 @@ function isValidHttpsEndpoint(value) {
 async function sendSlackNotification(env, record) {
   if (!isValidHttpsEndpoint(env.SLACK_WEBHOOK_URL)) return;
   const lines = buildInquirySummaryLines(record, { forSlack: true });
-  const text = ["*[BusTimeApp] 新しいお問い合わせ*", ...lines].join("\n");
+  const text = ["[BusTimeApp] 新しいお問い合わせ", ...lines].join("\n");
   const response = await fetch(env.SLACK_WEBHOOK_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json; charset=utf-8" },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, mrkdwn: false, unfurl_links: false, unfurl_media: false }),
     signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) {
@@ -339,6 +342,11 @@ async function handleInquiry(request, env, ctx, client, url) {
     return error(415, "Content-Type must be application/json");
   }
 
+  const submissionKey = request.headers.get("Idempotency-Key");
+  if (submissionKey !== null && !submissionKeyPattern.test(submissionKey)) {
+    return error(422, "Invalid Idempotency-Key");
+  }
+
   const contentLengthHeader = request.headers.get("Content-Length");
   if (contentLengthHeader !== null) {
     const contentLength = Number(contentLengthHeader);
@@ -374,15 +382,21 @@ async function handleInquiry(request, env, ctx, client, url) {
   const { success: writeAllowed } = await env.INQUIRY_WRITE_LIMITER.limit({ key: "inquiry-writes" });
   if (!writeAllowed) return tooManyRequests();
 
-  const id = `inq_${crypto.randomUUID()}`;
-  const createdAt = new Date().toISOString();
+  const id = "inq_" + (submissionKey?.toLowerCase() ?? crypto.randomUUID());
+  const now = Date.now();
+  const createdAt = new Date(now).toISOString();
   const entry = validated.value;
   const trip = entry.trip;
+  const requestHash = submissionKey ? await sha256(JSON.stringify(entry)) : null;
 
-  await env.DB.prepare(
+  // A single write enforces the cross-location quotas and deduplicates concurrent attempts.
+  const stored = await env.DB.prepare(
     "INSERT INTO inquiries " +
-    "(id, category, message, route_id, route_name, trip_stops, service_date, departure_time, arrival_time, app_version, locale, status, created_at) " +
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?)"
+    "(id, category, message, route_id, route_name, trip_stops, service_date, departure_time, arrival_time, app_version, locale, status, created_at, request_hash) " +
+    "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'new', ?, ? " +
+    "WHERE (SELECT COUNT(*) FROM inquiries WHERE created_at > ?) < ? " +
+    "AND (SELECT COUNT(*) FROM inquiries WHERE created_at > ?) < ? " +
+    "ON CONFLICT(id) DO NOTHING"
   ).bind(
     id,
     entry.category,
@@ -395,22 +409,45 @@ async function handleInquiry(request, env, ctx, client, url) {
     trip?.arrival_time ?? null,
     entry.app_version,
     entry.locale,
-    createdAt
+    createdAt,
+    requestHash,
+    new Date(now - hourInMilliseconds).toISOString(),
+    inquiryHourlyLimit,
+    new Date(now - 24 * hourInMilliseconds).toISOString(),
+    inquiryDailyLimit
   ).run();
+
+  if (stored.meta.changes === 0) {
+    const existing = submissionKey
+      ? await env.DB.prepare("SELECT request_hash, created_at FROM inquiries WHERE id = ?").bind(id).first()
+      : null;
+    if (existing) {
+      if (existing.request_hash !== requestHash) return error(409, "Idempotency-Key already used");
+      return inquiryReceipt(id, existing.created_at, 200);
+    }
+    return error(429, "Inquiry capacity reached. Try again later.", { "Retry-After": "3600" });
+  }
 
   const record = { id, created_at: createdAt, ...entry };
   ctx.waitUntil(notifyInquiry(env, record));
+  return inquiryReceipt(id, createdAt, 201);
+}
 
+function inquiryReceipt(id, createdAt, status) {
   return Response.json(
     { id, status: "received", created_at: createdAt },
-    { status: 201, headers: { ...securityHeaders, "Cache-Control": "no-store" } }
+    { status, headers: { ...securityHeaders, "Cache-Control": "no-store" } }
   );
+}
+
+async function sha256(value) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(value));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
 async function reply(payload) {
   const body = JSON.stringify(payload);
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(body));
-  const etag = `"${Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")}"`;
+  const etag = '"' + await sha256(body) + '"';
   return new Response(body, {
     headers: { ...securityHeaders, "Cache-Control": "public, max-age=600", ETag: etag },
   });
@@ -520,8 +557,6 @@ export default {
       // Cloudflare sets CF-Connecting-IP at ingress. Do not use caller-supplied
       // X-Forwarded-For as an identity or accept an API key embedded in the app.
       const client = request.headers.get("CF-Connecting-IP") || "unknown";
-      const { success } = await env.REQUEST_LIMITER.limit({ key: client });
-      if (!success) return tooManyRequests();
       if (request.url.length > 2048) return error(414, "URL too long");
       const url = new URL(request.url);
       if (url.protocol !== "https:" && !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {
@@ -531,6 +566,8 @@ export default {
       if (url.pathname === "/api/v1/inquiries") {
         return await handleInquiry(request, env, ctx, client, url);
       }
+      const { success } = await env.REQUEST_LIMITER.limit({ key: client });
+      if (!success) return tooManyRequests();
       if (request.method !== "GET" && request.method !== "HEAD") {
         return error(405, "Read-only timetable API", { Allow: "GET, HEAD" });
       }

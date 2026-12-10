@@ -622,6 +622,29 @@
         }
       }
     },
+    "inquiry.dismissKeyboard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide keyboard"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "キーボードを閉じる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "收起键盘"
+          }
+        }
+      }
+    },
     "inquiry.errorInvalidInput": {
       "extractionState": "manual",
       "localizations": {
@@ -812,19 +835,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sent anonymously without replies. Your location and device identifiers are never included."
+            "value": "We store your message and notify our team via Slack and email. Leave out personal information. We cannot reply."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "匿名で送信されるため返信はできません。現在地や端末を特定する情報は送信しません。"
+            "value": "内容は保存し、担当者にSlackとメールで通知します。個人情報は入力しないでください。返信はありません。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "将以匿名方式发送，因此无法回复。不会附带您的位置或设备标识符。"
+            "value": "我们会保存内容，并通过 Slack 和电子邮件通知工作人员。请勿填写个人信息。我们无法回复。"
           }
         }
       }

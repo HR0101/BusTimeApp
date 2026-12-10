@@ -187,6 +187,7 @@ struct TimetableTripReportTests {
         #expect(recorded.request.httpMethod == "POST")
         #expect(recorded.request.url?.absoluteString == "https://inquiry.test/api/v1/inquiries")
         #expect(recorded.request.value(forHTTPHeaderField: "Content-Type")?.contains("application/json") == true)
+        #expect(recorded.request.value(forHTTPHeaderField: "Idempotency-Key") == submission.idempotencyKey.uuidString.lowercased())
 
         let body = try #require(recorded.body)
         let json = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
@@ -200,6 +201,13 @@ struct TimetableTripReportTests {
         #expect(trip["service_date"] as? String == "2026-08-12")
         #expect(trip["departure_time"] as? String == "10:30")
         #expect(trip["arrival_time"] as? String == "10:47")
+
+        InquiryURLProtocol.state.statusCode = 200
+        #expect(try await service.submit(submission) == receipt)
+        let replay = try #require(InquiryURLProtocol.state.requests.last)
+        #expect(InquiryURLProtocol.state.requests.count == 2)
+        #expect(replay.request.value(forHTTPHeaderField: "Idempotency-Key") ==
+                recorded.request.value(forHTTPHeaderField: "Idempotency-Key"))
     }
 
     @Test func cloudflareInquiryServiceMapsErrorsForOfflineRateLimitAndInvalidInput() async {
@@ -271,5 +279,38 @@ struct TimetableTripReportTests {
         #expect(succeedingModel.receipt?.id == "inq_ok")
         #expect(succeedingModel.errorMessage == nil)
         #expect(!succeedingModel.canSubmit)
+    }
+
+    @Test @MainActor func retryReusesTheKeyUntilTheDraftChanges() async {
+        let service = RecordingInquirySubmitter()
+        let model = InquiryViewModel(tripReport: nil, submitter: service)
+        model.message = "original draft"
+        await model.submit()
+        await model.submit()
+        model.message = "edited draft"
+        await model.submit()
+        model.category = .bug
+        await model.submit()
+
+        let keys = await service.submissions.map(\.idempotencyKey)
+        #expect(keys.count == 4)
+        #expect(keys.first == keys.dropFirst().first)
+        #expect(Set(keys).count == 3)
+    }
+
+    @Test func singleDigitHoursArePaddedInTheReportPayload() {
+        let bus = Bus(departure: "6:03", arrival: "6:11", originName: "A", destinationName: "B")
+        let report = TimetableTripReport(routeName: "A → B", serviceDate: Date(), bus: bus)
+        #expect(report.payload.departureTime == "06:03")
+        #expect(report.payload.arrivalTime == "06:11")
+    }
+}
+
+private actor RecordingInquirySubmitter: InquirySubmitting {
+    private(set) var submissions: [InquirySubmission] = []
+
+    func submit(_ submission: InquirySubmission) async throws -> InquiryReceipt {
+        submissions.append(submission)
+        throw InquirySubmissionError.networkError
     }
 }

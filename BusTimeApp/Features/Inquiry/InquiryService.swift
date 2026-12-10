@@ -37,8 +37,8 @@ struct TimetableTripReport: Identifiable, Equatable, Sendable {
       routeName: routeName,
       tripStops: tripStops,
       serviceDate: serviceDate,
-      departureTime: departure,
-      arrivalTime: arrival
+      departureTime: departure.count == 4 ? "0" + departure : departure,
+      arrivalTime: arrival.count == 4 ? "0" + arrival : arrival
     )
   }
 }
@@ -89,6 +89,7 @@ struct InquirySubmission: Encodable, Equatable, Sendable {
   let trip: InquiryTripPayload?
   let appVersion: String?
   let locale: String?
+  let idempotencyKey = UUID()
 
   enum CodingKeys: String, CodingKey {
     case category
@@ -238,6 +239,7 @@ struct CloudflareInquiryService: InquirySubmitting {
     request.timeoutInterval = 15
     request.setValue("application/json; charset=utf-8", forHTTPHeaderField: "Content-Type")
     request.setValue("application/json", forHTTPHeaderField: "Accept")
+    request.setValue(submission.idempotencyKey.uuidString.lowercased(), forHTTPHeaderField: "Idempotency-Key")
     request.httpBody = try JSONEncoder().encode(submission)
 
     let data: Data
@@ -271,7 +273,7 @@ struct CloudflareInquiryService: InquirySubmitting {
       }
     case 429:
       throw InquirySubmissionError.rateLimited
-    case 400, 413, 415, 422:
+    case 400, 409, 413, 415, 422:
       throw InquirySubmissionError.invalidInput
     default:
       AppLogger.inquiry.error("Inquiry HTTP status: \(httpResponse.statusCode)")

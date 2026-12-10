@@ -18,6 +18,7 @@ final class InquiryViewModel: ObservableObject {
   private let submitter: any InquirySubmitting
   private let appVersion: String?
   private let locale: String?
+  private var lastSubmission: InquirySubmission?
 
   init(
     tripReport: TimetableTripReport?,
@@ -87,13 +88,21 @@ final class InquiryViewModel: ObservableObject {
     errorMessage = nil
     defer { isSubmitting = false }
 
-    let submission = InquirySubmission(
-      category: tripReport != nil ? .timetableError : category,
-      message: trimmedMessage,
-      trip: tripReport?.payload,
-      appVersion: appVersion,
-      locale: locale
-    )
+    let submissionCategory = tripReport != nil ? .timetableError : category
+    let submission: InquirySubmission
+    if let lastSubmission,
+       lastSubmission.category == submissionCategory, lastSubmission.message == trimmedMessage {
+      submission = lastSubmission
+    } else {
+      submission = InquirySubmission(
+        category: submissionCategory,
+        message: trimmedMessage,
+        trip: tripReport?.payload,
+        appVersion: appVersion,
+        locale: locale
+      )
+      lastSubmission = submission
+    }
 
     do {
       let result = try await submitter.submit(submission)
@@ -151,7 +160,7 @@ struct InquiryView: View {
             if let errorMessage = viewModel.errorMessage {
               errorCard(errorMessage)
             }
-            actionButtons
+            copyButton
           }
         }
         .frame(maxWidth: SkyMetrics.contentMaxWidth, alignment: .leading)
@@ -170,17 +179,23 @@ struct InquiryView: View {
             .foregroundStyle(sky.accentReadable)
             .disabled(viewModel.isSubmitting)
         }
-        ToolbarItemGroup(placement: .keyboard) {
-          Spacer()
-          Button(L10n.Common.done) { isEditorFocused = false }
-            .fontWeight(.semibold)
-            .foregroundStyle(sky.accentReadable)
+        ToolbarItemGroup(placement: .confirmationAction) {
+          if viewModel.receipt == nil {
+            if isEditorFocused {
+              Button(action: dismissKeyboard) {
+                Image(systemName: "keyboard.chevron.compact.down")
+              }
+              .accessibilityLabel(L10n.Inquiry.dismissKeyboard)
+            }
+            sendButton
+          }
         }
       }
       .onChange(of: viewModel.message) {
         viewModel.handleDraftChanged()
       }
     }
+    .interactiveDismissDisabled(viewModel.isSubmitting)
   }
 
   // MARK: - 対象の便
@@ -328,56 +343,48 @@ struct InquiryView: View {
 
   // MARK: - 操作ボタン
 
-  private var actionButtons: some View {
-    VStack(spacing: 12) {
-      Button {
-        isEditorFocused = false
-        Task { await viewModel.submit() }
-      } label: {
-        HStack(spacing: 8) {
-          if viewModel.isSubmitting {
-            ProgressView()
-              .tint(sky.accentInk)
-            Text(L10n.Inquiry.sending)
-          } else {
-            Label(L10n.Inquiry.send, systemImage: "paperplane.fill")
-          }
-        }
-        .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
-        .foregroundStyle(sky.accentInk)
-        .frame(maxWidth: .infinity, minHeight: 48)
-        .background(
-          RoundedRectangle(cornerRadius: SkyMetrics.innerRadius, style: .continuous)
-            .fill(sky.accent)
-        )
+  private var sendButton: some View {
+    Button {
+      dismissKeyboard()
+      Task { await viewModel.submit() }
+    } label: {
+      if viewModel.isSubmitting {
+        ProgressView()
+          .accessibilityLabel(L10n.Inquiry.sending)
+      } else {
+        Text(L10n.Inquiry.send)
       }
-      .buttonStyle(SkyPressStyle())
-      .disabled(!viewModel.canSubmit)
-      .opacity(viewModel.canSubmit ? 1 : 0.48)
-
-      Button {
-        copyDraft()
-      } label: {
-        Label(
-          viewModel.didCopy ? L10n.Report.copied : L10n.Report.copy,
-          systemImage: viewModel.didCopy ? "checkmark" : "doc.on.doc"
-        )
-        .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
-        .foregroundStyle(sky.ink)
-        .frame(maxWidth: .infinity, minHeight: SkyMetrics.minimumTapSize)
-        .skyCardFill(RoundedRectangle(cornerRadius: SkyMetrics.innerRadius, style: .continuous), isDense: true)
-        .overlay(
-          RoundedRectangle(cornerRadius: SkyMetrics.innerRadius, style: .continuous)
-            .stroke(
-              sky.ink.opacity(SkyButtonOutline.opacity(showButtonShapes: showButtonShapes)),
-              lineWidth: SkyMetrics.borderWidth
-            )
-        )
-      }
-      .buttonStyle(SkyPressStyle())
-      .disabled(!viewModel.canCopy || viewModel.isSubmitting)
-      .opacity(viewModel.canCopy && !viewModel.isSubmitting ? 1 : 0.48)
     }
+    .tint(sky.accentReadable)
+    .disabled(!viewModel.canSubmit)
+  }
+
+  private var copyButton: some View {
+    Button(action: copyDraft) {
+      Label(
+        viewModel.didCopy ? L10n.Report.copied : L10n.Report.copy,
+        systemImage: viewModel.didCopy ? "checkmark" : "doc.on.doc"
+      )
+      .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
+      .foregroundStyle(sky.ink)
+      .frame(maxWidth: .infinity, minHeight: SkyMetrics.minimumTapSize)
+      .skyCardFill(RoundedRectangle(cornerRadius: SkyMetrics.innerRadius, style: .continuous), isDense: true)
+      .overlay(
+        RoundedRectangle(cornerRadius: SkyMetrics.innerRadius, style: .continuous)
+          .stroke(
+            sky.ink.opacity(SkyButtonOutline.opacity(showButtonShapes: showButtonShapes)),
+            lineWidth: SkyMetrics.borderWidth
+          )
+      )
+    }
+    .buttonStyle(SkyPressStyle())
+    .disabled(!viewModel.canCopy || viewModel.isSubmitting)
+    .opacity(viewModel.canCopy && !viewModel.isSubmitting ? 1 : 0.48)
+  }
+
+  private func dismissKeyboard() {
+    isEditorFocused = false
+    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
   }
 
   private func copyDraft() {

@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { DatabaseSync } from "node:sqlite";
 import { beforeEach, test } from "node:test";
 import worker from "./worker.mjs";
 
 const fixture = JSON.parse(await readFile(new URL("../../BusTimeAppTests/Fixtures/timetableSeed.json", import.meta.url)));
 const routes = fixture.snapshots.map(snapshot => ({ id: snapshot.route_id, version: snapshot.version }));
+const createInquiries = await readFile(new URL("./migrations/0003_inquiries.sql", import.meta.url), "utf8");
+const addRequestHash = await readFile(new URL("./migrations/0004_inquiry_idempotency.sql", import.meta.url), "utf8");
 let cacheEntries;
 
 beforeEach(() => {
@@ -31,6 +34,9 @@ function runtime({
   const writes = [];
   const statements = [];
   const pending = [];
+  const inquiryDB = new DatabaseSync(":memory:");
+  inquiryDB.exec(createInquiries);
+  inquiryDB.exec(addRequestHash);
   const env = {
     ...secrets,
     REQUEST_LIMITER: { async limit({ key }) {
@@ -56,18 +62,22 @@ function runtime({
       let values = [];
       return {
         bind(...parameters) { values = parameters; return this; },
+        async run() {
+          const { changes } = inquiryDB.prepare(sql).run(...values);
+          if (changes) writes.push({ sql, values });
+          return { success: true, meta: { changes } };
+        },
         async all() {
           reads++;
           return { results: sql.includes("FROM stops") ? [] : routes.map(route => ({
             ...route, source_revised_on: sourceRevisionDate(route.id),
           })) };
         },
-        async run() {
-          writes.push({ sql, values });
-          return { success: true };
-        },
         async first() {
           reads++;
+          if (sql.includes("FROM inquiries")) {
+            return inquiryDB.prepare(sql).get(...values) ?? null;
+          }
           const snapshot = fixture.snapshots.find(item => item.route_id === values[0]);
           if (!snapshot) return null;
           if (sql.includes("FROM timetable_revisions")) {
@@ -91,7 +101,7 @@ function runtime({
     } },
   };
   return {
-    env, statements, writes, requests,
+    env, statements, writes, requests, inquiryDB,
     get reads() { return reads; },
     async fetch(path, { method = "GET", headers = {}, body, origin = "https://api.test" } = {}) {
       const init = {
@@ -350,8 +360,8 @@ test("inquiry submission stores record in D1 and notifies both Slack and email",
           route_name: "コロンブスシティ → 海浜幕張駅",
           trip_stops: "コロンブスシティ → ヨーカドー前 → 海浜幕張駅",
           service_date: "2026-08-12",
-          departure_time: "10:30",
-          arrival_time: "10:47",
+          departure_time: "6:03",
+          arrival_time: "6:11",
         },
         app_version: "1.0 (1)",
         locale: "ja",
@@ -367,6 +377,7 @@ test("inquiry submission stores record in D1 and notifies both Slack and email",
     assert.equal(api.writes[0].values[1], "timetable_error");
     assert.equal(api.writes[0].values[3], "mansion-station");
     assert.equal(api.writes[0].values[6], "2026-08-12");
+    assert.deepEqual(api.writes[0].values.slice(7, 9), ["06:03", "06:11"]);
 
     assert.equal(outbound.length, 2);
     const slackCall = outbound.find(entry => entry.url === "https://slack.example.test/incoming");
@@ -377,11 +388,14 @@ test("inquiry submission stores record in D1 and notifies both Slack and email",
     assert(!slackCall.body.text.includes("@channel"));
     assert(slackCall.body.text.includes("&lt;script&gt;"));
     assert(slackCall.body.text.includes("2026-08-12"));
+    assert.equal(slackCall.body.mrkdwn, false);
+    assert.equal(slackCall.body.unfurl_links, false);
+    assert.equal(slackCall.body.unfurl_media, false);
     assert.equal(emailCall.init.headers.Authorization, "Bearer resend-placeholder-value");
     assert.deepEqual(emailCall.body.to, ["hr0101.dev@gmail.com"]);
     assert.equal(emailCall.body.from, "noreply@hr0101.dev");
     assert.equal(emailCall.body.html, undefined);
-    assert(emailCall.body.text.includes("10:30 発 -> 10:47 着"));
+    assert(emailCall.body.text.includes("06:03 発 -> 06:11 着"));
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -432,12 +446,13 @@ test("invalid, oversized, or non-JSON inquiries are rejected before D1 writes", 
 
   assert.equal((await api.fetch("/api/v1/inquiries", {
     method: "POST",
-    body: { category: "feedback", message: "x".repeat(9000) },
+    body: { category: "feedback", message: "x".repeat(17000) },
   })).status, 413);
 
   for (const invalid of [
     { category: "unknown", message: "test" },
     { category: "feedback", message: "   \n  " },
+    { category: "feedback", message: "😀".repeat(2001) },
     { category: "feedback", message: "ok", email: "user@example.com" },
     { category: "bug", message: "ok", trip: { route_name: "A", service_date: "2026-08-12", departure_time: "08:00", arrival_time: "08:15" } },
     { category: "timetable_error", message: "ok", trip: { route_name: "A", service_date: "2026-02-30", departure_time: "08:00", arrival_time: "08:15" } },
@@ -450,7 +465,7 @@ test("invalid, oversized, or non-JSON inquiries are rejected before D1 writes", 
 });
 
 test("inquiry rate limiters isolate inquiry spikes from timetable reads and fail closed", async () => {
-  const limited = runtime({ inquiryLimit: 2 });
+  const limited = runtime({ requestLimit: 1, inquiryLimit: 2 });
   assert.equal((await limited.fetch("/api/v1/inquiries", { method: "POST", body: { category: "feedback", message: "one" } })).status, 201);
   assert.equal((await limited.fetch("/api/v1/inquiries", { method: "POST", body: { category: "feedback", message: "two" } })).status, 201);
   const blocked = await limited.fetch("/api/v1/inquiries", { method: "POST", body: { category: "feedback", message: "three" } });
@@ -463,4 +478,70 @@ test("inquiry rate limiters isolate inquiry spikes from timetable reads and fail
   delete missing.env.INQUIRY_LIMITER;
   assert.equal((await missing.fetch("/api/v1/inquiries", { method: "POST", body: { category: "feedback", message: "ok" } })).status, 503);
   assert.equal((await missing.fetch("/api/v1/routes")).status, 200);
+});
+
+test("a full-length inquiry with multibyte characters and trip details is accepted", async () => {
+  const api = runtime();
+  const message = "😀".repeat(2000);
+  const response = await api.fetch("/api/v1/inquiries", {
+    method: "POST",
+    body: {
+      category: "timetable_error", message,
+      trip: { route_id: "mansion-station", route_name: "コロンブスシティ → 海浜幕張駅",
+        service_date: "2026-08-12", departure_time: "0:04", arrival_time: "0:11" },
+    },
+  });
+  assert.equal(response.status, 201);
+  assert.equal(api.writes[0].values[2], message);
+  assert.deepEqual(api.writes[0].values.slice(7, 9), ["00:04", "00:11"]);
+});
+
+test("concurrent retries share one receipt and send notifications once", async () => {
+  const originalFetch = globalThis.fetch;
+  let notifications = 0;
+  globalThis.fetch = async () => {
+    notifications++;
+    return new Response("ok");
+  };
+  try {
+    const api = runtime({ inquiryLimit: 10, secrets: { SLACK_WEBHOOK_URL: "https://slack.example.test/hook" } });
+    const submit = (message, key) => api.fetch("/api/v1/inquiries", {
+      method: "POST", body: { category: "feedback", message }, headers: { "Idempotency-Key": key },
+    });
+    const key = crypto.randomUUID();
+    const responses = await Promise.all(Array.from({ length: 4 }, () => submit("Same draft", key)));
+    assert.deepEqual(responses.map(response => response.status).sort(), [200, 200, 200, 201]);
+    const receipts = await Promise.all(responses.map(response => response.json()));
+    for (const receipt of receipts) assert.deepEqual(receipt, receipts[0]);
+    assert.equal((await submit("Edited draft", key)).status, 409);
+    assert.equal((await submit("Different draft", "not-a-uuid")).status, 422);
+    assert.equal(api.writes.length, 1);
+    assert.equal(notifications, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("global rolling quotas cap new rows while preserving replays and timetable reads", async () => {
+  for (const [alreadyStored, ageInHours] of [[59, 0.5], [199, 2]]) {
+    const api = runtime();
+    const createdAt = new Date(Date.now() - ageInHours * 3600000).toISOString();
+    const seed = api.inquiryDB.prepare("INSERT INTO inquiries (id, category, message, created_at) VALUES (?, 'other', 'seed', ?)");
+    for (let index = 0; index < alreadyStored; index++) seed.run(String(index), createdAt);
+
+    const submit = (key) => api.fetch("/api/v1/inquiries", {
+      method: "POST", body: { category: "feedback", message: "Example" }, headers: { "Idempotency-Key": key },
+    });
+    const key = crypto.randomUUID();
+    const last = await submit(key);
+    assert.equal(last.status, 201);
+    const limited = await submit(crypto.randomUUID());
+    assert.equal(limited.status, 429);
+    assert.equal(limited.headers.get("Retry-After"), "3600");
+    const replay = await submit(key);
+    assert.equal(replay.status, 200);
+    assert.deepEqual(await replay.json(), await last.json());
+    assert.equal(api.writes.length, 1);
+    assert.equal((await api.fetch("/api/v1/routes")).status, 200);
+  }
 });
