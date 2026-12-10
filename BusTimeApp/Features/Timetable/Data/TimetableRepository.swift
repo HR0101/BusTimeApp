@@ -236,15 +236,19 @@ actor TimetableRepository {
         }
         syncInfo.connection = .syncing
         syncInfo.didUpdate = false
-        let task = Task { try await self.fetchUpdates() }
-        inFlight = task
-        defer { inFlight = nil }
-        do { return try await task.value }
-        catch {
-            syncInfo.connection = (!isOnline || (error as? URLError)?.code == .notConnectedToInternet)
-                ? .offline : .unavailable
-            throw error
+        let task = Task {
+            defer { inFlight = nil }
+            do {
+                return try await fetchUpdates()
+            } catch {
+                // Publish the failure before any caller waiting on this request resumes.
+                syncInfo.connection = (!isOnline || (error as? URLError)?.code == .notConnectedToInternet)
+                    ? .offline : .unavailable
+                throw error
+            }
         }
+        inFlight = task
+        return try await task.value
     }
 
     private func accept(_ updated: [String: TimetableSnapshot], etag: String?, changed: Bool) throws {
