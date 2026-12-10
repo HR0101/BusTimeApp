@@ -42,7 +42,7 @@ enum SkyCardOpacity {
   /// 設定できる濃さの上限です。
   static let maximum: Double = 1
   /// 初期値です。
-  static let standard: Double = 0.5
+  static let standard: Double = 0.75
   /// 文字が詰まった面で追加する濃さです。
   static let denseBoost: Double = 0.25
 

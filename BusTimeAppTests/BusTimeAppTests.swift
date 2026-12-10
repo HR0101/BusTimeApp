@@ -288,12 +288,12 @@ struct BusTimeAppTests {
         #expect(viewModel.cardOpacity == SkyCardOpacity.minimum)
 
         // 次に起動したときも選んだ濃さが復元されます。
-        viewModel.setCardOpacity(0.75)
+        viewModel.setCardOpacity(0.5)
         let restored = SettingsViewModel(
             defaults: defaults,
             liveActivityAvailability: { true }
         )
-        #expect(restored.cardOpacity == 0.75)
+        #expect(restored.cardOpacity == 0.5)
     }
 
     @Test
