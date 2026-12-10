@@ -402,7 +402,7 @@ ENTRIES += [
     ('sync.updating', '時刻表を確認中…', 'Checking the timetable…', '正在检查时刻表…', []),
     ('sync.updated', '新しいダイヤに更新しました', 'The timetable has been updated', '时刻表已更新', []),
     ('sync.lastUpdated', '最終更新: %@', 'Last updated: %@', '最后更新：%@', ['String']),
-    ('sync.stale', '3日以上前の時刻表です。通信できる場所で更新してください。', 'This timetable is at least 3 days old. Update when connected.', '此时刻表至少已有3天未更新。请在联网时更新。', []),
+    ('sync.stale', '最後に時刻表を確認できてから3日以上たちました。通信できる場所で更新してください。', 'No successful timetable check in 3 days or more. Refresh when connected.', '距上次成功检查时刻表更新已过去至少3天。请联网后更新。', []),
     ('sync.refresh', '時刻表を更新', 'Refresh timetable', '更新时刻表', []),
     ('report.title', '時刻表の誤りを報告', 'Report a timetable error', '报告时刻表错误', []),
     ('report.route', '経路：%@', 'Route: %@', '路线：%@', ['String']),
