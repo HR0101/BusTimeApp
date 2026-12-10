@@ -223,6 +223,7 @@ struct ContentView: View {
             NotificationOptionsView(
               bus: bus,
               routeName: viewModel.selectedRoute.rawValue,
+              tripReport: coordinator.selectedTripReport,
               scheduledNotification: notificationViewModel.notification(for: bus.id),
               permissionStatus: notificationViewModel.permissionStatus,
               liveActivityBusID: viewModel.trackedBusId,
@@ -363,7 +364,7 @@ struct ContentView: View {
     TimetableTabView(
       viewModel: viewModel,
       scheduledBusIDs: scheduledBusIDs,
-      onSelectBus: selectBus
+      onSelectBus: { selectBus($0, fallbackServiceDate: viewModel.timetableServiceDate) }
     )
   }
 
@@ -497,8 +498,16 @@ struct ContentView: View {
 
   // MARK: - 通知の操作
 
-  private func selectBus(_ bus: Bus) {
-    coordinator.send(.selectBus(bus))
+  private func selectBus(_ bus: Bus, fallbackServiceDate: Date? = nil) {
+    let report = (bus.scheduledServiceDate ?? fallbackServiceDate).map {
+      TimetableTripReport(
+        routeID: viewModel.selectedRoute.timetableID,
+        routeName: viewModel.selectedRoute.rawValue,
+        serviceDate: $0,
+        bus: bus
+      )
+    }
+    coordinator.send(.selectBus(bus, report: report))
   }
 
   private func scheduleNotification(
