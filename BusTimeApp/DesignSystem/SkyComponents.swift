@@ -385,13 +385,14 @@ extension View {
 /// その下にある時刻や停留所名より目立たないようにするためです。
 struct SkySectionLabel: View {
   @Environment(\.sky) private var sky
+  @Environment(\.legibilityWeight) private var legibilityWeight
 
   let text: String
 
   var body: some View {
     Text(text)
       // 標準のテキストスタイルを直接使い、Dynamic Type監査でも追従を判定できるようにします。
-      .font(.system(.footnote, design: .rounded, weight: .semibold))
+      .font(.system(.footnote, design: .rounded, weight: legibilityWeight == .bold ? .bold : .semibold))
       .foregroundStyle(sky.inkSecondary)
       .accessibilityAddTraits(.isHeader)
   }
