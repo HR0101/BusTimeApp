@@ -169,6 +169,7 @@ struct InquiryView: View {
         .padding(.top, 16)
         .padding(.bottom, 32)
       }
+      .id(viewModel.receipt?.id)
       .scrollDismissesKeyboard(.interactively)
       .background(SkyBackground())
       .navigationTitle(navigationTitle)

@@ -254,7 +254,9 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(sendButton.isHittable)
         sendButton.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["送信しました"].waitForExistence(timeout: 5))
+        let confirmation = app.staticTexts["送信しました"]
+        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
+        XCTAssertTrue(confirmation.isHittable)
     }
 
     // MARK: - 文字サイズ
