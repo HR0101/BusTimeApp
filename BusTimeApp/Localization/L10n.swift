@@ -477,6 +477,8 @@ public enum L10n {
     }
     /// この便では設定できません
     public static var notAvailable: String { String(localized: "options.notAvailable") }
+    /// 通知時刻を過ぎています
+    public static var notificationTimePassed: String { String(localized: "options.notificationTimePassed") }
     /// ロック画面やDynamic Islandで、出発までの時間を確認できます。
     public static var liveActivityDescription: String { String(localized: "options.liveActivityDescription") }
     /// この端末では利用できないか、iPhoneの設定でLive Activityがオフになっています。

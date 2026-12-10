@@ -2117,6 +2117,29 @@
         }
       }
     },
+    "options.notificationTimePassed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The alert time has passed"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通知時刻を過ぎています"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒时间已过"
+          }
+        }
+      }
+    },
     "options.onlyOnePerBus": {
       "extractionState": "manual",
       "localizations": {
