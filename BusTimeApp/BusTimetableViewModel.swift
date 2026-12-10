@@ -651,7 +651,7 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         return usesTestTimetable ? BusSchedule.timetable(for: route) : []
     }
 
-    private var timetableServiceDate: Date {
+    var timetableServiceDate: Date {
         serviceDay == .today
             ? (shouldSkipToTodaysService ? now() : (serviceDayStart(for: now()) ?? now()))
             : selectedServiceDate

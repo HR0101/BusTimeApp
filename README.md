@@ -308,7 +308,7 @@ Open-Meteo ─> 天気キャッシュ ─> 時刻・季節連動のピクセル�
 | `DataModels.swift` | 任意個の停留所を持てる便と停留所時刻のモデル |
 | `Shared/BusSchedule.swift` | 共有する停留所・経路・次便検索と Debug テスト用ダイヤ |
 | `Features/Timetable/Data` | API の版確認・差分取得・検証・App Group への時刻表保存 |
-| `Backend/cloudflare` | Workers の読み取り専用 API、D1 スキーマ、ダイヤ取込ツール |
+| `Backend/cloudflare` | Workers の時刻表配信・問い合わせ受付 API、D1 スキーマ、ダイヤ取込ツール |
 | `Shared/ServiceCalendar.swift` | 日本時間、土日祝、祝日データ有効期限 |
 | `Shared/AppDate.swift` / `SharedAppData.swift` | 再現可能な現在時刻、App Group設定、ウィジェットDeep Link |
 | `Shared/AppDiagnostics.swift` / `AppLogger.swift` | MetricKitとカテゴリ別の統合ログ |
@@ -521,7 +521,8 @@ Cloudflare D1 への移行時に確認した公開ダイヤは平日用で、5�
 
 | 境界 | 送るもの | 受け取るもの | 失敗時 |
 | --- | --- | --- | --- |
-| Cloudflare Workers / D1 | 公開経路 ID、ETag、取得済み版番号 | 公開ダイヤ・差分・版番号・更新日時 | 端末の検証済み時刻表を維持 |
+| Cloudflare Workers / D1（時刻表） | 公開経路 ID、ETag、取得済み版番号 | 公開ダイヤ・差分・版番号・更新日時 | 端末の検証済み時刻表を維持 |
+| Cloudflare Workers / D1（問い合わせ） | 問い合わせ種別、入力本文、選択便の時刻情報（該当時）、アプリバージョン、言語設定 | 受付番号と受信状態 | 入力内容を保持し再試行・コピーを案内 |
 | Open-Meteo | 固定座標と必要な現在天気field | WMOコード、降水、雲量、風速 | キャッシュまたは晴れ。時刻表は継続 |
 | Core Location | OSへ一時的な現在地を要求 | 端末内の緯度・経度・精度・timestamp | 時間帯と保存済み相手停留所で判断 |
 | User Notifications | 通知本文、発火日時、Identifier | 権限とPending Request | エラー分類して未登録のまま維持 |
@@ -573,6 +574,8 @@ Deep Linkは`bustimeapp://route/<origin>-<destination>`形式です。停留所�
 | `Features/Notifications/NotificationViewModel.swift` | 権限確認、OS登録、一覧同期、Migration、削除 |
 | `Features/Notifications/NotificationOptionsView.swift` | 便ごとの通知間隔とLive Activity操作 |
 | `Features/Notifications/NotificationManagementView.swift` | 権限・通知・Activityの一覧管理 |
+| `Features/Inquiry/InquiryService.swift` | 選択便の報告文脈、匿名問い合わせペイロード、Cloudflare API 送信、Debug Stub |
+| `Features/Inquiry/InquiryView.swift` | 便エラー報告と設定からの問い合わせを共通で扱うアプリ内フォーム UI |
 | `Features/Settings/SettingsViewModel.swift` | 外観、不透明度、Live Activity設定の保存と可用性 |
 | `Features/Settings/SettingsView.swift` | 設定画面と時間帯Preview |
 | `Features/Tutorial/TutorialViewModel.swift` | 3ページの内容と完了状態 |
@@ -595,7 +598,7 @@ Deep Linkは`bustimeapp://route/<origin>-<destination>`形式です。停留所�
 | `Shared/AppDate.swift` | Production／UIテストで差し替え可能な「現在」 |
 | `Shared/SharedAppData.swift` | App Group、共有設定、Widget reload、Deep Link encode／decode |
 | `Shared/AppDiagnostics.swift` | MetricKit Subscriber lifecycle |
-| `Shared/AppLogger.swift` | location、notifications、persistence、performance、weatherのLogger |
+| `Shared/AppLogger.swift` | location、notifications、persistence、performance、timetable、weather、inquiryのLogger |
 | `Shared/AppTestSupport.swift` | Debug UIテストの保存状態Reset |
 | `DesignSystem/SkyPalette.swift` | 時刻・季節のPalette、日の出・日の入りの計算、季節の混ざり具合、補間、Contrast計算、Environment値 |
 | `DesignSystem/SkyBackground.swift` | Canvasによる静的／動的ピクセル背景、天候表現、季節の雲とモチーフ |
@@ -1573,7 +1576,8 @@ AI エージェントは作業前に [AGENTS.md](AGENTS.md) と [D1 の作業ル
 | 項目 | 扱い |
 | --- | --- |
 | トラッキング | なし |
-| 収集データ | アプリ本体の Privacy Manifest で API 接続ログに関する診断データを申告 |
+| 収集データ | アプリ本体の Privacy Manifest で API 接続ログに関する診断データと、アプリ内問い合わせのユーザー入力コンテンツを申告 |
+| お問い合わせ | 匿名で Cloudflare Workers へ送信し D1 保存・通知（氏名、メールアドレス、現在地、端末識別子は非送信） |
 | 位置情報 | 最寄り停留所と経路の端末内選択に使用 |
 | 天気 | 海浜幕張駅の固定座標でOpen-Meteoへ問い合わせ |
 | 経路設定・時刻表の共有 | App Group 内の UserDefaults と検証済み時刻表ファイル |
