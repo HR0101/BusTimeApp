@@ -148,6 +148,7 @@ actor TimetableRepository {
     private let session: URLSession
     private var snapshots: [String: TimetableSnapshot] = [:]
     private var catalogETag: String?
+    private var needsLegacyCatalogRefresh: Bool
     private let cacheStore: TimetableCacheStore?
     private let nowProvider: @Sendable () -> Date
     private var inFlight: Task<RefreshResult, Error>?
@@ -196,7 +197,13 @@ actor TimetableRepository {
             ?? fallbackCache.flatMap { $0.endpoint == baseURL.absoluteString ? $0 : nil }
         self.initialCache = cache ?? fallbackCache
         self.snapshots = cache?.snapshots ?? [:]
-        self.catalogETag = cache?.catalogETag
+        // An older client could save the current ETag before it knew about posted dates.
+        let needsLegacyCatalogRefresh = cache.map { storedCache in
+            storedCache.sourceRevisionDatesChecked != true &&
+                storedCache.snapshots.values.contains { $0.sourceRevisedOn == nil }
+        } ?? false
+        self.needsLegacyCatalogRefresh = needsLegacyCatalogRefresh
+        self.catalogETag = needsLegacyCatalogRefresh ? nil : cache?.catalogETag
         self.syncInfo = TimetableSyncInfo(connection: initiallyOnline ? .cached : .offline,
                                           verifiedAt: initialCache?.verifiedAt, hasCache: initialCache != nil)
         var continuation: AsyncStream<Bool>.Continuation!
@@ -235,7 +242,7 @@ actor TimetableRepository {
                                  outcome: nil)
         }
         // Persisted verification time also throttles checks after an app restart.
-        if !force, !snapshots.isEmpty, let verifiedAt = syncInfo.verifiedAt {
+        if !force, !needsLegacyCatalogRefresh, !snapshots.isEmpty, let verifiedAt = syncInfo.verifiedAt {
             let age = nowProvider().timeIntervalSince(verifiedAt)
             if age >= 0 && age < 6 * 60 * 60 {
                 syncInfo.connection = .cached
@@ -243,6 +250,8 @@ actor TimetableRepository {
                 return RefreshResult(snapshots: snapshots, outcome: nil)
             }
         }
+        // Bypass the cooldown once per launch, even if the first request fails.
+        needsLegacyCatalogRefresh = false
         syncInfo.connection = .syncing
         syncInfo.didUpdate = false
         let task = Task {
@@ -263,7 +272,8 @@ actor TimetableRepository {
     private func accept(_ updated: [String: TimetableSnapshot], etag: String?, changed: Bool) throws {
         let verifiedAt = nowProvider()
         let cache = TimetableCache(formatVersion: 1, endpoint: baseURL.absoluteString,
-                                  snapshots: updated, catalogETag: etag, verifiedAt: verifiedAt)
+                                  snapshots: updated, catalogETag: etag, verifiedAt: verifiedAt,
+                                  sourceRevisionDatesChecked: true)
         try cacheStore?.save(cache)
         snapshots = updated
         catalogETag = etag
@@ -284,7 +294,11 @@ actor TimetableRepository {
         }
         guard response.statusCode == 200 else { throw TimetableAPIError.status(response.statusCode) }
         struct Catalog: Decodable {
-            struct Route: Decodable { let id: String; let version: Int }
+            struct Route: Decodable {
+                let id: String
+                let version: Int
+                let sourceRevisedOn: String?
+            }
             let schemaVersion: Int
             let routes: [Route]
         }
@@ -297,8 +311,15 @@ actor TimetableRepository {
         }
         // Publish the complete new set only after every changed route has passed validation.
         var updated = snapshots
-        for route in catalog.routes where knownRoutes.contains(route.id) && snapshots[route.id]?.version != route.version {
+        for route in catalog.routes where knownRoutes.contains(route.id) {
             let previous = snapshots[route.id]
+            if var cached = previous, cached.version == route.version {
+                if cached.sourceRevisedOn == nil, let date = route.sourceRevisedOn {
+                    cached.sourceRevisedOn = date
+                    if cached.sourceRevisionDate != nil { updated[route.id] = cached }
+                }
+                continue
+            }
             let url = baseURL.appendingPathComponent("timetables/\(route.id)")
             let snapshot: TimetableSnapshot
             if let previous, previous.version < route.version,
@@ -327,7 +348,10 @@ actor TimetableRepository {
         let outcome: TimetableRefreshOutcome
         if snapshots.isEmpty {
             outcome = .downloaded
-        } else if updated.contains(where: { snapshots[$0.key]?.version != $0.value.version }) {
+        } else if updated.contains(where: { route, snapshot in
+            snapshots[route]?.version != snapshot.version ||
+                snapshots[route]?.sourceRevisedOn != snapshot.sourceRevisedOn
+        }) {
             outcome = .updated
         } else {
             outcome = .unchanged
