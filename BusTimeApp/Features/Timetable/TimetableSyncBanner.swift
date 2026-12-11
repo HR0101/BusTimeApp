@@ -1,12 +1,33 @@
 import SwiftUI
 
+extension TimetableRefreshOutcome {
+    var localizedMessage: String {
+        switch self {
+        case .downloaded: L10n.Sync.downloaded
+        case .updated: L10n.Sync.updated
+        case .unchanged: L10n.Sync.unchanged
+        }
+    }
+}
+
+extension TimetableSyncInfo {
+    var fallbackText: String { hasCache ? L10n.Sync.savedTimetable : L10n.Sync.noTimetable }
+
+    var failureMessage: String? {
+        switch connection {
+        case .offline: L10n.Sync.offline + " · " + fallbackText
+        case .unavailable: L10n.Sync.failed + " · " + fallbackText
+        default: nil
+        }
+    }
+}
+
 /// Connection and freshness stay visible while saved timetables remain usable.
 struct TimetableSyncBanner: View {
     @Environment(\.sky) private var sky
     @ObservedObject var viewModel: HomeViewModel
 
     private var info: TimetableSyncInfo { viewModel.timetableSyncInfo }
-    private var fallbackText: String { info.hasCache ? L10n.Sync.savedTimetable : L10n.Sync.noTimetable }
 
     var body: some View {
         if viewModel.hasTimetableAPI {
@@ -14,15 +35,18 @@ struct TimetableSyncBanner: View {
               VStack(alignment: .leading, spacing: 8) {
                 switch info.connection {
                 case .offline:
-                    Label(L10n.Sync.offline + " · " + fallbackText, systemImage: "wifi.slash")
+                    Label(info.failureMessage ?? info.fallbackText, systemImage: "wifi.slash")
                         .accessibilityIdentifier("timetable-offline-status")
                 case .unavailable:
-                    Label(L10n.Sync.failed + " · " + fallbackText, systemImage: "exclamationmark.triangle.fill")
+                    Label(info.failureMessage ?? info.fallbackText, systemImage: "exclamationmark.triangle.fill")
                         .accessibilityIdentifier("timetable-sync-error")
                 case .syncing:
                     Label(L10n.Sync.updating, systemImage: "arrow.triangle.2.circlepath")
                 case .current, .cached:
-                    if info.didUpdate {
+                    if let outcome = viewModel.manualTimetableRefreshNotice {
+                        Label(outcome.localizedMessage, systemImage: "checkmark.circle.fill")
+                            .accessibilityIdentifier("timetable-manual-refresh-result")
+                    } else if info.didUpdate {
                         Label(L10n.Sync.updated, systemImage: "checkmark.circle.fill")
                             .accessibilityIdentifier("timetable-update-notice")
                     }
@@ -32,7 +56,7 @@ struct TimetableSyncBanner: View {
                     Text(L10n.Sync.lastUpdated(date.formatted(date: .abbreviated, time: .shortened)))
                         .accessibilityIdentifier("timetable-last-updated")
                 } else if info.connection == .cached || info.connection == .syncing {
-                    Text(fallbackText)
+                    Text(info.fallbackText)
                 }
 
                 if info.isStale(at: AppDate.now()) {

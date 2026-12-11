@@ -5772,6 +5772,29 @@
         }
       }
     },
+    "sync.downloaded": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The timetable has been downloaded"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時刻表を取得しました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "时刻表已下载"
+          }
+        }
+      }
+    },
     "sync.failed": {
       "extractionState": "manual",
       "localizations": {
@@ -5952,6 +5975,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "距上次成功检查时刻表更新已过去至少3天。请联网后更新。"
+          }
+        }
+      }
+    },
+    "sync.unchanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Checked for updates. The timetable hasn’t changed."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "確認しました。ダイヤの変更はありません"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已检查，时刻表没有变化。"
           }
         }
       }
