@@ -125,8 +125,8 @@ ENTRIES = [
     ('when.searchTypeArrivalFull', '到着したい時刻から探す', 'Search by arrival time', '按到达时间查找', []),
     ('when.departureTimeTitle', 'この時刻以降に出発', 'Departing after', '在此时间之后出发', []),
     ('when.arrivalTimeTitle', 'この時刻までに到着', 'Arriving by', '在此时间之前到达', []),
-    ('when.departureExplanation', '出発の早い順', 'earliest first', '按出发先后', []),
-    ('when.arrivalExplanation', '到着が指定時刻に近い順', 'closest to your arrival time first', '按到达时间由近及远', []),
+    ('when.departureExplanation', '出発の早い順', 'earliest departure first', '按发车时间排序', []),
+    ('when.arrivalExplanation', '希望到着時刻に近い順', 'closest to target arrival', '按接近目标到达时间排序', []),
     ('when.currentTime', '現在時刻', 'Now', '当前时间', []),
     ('when.currentTimeHint', '選択中の検索方法を変えずに現在時刻を入力します', 'Fills in the current time without changing the search type', '在不更改搜索方式的情况下填入当前时间', []),
 

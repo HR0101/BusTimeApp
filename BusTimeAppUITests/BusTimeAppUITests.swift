@@ -293,7 +293,7 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(notifyButton.waitForExistence(timeout: 5), "通知ボタンが見つかりません")
         var attempts = 0
         while !notifyButton.isHittable, attempts < 8 {
-            app.scrollViews.firstMatch.swipeDown()
+            app.scrollViews.firstMatch.swipeUp()
             attempts += 1
         }
         XCTAssertTrue(notifyButton.isHittable, "通知ボタンが押せません")

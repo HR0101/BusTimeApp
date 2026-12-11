@@ -171,7 +171,7 @@ public enum L10n {
     public static var arrivalTimeTitle: String { String(localized: "when.arrivalTimeTitle") }
     /// 出発の早い順
     public static var departureExplanation: String { String(localized: "when.departureExplanation") }
-    /// 到着が指定時刻に近い順
+    /// 希望到着時刻に近い順
     public static var arrivalExplanation: String { String(localized: "when.arrivalExplanation") }
     /// 現在時刻
     public static var currentTime: String { String(localized: "when.currentTime") }

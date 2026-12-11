@@ -23,7 +23,7 @@ struct RouteHeaderCard: View {
   private let stopNameSize: CGFloat = 17
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 6) {
       routeRow
         // 停留所名が変わるときはアニメーションを付けません。
         // 動かすと、古い名前と新しい名前が重なったまま枠の幅や矢印の位置も動くため、
@@ -42,21 +42,15 @@ struct RouteHeaderCard: View {
       }
 
       if viewModel.isLocationPermissionDenied {
-        VStack(alignment: .leading, spacing: 4) {
-          SkyNoticeRow(
-            message: L10n.Route.locationPermissionDenied,
-            systemImage: "location.slash.fill",
-            isWarning: true
-          )
-          Button(L10n.Route.openLocationSettings, action: viewModel.openAppSettings)
-            .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
-            .foregroundStyle(sky.accentReadable)
-            .frame(minHeight: SkyMetrics.minimumTapSize, alignment: .leading)
-        }
+        SkyNoticeRow(
+          message: L10n.Route.locationPermissionDenied,
+          systemImage: "location.slash.fill",
+          isWarning: true
+        )
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard(padding: 16)
+    .skyCard(padding: 12)
   }
 
   /// 出発地と目的地を並べる行です。
@@ -216,24 +210,20 @@ struct RouteHeaderCard: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
-      if viewModel.routeDecision != .automatic {
-        locationButton
+      if viewModel.isLocationPermissionDenied {
+        locationButton(L10n.Route.openLocationSettings, systemImage: "gear", action: viewModel.openAppSettings)
+      } else if viewModel.routeDecision != .automatic {
+        locationButton(L10n.Route.useCurrentLocation, systemImage: "location", action: locationAction)
       }
     }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .background(
-      RoundedRectangle(cornerRadius: SkyMetrics.controlRadius, style: .continuous)
-        .fill(sky.surfaceOpaque)
-    )
   }
 
-  private var locationButton: some View {
+  private func locationButton(_ title: String, systemImage: String, action: @escaping () -> Void) -> some View {
     Button {
       SkyHaptics.tap()
-      locationAction()
+      action()
     } label: {
-      Label(L10n.Route.useCurrentLocation, systemImage: "location")
+      Label(title, systemImage: systemImage)
         .dynamicFont(size: 12, relativeTo: .caption, weight: .medium, design: .rounded)
         .foregroundStyle(sky.ink)
         .padding(.horizontal, 12)
@@ -269,16 +259,51 @@ struct ServiceDayTimeCard: View {
   @ObservedObject var viewModel: HomeViewModel
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      SkySectionLabel(text: L10n.When.title)
+    VStack(alignment: .leading, spacing: 6) {
+      if showsCompactResult {
+        DynamicTypeStack(verticalAlignment: .firstTextBaseline, spacing: 6) {
+          SkySectionLabel(text: L10n.When.title)
+          resultText
+            .foregroundStyle(sky.ink)
+        }
+      } else {
+        SkySectionLabel(text: L10n.When.title)
+      }
 
-      serviceDayChips
-      searchTypeChips
+      searchChips
       timeSelection
-      resultSummary
+      if !showsCompactResult {
+        resultSummary
+      }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard(padding: 16)
+    .skyCard(padding: 12)
+  }
+
+  private var showsCompactResult: Bool {
+    !viewModel.searchResults.isEmpty && viewModel.selectedDayHasService
+  }
+
+  @ViewBuilder
+  private var searchChips: some View {
+    if dynamicTypeSize.isAccessibilitySize {
+      stackedSearchChips
+    } else {
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 6) {
+          serviceDayChips
+          searchTypeChips
+        }
+        stackedSearchChips
+      }
+    }
+  }
+
+  private var stackedSearchChips: some View {
+    VStack(spacing: 6) {
+      serviceDayChips
+      searchTypeChips
+    }
   }
 
   /// 運行日の選択です。平日ダイヤが1本しかないため、
@@ -342,7 +367,7 @@ struct ServiceDayTimeCard: View {
   }
 
   private var timePicker: some View {
-    VStack(alignment: .leading, spacing: 4) {
+    DynamicTypeStack(spacing: 6) {
       Text(viewModel.searchType.timeTitle)
         .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
         .foregroundStyle(sky.inkSecondary)
@@ -417,8 +442,7 @@ struct ServiceDayTimeCard: View {
   /// 結果カードはこのすぐ下にありますが、条件を変えた瞬間の手応えを
   /// 同じ場所で返すための行です。
   ///
-  /// 見つかったときは件数と並び順だけを短く出し、印は付けません。
-  /// 見つからなかったときだけ注意の印を添え、ふだんとの違いを形でも示します。
+  /// 通常の結果は見出しに並べ、運休時や結果がないときは条件欄の最後に案内します。
   private var resultSummary: some View {
     HStack(alignment: .firstTextBaseline, spacing: 8) {
       if viewModel.searchResults.isEmpty {
@@ -429,11 +453,8 @@ struct ServiceDayTimeCard: View {
           .foregroundStyle(sky.ink)
           .accessibilityHidden(true)
       }
-      Text(viewModel.searchResultDescription)
-        .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular, design: .rounded)
-        .monospacedDigit()
+      resultText
         .foregroundStyle(sky.ink)
-        .fixedSize(horizontal: false, vertical: true)
     }
     .padding(.horizontal, 12)
     .padding(.vertical, 8)
@@ -444,5 +465,12 @@ struct ServiceDayTimeCard: View {
       RoundedRectangle(cornerRadius: SkyMetrics.controlRadius, style: .continuous)
         .fill(sky.surfaceOpaque)
     )
+  }
+
+  private var resultText: some View {
+    Text(viewModel.searchResultDescription)
+      .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular, design: .rounded)
+      .monospacedDigit()
+      .fixedSize(horizontal: false, vertical: true)
   }
 }

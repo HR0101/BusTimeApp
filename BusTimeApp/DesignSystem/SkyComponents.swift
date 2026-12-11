@@ -321,8 +321,11 @@ struct SkyChip: View {
           design: .rounded
         )
         .foregroundStyle(sky.ink)
-        .frame(maxWidth: .infinity)
-        .frame(minHeight: SkyMetrics.minimumTapSize)
+        .frame(
+          minWidth: SkyMetrics.minimumTapSize,
+          maxWidth: .infinity,
+          minHeight: SkyMetrics.minimumTapSize
+        )
         .background(shape.fill(isSelected ? sky.ink.opacity(selectedFillOpacity) : Color.clear))
         .overlay(shape.stroke(outlineColor, lineWidth: SkyMetrics.borderWidth))
         .contentShape(shape)
