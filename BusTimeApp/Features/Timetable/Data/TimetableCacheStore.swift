@@ -6,6 +6,7 @@ struct TimetableCache: Codable, Sendable {
     let snapshots: [String: TimetableSnapshot]
     let catalogETag: String?
     let verifiedAt: Date
+    let sourceRevisionDatesChecked: Bool?
 }
 
 struct TimetableCacheStore: Sendable {

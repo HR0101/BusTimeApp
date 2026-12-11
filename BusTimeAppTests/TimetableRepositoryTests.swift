@@ -37,8 +37,14 @@ private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
             var result: [String: Any]
             var status = 200
             if path.hasSuffix("/routes") {
-                result = ["schema_version": 1, "routes": snapshots.map {
-                    ["id": $0["route_id"]!, "version": $0["route_id"] as? String == "mansion-station" ? version : 1]
+                result = ["schema_version": 1, "routes": snapshots.map { snapshot in
+                    let id = snapshot["route_id"]!
+                    let isUpdatedRoute = id as? String == "mansion-station"
+                    var route = ["id": id, "version": isUpdatedRoute ? version : 1]
+                    if isUpdatedRoute, let sourceRevisedOn {
+                        route["source_revised_on"] = sourceRevisedOn
+                    }
+                    return route
                 }]
                 if request.value(forHTTPHeaderField: "If-None-Match") == etag { status = 304 }
             } else {
@@ -221,6 +227,68 @@ struct TimetableRepositoryTests {
         var invalidDate = try #require(restarted.timetableSnapshot(for: route))
         invalidDate.sourceRevisedOn = "2026-02-30"
         #expect(invalidDate.sourceRevisionDate == nil)
+    }
+
+    @Test func legacyCacheRecoversThePostedDateWithoutDownloadingTheSameVersionAgain() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let now = Date(timeIntervalSince1970: 1800000000)
+        let repo = repository(cacheStore: store, now: now)
+        _ = try await repo.refresh()
+        TimetableURLProtocol.state.sourceRevisedOn = "2026-03-16"
+        var oldSnapshots = try await repo.refresh(force: true)
+        oldSnapshots["mansion-station"]?.sourceRevisedOn = nil
+        let oldCache = try #require(store.load())
+        try store.save(TimetableCache(formatVersion: 1, endpoint: oldCache.endpoint, snapshots: oldSnapshots,
+                                      catalogETag: oldCache.catalogETag, verifiedAt: oldCache.verifiedAt,
+                                      sourceRevisionDatesChecked: nil))
+
+        let restored = repository(cacheStore: store, now: now)
+        TimetableURLProtocol.state.sourceRevisedOn = "2026-03-16"
+        await restored.setConnection(online: false)
+        let offline = try await restored.refresh()
+        #expect(offline["mansion-station"]?.version == 2)
+        #expect(offline["mansion-station"]?.sourceRevisedOn == nil)
+        #expect(TimetableURLProtocol.state.requests.isEmpty)
+
+        await restored.setConnection(online: true)
+        let refreshed = try await restored.refreshWithOutcome(force: false)
+        let recovered = try #require(refreshed.snapshots["mansion-station"])
+        #expect(refreshed.outcome == .updated)
+        #expect(recovered.version == 2)
+        #expect(recovered.sourceRevisedOn == "2026-03-16")
+        #expect(recovered.buses.map(\.id) == oldSnapshots["mansion-station"]?.buses.map(\.id))
+        #expect(TimetableURLProtocol.state.requests.map { $0.url?.path } == ["/api/v1/routes"])
+        #expect(TimetableURLProtocol.state.requests.first?.value(forHTTPHeaderField: "If-None-Match") == nil)
+
+        let restarted = repository(cacheStore: store, now: now)
+        #expect(restarted.initialCache?.snapshots["mansion-station"]?.sourceRevisedOn == "2026-03-16")
+        _ = try await restarted.refresh()
+        #expect(TimetableURLProtocol.state.requests.isEmpty)
+    }
+
+    @Test func failedLegacyCatalogRefreshRespectsTheCooldownAndCanBeRetriedManually() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let now = Date(timeIntervalSince1970: 1800000000)
+        _ = try await repository(cacheStore: store, now: now).refresh()
+        let oldCache = try #require(store.load())
+        try store.save(TimetableCache(formatVersion: 1, endpoint: oldCache.endpoint, snapshots: oldCache.snapshots,
+                                      catalogETag: oldCache.catalogETag, verifiedAt: oldCache.verifiedAt,
+                                      sourceRevisionDatesChecked: nil))
+
+        let restored = repository(cacheStore: store, now: now)
+        TimetableURLProtocol.state.offline = true
+        await #expect(throws: URLError.self) { try await restored.refresh() }
+        _ = try await restored.refresh()
+        #expect(TimetableURLProtocol.state.requests.count == 1)
+        #expect(store.load()?.sourceRevisionDatesChecked == nil)
+
+        TimetableURLProtocol.state.offline = false
+        _ = try await restored.refresh(force: true)
+        #expect(TimetableURLProtocol.state.requests.count == 2)
+        #expect(store.load()?.sourceRevisionDatesChecked == true)
+        #expect(store.load()?.snapshots["mansion-station"]?.sourceRevisedOn == nil)
     }
 
     @Test func refreshUsesETagThenOnlyChangedRouteDeltaIncludingDeletion() async throws {
