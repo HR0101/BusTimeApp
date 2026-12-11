@@ -241,16 +241,26 @@ final class BusTimeAppUITests: XCTestCase {
 
         let editor = app.textViews["inquiry-message-editor"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        editor.tap()
-        editor.typeText("large text")
         let keyboard = app.keyboards.firstMatch
-        XCTAssertTrue(keyboard.exists)
+        let dismissKeyboard = app.buttons["キーボードを閉じる"]
+
+        func focusEditor() {
+            editor.tap()
+            if !dismissKeyboard.waitForExistence(timeout: 3) {
+                editor.tap()
+            }
+            XCTAssertTrue(dismissKeyboard.waitForExistence(timeout: 5))
+            XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        }
+
+        focusEditor()
+        app.typeText("large text")
+        XCTAssertEqual(editor.value as? String, "large text")
         let sendButton = app.buttons["送信する"]
         XCTAssertTrue(sendButton.isHittable)
-        app.buttons["キーボードを閉じる"].tap()
+        dismissKeyboard.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
-        editor.tap()
-        XCTAssertTrue(keyboard.exists)
+        focusEditor()
         XCTAssertTrue(sendButton.isHittable)
         sendButton.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))

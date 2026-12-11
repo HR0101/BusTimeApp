@@ -649,6 +649,10 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         }.max()
     }
 
+    var timetableSourceRevisionDate: Date? {
+        timetableSnapshot(for: selectedRoute)?.sourceRevisionDate
+    }
+
     var hasTimetableAPI: Bool { timetableRepository != nil }
     private var usesTestTimetable: Bool { timetableRepository == nil && BusSchedule.usesTestTimetable }
     var hasTimetableData: Bool { !remoteTimetables.isEmpty || usesTestTimetable }

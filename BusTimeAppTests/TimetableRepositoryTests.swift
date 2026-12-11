@@ -7,13 +7,15 @@ private final class APIStubState: @unchecked Sendable {
     private var _changed = false
     private var _offline = false
     private var _invalid = false
+    private var _sourceRevisedOn: String?
     private var _requests: [URLRequest] = []
     var changed: Bool { get { lock.withLock { _changed } } set { lock.withLock { _changed = newValue } } }
     var offline: Bool { get { lock.withLock { _offline } } set { lock.withLock { _offline = newValue } } }
     var invalid: Bool { get { lock.withLock { _invalid } } set { lock.withLock { _invalid = newValue } } }
+    var sourceRevisedOn: String? { get { lock.withLock { _sourceRevisedOn } } set { lock.withLock { _sourceRevisedOn = newValue } } }
     var requests: [URLRequest] { lock.withLock { _requests } }
     func record(_ request: URLRequest) { lock.withLock { _requests.append(request) } }
-    func reset() { lock.withLock { _requests = []; _changed = false; _offline = false; _invalid = false } }
+    func reset() { lock.withLock { _requests = []; _changed = false; _offline = false; _invalid = false; _sourceRevisedOn = nil } }
 }
 
 private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
@@ -29,7 +31,8 @@ private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
             let snapshots = payload["snapshots"] as! [[String: Any]]
             let path = request.url!.path
             let changed = Self.state.changed
-            let version = changed ? 2 : 1
+            let sourceRevisedOn = Self.state.sourceRevisedOn
+            let version = changed || sourceRevisedOn != nil ? 2 : 1
             let etag = "\"catalog-\(version)\""
             var result: [String: Any]
             var status = 200
@@ -42,18 +45,26 @@ private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
                 let route = path.components(separatedBy: "/")[4]
                 result = snapshots.first { $0["route_id"] as? String == route }!
                 if path.hasSuffix("/changes") {
-                    var trips = result.removeValue(forKey: "buses") as! [[String: Any]]
-                    let deleted = trips.removeFirst()["id"]!
-                    var updated = trips.removeFirst()
-                    updated["note"] = "API updated"
-                    if Self.state.invalid {
-                        var stops = updated["stops"] as! [[String: Any]]
-                        stops[0]["time"] = "25:01"
-                        updated["stops"] = stops
+                    let trips = result.removeValue(forKey: "buses") as! [[String: Any]]
+                    result["version"] = version
+                    if changed {
+                        let deleted = trips[0]["id"]!
+                        var updated = trips[1]
+                        updated["note"] = "API updated"
+                        if Self.state.invalid {
+                            var stops = updated["stops"] as! [[String: Any]]
+                            stops[0]["time"] = "25:01"
+                            updated["stops"] = stops
+                        }
+                        result["upserts"] = [updated]
+                        result["deleted_ids"] = [deleted]
+                    } else {
+                        if Self.state.invalid { result["version"] = 1 }
+                        result["source_revised_on"] = sourceRevisedOn
+                        result["updated_at"] = "2026-12-09T00:00:00Z"
+                        result["upserts"] = []
+                        result["deleted_ids"] = []
                     }
-                    result["version"] = 2
-                    result["upserts"] = [updated]
-                    result["deleted_ids"] = [deleted]
                 }
             }
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["ETag": etag])!
@@ -173,6 +184,43 @@ struct TimetableRepositoryTests {
             #expect(Set(remote.map(\.id)) == Set(bundled.map(\.id)))
             for trip in remote { #expect(trip.note == bundled.first(where: { $0.id == trip.id })?.note) }
         }
+    }
+
+    @Test @MainActor func sourceRevisionUsesJapanDateAndSurvivesMetadataOnlySyncAndRestart() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let defaults = UserDefaults(suiteName: "TimetableSourceRevision-" + UUID().uuidString)!
+        let now = AppCalendar.japan.date(from: DateComponents(year: 2026, month: 12, day: 9, hour: 10))!
+        let repo = repository(cacheStore: store, now: now)
+        let model = HomeViewModel(nowProvider: { now }, defaults: defaults, timetableRepository: repo)
+        await model.refreshTimetables(force: true)
+        let route = model.selectedRoute
+        let originalBuses = model.currentFullTimetable.map(\.id)
+        #expect(model.timetableSourceRevisionDate == nil)
+
+        TimetableURLProtocol.state.sourceRevisedOn = "2026-03-16"
+        TimetableURLProtocol.state.invalid = true
+        await #expect(throws: TimetableAPIError.self) { try await repo.refresh(force: true) }
+        #expect(repo.initialCache == nil)
+        #expect(store.load(endpoint: URL(string: "https://timetable.test/api/v1")!)?.snapshots[route.timetableID]?.version == 1)
+
+        TimetableURLProtocol.state.invalid = false
+        await model.refreshTimetables(force: true)
+        let sourceDate = AppCalendar.japan.date(from: DateComponents(year: 2026, month: 3, day: 16))
+        #expect(model.timetableSnapshot(for: route)?.version == 2)
+        #expect(model.timetableSourceRevisionDate == sourceDate)
+        #expect(model.timetableLastUpdatedAt == (try Date.ISO8601FormatStyle().parse("2026-12-09T00:00:00Z")))
+        #expect(model.currentFullTimetable.map(\.id) == originalBuses)
+        #expect(TimetableURLProtocol.state.requests.last?.url?.query == "since_version=1")
+
+        let restored = repository(cacheStore: store, now: now)
+        let restarted = HomeViewModel(nowProvider: { now }, defaults: defaults, timetableRepository: restored)
+        #expect(restarted.timetableSourceRevisionDate == sourceDate)
+        #expect(TimetableURLProtocol.state.requests.isEmpty)
+
+        var invalidDate = try #require(restarted.timetableSnapshot(for: route))
+        invalidDate.sourceRevisedOn = "2026-02-30"
+        #expect(invalidDate.sourceRevisionDate == nil)
     }
 
     @Test func refreshUsesETagThenOnlyChangedRouteDeltaIncludingDeletion() async throws {

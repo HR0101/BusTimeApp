@@ -45,6 +45,14 @@ struct TimetableSnapshot: Codable, Sendable {
     let schedules: [RemoteSchedule]
     var buses: [RemoteTrip]
     var routeName: String? = nil
+    var sourceRevisedOn: String? = nil
+
+    var sourceRevisionDate: Date? {
+        let format = Date.ISO8601FormatStyle(timeZone: AppCalendar.timeZone).year().month().day()
+        guard let sourceRevisedOn, let date = try? format.parse(sourceRevisedOn),
+              format.format(date) == sourceRevisedOn else { return nil }
+        return date
+    }
 
     func schedule(on date: Date, calendar: Calendar = AppCalendar.japan) -> RemoteSchedule? {
         let parts = calendar.dateComponents([.year, .month, .day, .weekday], from: date)
@@ -109,6 +117,7 @@ private struct TimetableDelta: Decodable {
     let upserts: [RemoteTrip]
     let deletedIds: [String]
     let routeName: String?
+    let sourceRevisedOn: String?
 
     func applying(to previous: TimetableSnapshot) throws -> TimetableSnapshot {
         guard routeId == previous.routeId, version >= previous.version,
@@ -118,7 +127,7 @@ private struct TimetableDelta: Decodable {
         for trip in upserts { trips[trip.id] = trip }
         return TimetableSnapshot(schemaVersion: schemaVersion, routeId: routeId, version: version,
                                  updatedAt: updatedAt, schedules: schedules, buses: Array(trips.values),
-                                 routeName: routeName ?? previous.routeName)
+                                 routeName: routeName ?? previous.routeName, sourceRevisedOn: sourceRevisedOn)
     }
 }
 
@@ -310,6 +319,8 @@ actor TimetableRepository {
                 guard status == 200 else { throw TimetableAPIError.status(status) }
                 snapshot = try decoder.decode(TimetableSnapshot.self, from: body)
             }
+            // Catalog and timetable responses can expire at different times in the edge cache.
+            guard snapshot.version == route.version else { throw TimetableAPIError.invalidData }
             try snapshot.validate(expectedRoute: route.id)
             updated[route.id] = snapshot
         }

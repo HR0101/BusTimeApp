@@ -24,31 +24,36 @@
       "id": "mansion-station",
       "name": "コロンブスシティ → 海浜幕張駅",
       "origin_stop_id": "mansion",
-      "destination_stop_id": "station"
+      "destination_stop_id": "station",
+      "source_revised_on": "2026-03-16"
     },
     {
       "id": "station-mansion",
       "name": "海浜幕張駅 → コロンブスシティ",
       "origin_stop_id": "station",
-      "destination_stop_id": "mansion"
+      "destination_stop_id": "mansion",
+      "source_revised_on": "2026-03-16"
     },
     {
       "id": "mansion-yokado",
       "name": "コロンブスシティ → ヨーカドー前",
       "origin_stop_id": "mansion",
-      "destination_stop_id": "yokado"
+      "destination_stop_id": "yokado",
+      "source_revised_on": "2026-03-16"
     },
     {
       "id": "station-yokado",
       "name": "海浜幕張駅 → ヨーカドー前",
       "origin_stop_id": "station",
-      "destination_stop_id": "yokado"
+      "destination_stop_id": "yokado",
+      "source_revised_on": "2026-03-16"
     },
     {
       "id": "yokado-mansion",
       "name": "ヨーカドー前 → コロンブスシティ",
       "origin_stop_id": "yokado",
-      "destination_stop_id": "mansion"
+      "destination_stop_id": "mansion",
+      "source_revised_on": "2026-03-16"
     }
   ],
   "schedules": [
