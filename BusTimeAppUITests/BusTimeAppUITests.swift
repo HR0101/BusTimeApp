@@ -255,8 +255,16 @@ final class BusTimeAppUITests: XCTestCase {
         }
 
         focusEditor()
-        app.typeText("large text")
-        XCTAssertEqual(editor.value as? String, "large text")
+        // 負荷の高いシミュレーターでは、入力イベント送信後も読み上げ用の値が
+        // 先頭の数文字だけのことがある。全文の反映を待ってから送信を検証する。
+        let message = "large text"
+        editor.typeText(message)
+        let entered = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", message),
+            object: editor
+        )
+        XCTAssertEqual(XCTWaiter.wait(for: [entered], timeout: 15), .completed,
+                       "本文が一致しません: \(String(describing: editor.value))")
         let sendButton = app.buttons["送信する"]
         XCTAssertTrue(sendButton.isHittable)
         dismissKeyboard.tap()
