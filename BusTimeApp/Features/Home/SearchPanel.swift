@@ -33,7 +33,7 @@ struct RouteHeaderCard: View {
 
       decisionRow
 
-      if let message = viewModel.routeAvailabilityMessage {
+      if !viewModel.hasTimetableData, let message = viewModel.routeAvailabilityMessage {
         SkyNoticeRow(
           message: message,
           systemImage: "exclamationmark.circle.fill",
@@ -62,11 +62,8 @@ struct RouteHeaderCard: View {
   private var routeRow: some View {
     if dynamicTypeSize.isAccessibilitySize {
       VStack(alignment: .leading, spacing: 8) {
-        HStack(spacing: 8) {
-          originMenu
-          Spacer(minLength: 0)
-          swapButton
-        }
+        originMenu
+        swapButton
 
         HStack(spacing: 8) {
           Image(systemName: "arrow.turn.down.right")
@@ -168,7 +165,8 @@ struct RouteHeaderCard: View {
         design: .rounded
       )
       .foregroundStyle(sky.ink)
-      .lineLimit(1)
+      .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+      .fixedSize(horizontal: false, vertical: true)
       .minimumScaleFactor(0.6)
   }
 
@@ -248,127 +246,102 @@ struct RouteHeaderCard: View {
 /// 並びは依存の順、つまり運行日を決めてから時刻を決める順にしています。
 /// 結果より上に置くことで、変えた場所と変わる場所が同じ視界に入ります。
 struct ServiceDayTimeCard: View {
+  @Binding var search: HomeTripSearch
+  let now: Date
   @State private var showsTimePicker = false
   @Environment(\.locale) private var locale
   @Environment(\.sky) private var sky
-  @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  @Environment(\.accessibilityReduceMotion) private var reduceMotion
-  /// iPhoneの「ボタンの形」設定です。
-  @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
-
-  @ObservedObject var viewModel: HomeViewModel
+  private let calendar = AppCalendar.japan
+  private var selected: Date { search.target(at: now) }
+  private var dates: [Date] {
+    let today = calendar.startOfDay(for: now)
+    return (0..<28).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      if showsCompactResult {
-        DynamicTypeStack(verticalAlignment: .firstTextBaseline, spacing: 6) {
-          SkySectionLabel(text: L10n.When.title)
-          resultText
-            .foregroundStyle(sky.ink)
+    VStack(alignment: .leading, spacing: 8) {
+      DynamicTypeStack(spacing: 6) {
+        Text(selected, format: .dateTime.month().day().weekday(.wide))
+          .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+        if BusServiceCalendar.isPublicHoliday(selected) {
+          Text(L10n.When.holiday).font(.caption.bold()).foregroundStyle(.red)
         }
-      } else {
-        SkySectionLabel(text: L10n.When.title)
+        Button(L10n.When.reset, systemImage: "clock.arrow.circlepath") {
+          search = HomeTripSearch()
+        }.font(.subheadline).foregroundStyle(sky.accentReadable).frame(minHeight: 44)
       }
-
-      searchChips
-      timeSelection
-      if !showsCompactResult {
-        resultSummary
+      ScrollViewReader { proxy in
+        ScrollView(.horizontal) {
+          HStack(spacing: 6) {
+            ForEach(dates, id: \.self) { date in
+              dateButton(date).id(date)
+            }
+          }
+        }
+        .scrollIndicators(.hidden)
+        .onChange(of: calendar.startOfDay(for: selected), initial: true) { _, date in
+          proxy.scrollTo(date, anchor: .center)
+        }
       }
+      DynamicTypeStack(spacing: SkySegmentTrackMetrics.inset) {
+        ForEach(HomeViewModel.SearchType.allCases, id: \.self) { type in
+          SkyChip(title: type.shortTitle, isSelected: search.type == type) {
+            search.type = type
+            if search.time == nil && type == .arrival {
+              let deadline = now.addingTimeInterval(1800)
+              search.time = deadline
+              search.day = calendar.startOfDay(for: deadline)
+            }
+          }
+        }
+      }.skySegmentTrack()
+      timePicker
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
+    .foregroundStyle(sky.ink)
     .skyCard(padding: 12)
   }
 
-  private var showsCompactResult: Bool {
-    !viewModel.searchResults.isEmpty && viewModel.selectedDayHasService
+  private func weekdayName(_ weekday: Int) -> String {
+    var local = calendar
+    local.locale = locale
+    return local.shortWeekdaySymbols[weekday - 1]
   }
 
-  @ViewBuilder
-  private var searchChips: some View {
-    if dynamicTypeSize.isAccessibilitySize {
-      stackedSearchChips
-    } else {
-      ViewThatFits(in: .horizontal) {
-        HStack(spacing: 6) {
-          serviceDayChips
-          searchTypeChips
-        }
-        stackedSearchChips
+  private func dateButton(_ date: Date) -> some View {
+    let active = calendar.isDate(date, inSameDayAs: selected)
+    let weekday = calendar.component(.weekday, from: date)
+    let holiday = BusServiceCalendar.isPublicHoliday(date)
+    let offset = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: date).day
+    let title = offset == 0 ? L10n.When.serviceDayTodayName :
+      offset == 1 ? L10n.When.tomorrow :
+      weekdayName(weekday)
+    return Button {
+      search.day = date
+      if search.time == nil && offset != 0 {
+        search.time = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: date)
       }
+    } label: {
+      VStack(spacing: 3) {
+        Text(title).font(.caption.bold())
+          .foregroundStyle(active ? Color.white : holiday || weekday == 1 ? .red : weekday == 7 ? .blue : sky.ink)
+        Text(String(calendar.component(.day, from: date))).font(.title3.bold())
+        if holiday { Text(L10n.When.holiday).font(.caption2.bold()) }
+      }
+      .fixedSize().padding(.horizontal, 8).frame(minWidth: 44, minHeight: 54)
+      .foregroundStyle(active ? Color.white : sky.ink)
+      .background(active ? Color(red: 0.06, green: 0.36, blue: 0.72) : sky.ink.opacity(0.065),
+                  in: RoundedRectangle(cornerRadius: 15))
     }
-  }
-
-  private var stackedSearchChips: some View {
-    VStack(spacing: 6) {
-      serviceDayChips
-      searchTypeChips
-    }
-  }
-
-  /// 運行日の選択です。平日ダイヤが1本しかないため、
-  /// 日付そのものではなく運行日の単位で選びます。
-  private var serviceDayChips: some View {
-    DynamicTypeStack(spacing: SkySegmentTrackMetrics.inset) {
-      ForEach(HomeViewModel.ServiceDay.allCases) { day in
-        SkyChip(
-          title: viewModel.serviceDayDisplayName(for: day),
-          isSelected: viewModel.serviceDay == day
-        ) {
-          withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-            viewModel.serviceDay = day
-          }
-        }
-      }
-    }
-    .skySegmentTrack()
-  }
-
-  private var searchTypeChips: some View {
-    DynamicTypeStack(spacing: SkySegmentTrackMetrics.inset) {
-      SkyChip(
-        title: HomeViewModel.SearchType.departure.shortTitle,
-        isSelected: viewModel.searchType == .departure
-      ) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-          viewModel.searchType = .departure
-        }
-      }
-      SkyChip(
-        title: HomeViewModel.SearchType.arrival.shortTitle,
-        isSelected: viewModel.searchType == .arrival
-      ) {
-        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
-          viewModel.searchType = .arrival
-        }
-      }
-    }
-    .skySegmentTrack()
-  }
-
-  @ViewBuilder
-  private var timeSelection: some View {
-    // 現在時刻へ戻す操作は、今日の便を見ているときだけ意味を持ちます。
-    if !viewModel.isViewingToday {
-      timePicker
-    } else if dynamicTypeSize.isAccessibilitySize {
-      VStack(alignment: .leading, spacing: 12) {
-        timePicker
-        currentTimeButton
-          .frame(maxWidth: .infinity, alignment: .trailing)
-      }
-    } else {
-      HStack(spacing: 12) {
-        timePicker
-        Spacer(minLength: 4)
-        currentTimeButton
-      }
-    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(title)
+    .accessibilityValue(Text("\(date, format: .dateTime.month().day().weekday(.wide)) \(holiday ? L10n.When.holiday : "")"))
+    .accessibilityAddTraits(active ? .isSelected : [])
   }
 
   private var timePicker: some View {
     DynamicTypeStack(spacing: 6) {
-      Text(viewModel.searchType.timeTitle)
+      Text(search.type.timeTitle)
+          .frame(maxWidth: .infinity, alignment: .leading)
         .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
         .foregroundStyle(sky.inkSecondary)
         .fixedSize(horizontal: false, vertical: true)
@@ -378,7 +351,7 @@ struct ServiceDayTimeCard: View {
       Button {
         showsTimePicker = true
       } label: {
-        Text(TimeDisplayFormatter.string(from: viewModel.searchTime, locale: locale))
+        Text(TimeDisplayFormatter.string(from: selected, locale: locale))
           .font(.body)
           .monospacedDigit()
           .foregroundStyle(sky.ink)
@@ -390,20 +363,20 @@ struct ServiceDayTimeCard: View {
           )
       }
       .buttonStyle(SkyPressStyle())
-      .accessibilityLabel(viewModel.searchType.timeTitle)
-      .accessibilityValue(TimeDisplayFormatter.string(from: viewModel.searchTime, locale: locale))
+      .accessibilityLabel(search.type.timeTitle)
+      .accessibilityValue(TimeDisplayFormatter.string(from: selected, locale: locale))
       .accessibilityIdentifier("search-time-picker")
       .sheet(isPresented: $showsTimePicker) {
         NavigationStack {
           DatePicker(
-            viewModel.searchType.timeTitle,
-            selection: $viewModel.searchTime,
+            search.type.timeTitle,
+            selection: Binding(get: { selected }, set: { search.time = $0 }),
             displayedComponents: .hourAndMinute
           )
           .datePickerStyle(.wheel)
           .labelsHidden()
           .padding()
-          .navigationTitle(viewModel.searchType.timeTitle)
+          .navigationTitle(search.type.timeTitle)
           .navigationBarTitleDisplayMode(.inline)
           .toolbar {
             ToolbarItem(placement: .confirmationAction) {
@@ -417,60 +390,4 @@ struct ServiceDayTimeCard: View {
     }
   }
 
-  private var currentTimeButton: some View {
-    Button {
-      viewModel.setSearchToCurrentTime()
-    } label: {
-      Label(L10n.When.currentTime, systemImage: "clock.arrow.circlepath")
-        .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
-        .foregroundStyle(sky.ink)
-        .padding(.horizontal, 12)
-        .frame(minHeight: SkyMetrics.minimumTapSize)
-        .background(
-          RoundedRectangle(cornerRadius: SkyMetrics.controlRadius, style: .continuous)
-            .stroke(
-              sky.ink.opacity(SkyButtonOutline.opacity(showButtonShapes: showButtonShapes)),
-              lineWidth: SkyMetrics.borderWidth
-            )
-        )
-    }
-    .buttonStyle(SkyPressStyle())
-    .accessibilityHint(L10n.When.currentTimeHint)
-  }
-
-  /// 何件見つかったかを、条件を変えた手元に出します。
-  /// 結果カードはこのすぐ下にありますが、条件を変えた瞬間の手応えを
-  /// 同じ場所で返すための行です。
-  ///
-  /// 通常の結果は見出しに並べ、運休時や結果がないときは条件欄の最後に案内します。
-  private var resultSummary: some View {
-    HStack(alignment: .firstTextBaseline, spacing: 8) {
-      if viewModel.searchResults.isEmpty {
-        Image(systemName: "exclamationmark.circle")
-          // 状態はアイコンの形で区別できるため、文字と同じ高コントラスト色を使います。
-          // カード背景が時刻・天候で変わっても説明全体を読みやすく保てます。
-          .font(.caption.weight(.medium))
-          .foregroundStyle(sky.ink)
-          .accessibilityHidden(true)
-      }
-      resultText
-        .foregroundStyle(sky.ink)
-    }
-    .padding(.horizontal, 12)
-    .padding(.vertical, 8)
-    .frame(maxWidth: .infinity, alignment: .leading)
-    // 背景アニメーションの明暗が文字の直下へ透けないようにし、
-    // どの時刻・天候でも検索結果の説明を同じコントラストで表示します。
-    .background(
-      RoundedRectangle(cornerRadius: SkyMetrics.controlRadius, style: .continuous)
-        .fill(sky.surfaceOpaque)
-    )
-  }
-
-  private var resultText: some View {
-    Text(viewModel.searchResultDescription)
-      .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular, design: .rounded)
-      .monospacedDigit()
-      .fixedSize(horizontal: false, vertical: true)
-  }
 }

@@ -81,7 +81,7 @@ final class BusTimeAppUITests: XCTestCase {
 
         app.buttons["ホームタブ"].tap()
         // ホームタブだけに出る見出しで、戻れたことを確かめます。
-        XCTAssertTrue(app.staticTexts["いつのバス"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["今日"].waitForExistence(timeout: 5))
     }
 
     @MainActor
@@ -279,6 +279,12 @@ final class BusTimeAppUITests: XCTestCase {
     @MainActor
     func testKeyControlsRemainUsableAtLargestTextSize() throws {
         let app = launchApp(contentSize: ContentSize.largest)
+        func capture(_ name: String) {
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
 
         // 運行日の選択
         let today = app.buttons["今日"]
@@ -290,6 +296,7 @@ final class BusTimeAppUITests: XCTestCase {
         }
         XCTAssertTrue(today.isHittable, "スクロールしても運行日の選択が押せません")
 
+        capture("Largest-Date")
         // 出発地と目的地の入れ替え
         let swap = app.buttons["出発地と目的地を入れ替える"]
         XCTAssertTrue(swap.exists, "入れ替えボタンが見つかりません")
@@ -307,6 +314,28 @@ final class BusTimeAppUITests: XCTestCase {
             attempts += 1
         }
         XCTAssertTrue(notifyButton.isHittable, "通知ボタンが押せません")
+        capture("Largest-Trip")
+        notifyButton.tap()
+        let reminder = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "5分前に通知")).firstMatch
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+        for _ in 0..<8 where !reminder.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        capture("Largest-Reminder")
+        XCTAssertTrue(reminder.isHittable)
+        XCTAssertTrue(reminder.isEnabled)
+    }
+
+    @MainActor
+    func testDateAndArrivalRecommendation() {
+        let app = launchApp(now: "1786488720")
+        app.buttons["明日"].tap()
+        let times = app.descendants(matching: .any)["next-bus-times"]
+        XCTAssertTrue(times.label.contains("8:00"), times.label)
+        app.buttons["到着時間"].tap()
+        XCTAssertTrue(times.label.contains("7:58"), times.label)
+        app.buttons["この便を通知する"].tap()
+        let reminder = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "5分前に通知")).firstMatch
+        XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+        XCTAssertTrue(reminder.isEnabled)
     }
 
     /// 文字を最大にしても、時刻表のマスが押せることを確かめます。

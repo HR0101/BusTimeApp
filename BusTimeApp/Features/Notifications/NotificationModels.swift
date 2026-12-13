@@ -211,3 +211,10 @@ enum BusNotificationTimeCalculator {
         return (components[0], components[1])
     }
 }
+
+extension ScheduledBusNotification {
+    func isOnServiceDay(_ day: Date) -> Bool {
+        guard let service = BusNotificationTimeCalculator.serviceDayStart(for: departureDate) else { return false }
+        return AppCalendar.japan.isDate(service, inSameDayAs: day)
+    }
+}

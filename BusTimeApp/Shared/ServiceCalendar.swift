@@ -41,6 +41,11 @@ enum BusServiceCalendar {
         "2027-11-03", "2027-11-23"
     ]
 
+    static func isPublicHoliday(_ date: Date) -> Bool {
+        let c = AppCalendar.japan.dateComponents([.year,.month,.day], from: date)
+        return publicHolidays.contains(String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!))
+    }
+
     static func suspensionReason(
         for date: Date,
         calendar: Calendar = AppCalendar.japan

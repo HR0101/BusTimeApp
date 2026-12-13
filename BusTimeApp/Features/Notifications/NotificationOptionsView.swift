@@ -6,7 +6,8 @@ struct NotificationOptionsView: View {
   let tripReport: TimetableTripReport?
   let scheduledNotification: ScheduledBusNotification?
   let permissionStatus: BusNotificationPermission
-  let liveActivityBusID: String?
+  let isTrackingBus: Bool
+  let hasLiveActivity: Bool
   let isLiveActivityEnabled: Bool
   let isLiveActivityAvailable: Bool
   let onOpenNotificationSettings: () -> Void
@@ -70,10 +71,17 @@ struct NotificationOptionsView: View {
     return VStack(alignment: .leading, spacing: 8) {
       SkySectionLabel(text: L10n.Options.targetSection)
 
+      if let service = bus.scheduledServiceDate,
+         let boundary = AppCalendar.japan.date(bySettingHour: BusNotificationTimeCalculator.serviceDayBoundaryHour,
+                                              minute: 0, second: 0, of: service),
+         let date = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(for: bus.departure, from: boundary) {
+        Text(date, format: .dateTime.month().day().weekday(.wide))
+          .font(.subheadline).foregroundStyle(sky.ink)
+      }
       HStack(alignment: .lastTextBaseline, spacing: 4) {
         Text(bus.departure)
           .dynamicFont(size: 32, relativeTo: .title, weight: .semibold, design: .rounded)
-          .monospacedDigit()
+          .monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
           .foregroundStyle(sky.ink)
         Text(L10n.Result.departureSuffix)
           .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium)
@@ -256,7 +264,7 @@ struct NotificationOptionsView: View {
 
   @ViewBuilder
   private var liveActivityControl: some View {
-    if liveActivityBusID == bus.id {
+    if isTrackingBus {
       Button(action: onEndLiveActivity) {
         Label(L10n.Options.endThisDisplay, systemImage: "stop.circle")
           .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
@@ -268,7 +276,7 @@ struct NotificationOptionsView: View {
           )
       }
       .buttonStyle(SkyPressStyle())
-    } else if liveActivityBusID == nil {
+    } else if !hasLiveActivity {
       Button(action: onStartLiveActivity) {
         Label(
           scheduledNotification == nil

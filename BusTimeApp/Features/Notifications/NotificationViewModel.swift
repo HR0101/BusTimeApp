@@ -35,6 +35,12 @@ final class NotificationViewModel: ObservableObject {
         refreshPermissionStatus()
     }
 
+    func notification(for bus: Bus) -> ScheduledBusNotification? {
+        scheduledNotifications.first { item in
+            item.busID == bus.id && (bus.scheduledServiceDate.map(item.isOnServiceDay) ?? true)
+        }
+    }
+
     func notification(for busID: String) -> ScheduledBusNotification? {
         scheduledNotifications.first { $0.busID == busID }
     }
@@ -77,7 +83,9 @@ final class NotificationViewModel: ObservableObject {
             }
 
             let item = ScheduledBusNotification(
-                id: BusNotificationIdentifier.value(for: bus.id),
+                id: scheduledNotifications.first {
+                    $0.busID == bus.id && $0.departureDate == scheduledDates.departureDate
+                }?.id ?? BusNotificationIdentifier.value(for: bus.id + "-\(Int(scheduledDates.departureDate.timeIntervalSince1970))"),
                 busID: bus.id,
                 originName: bus.originName,
                 destinationName: bus.destinationName,
@@ -94,10 +102,11 @@ final class NotificationViewModel: ObservableObject {
             content.body = L10n.Notify.pushBody(item.busDescription, minutesBefore)
             content.sound = .default
 
-            let components = calendar.dateComponents(
+            var components = calendar.dateComponents(
                 [.year, .month, .day, .hour, .minute],
                 from: item.notificationDate
             )
+            components.timeZone = calendar.timeZone
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             let request = UNNotificationRequest(identifier: item.id, content: content, trigger: trigger)
 
@@ -225,7 +234,7 @@ final class NotificationViewModel: ObservableObject {
     }
 
     private func upsert(_ item: ScheduledBusNotification) {
-        scheduledNotifications.removeAll { $0.busID == item.busID }
+        scheduledNotifications.removeAll { $0.id == item.id }
         scheduledNotifications.append(item)
         scheduledNotifications.sort { $0.notificationDate < $1.notificationDate }
         persistNotifications()

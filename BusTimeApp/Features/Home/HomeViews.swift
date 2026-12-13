@@ -21,6 +21,7 @@ struct HomeHeaderBar: View {
       VStack(alignment: .leading, spacing: 12) {
         brand
         actions
+          .dynamicTypeSize(...DynamicTypeSize.accessibility2)
           .frame(maxWidth: .infinity, alignment: .trailing)
       }
     }
@@ -74,296 +75,89 @@ struct HomeHeaderBar: View {
   }
 }
 
-// MARK: - 次のバス
-
-/// 次に乗れる便を、残り時間を主役にして表示するカードです。
-struct NextDepartureHero: View {
+struct RecommendedTrips: View {
+  @Environment(\.dynamicTypeSize) private var size
   @Environment(\.sky) private var sky
+  let trips: [HomeTripSearch.Trip]
+  let search: HomeTripSearch
+  let now: Date
+  let scheduled: (Bus) -> Bool
+  let select: (Bus) -> Void
 
-  let bus: Bus
-  /// 残り時間です。`HomeViewModel` の規約に従い、-1は出発済み、0はまもなく出発を表します。
-  let remainingMinutes: Int?
-  let isNotificationScheduled: Bool
-  /// このカードの見出しです。見ている運行日によって変わります。
-  let sectionTitle: String
-  /// 今まさに乗れる便を見ているかどうかです。
-  /// そうでないときは残り時間の代わりに発車時刻を主役にします。
-  let isRealtime: Bool
-  /// 通知を設定できない理由です。設定できるときはnilです。
-  let notificationUnavailableReason: String?
-  let notifyAction: () -> Void
-
-  /// 残り時間の数字の基準サイズです。
-  private let countdownNumberSize: CGFloat = 76
-  /// 残り時間の単位の基準サイズです。
-  private let countdownUnitSize: CGFloat = 24
-  /// 1時間を分に直した値です。
-  private let minutesPerHour = 60
+  private func detail(_ trip: HomeTripSearch.Trip) -> String {
+    if search.time == nil {
+      return L10n.Countdown.minutes(Int(ceil(trip.departure.timeIntervalSince(now) / 60)))
+    }
+    let arrival = search.type == .arrival
+    let delta = Int(abs((arrival ? trip.arrival : trip.departure).timeIntervalSince(search.target(at: now))) / 60)
+    if delta == 0 { return L10n.When.onTime }
+    return arrival ? L10n.When.before(delta) : L10n.When.after(delta)
+  }
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 10) {
-      SkySectionLabel(text: sectionTitle)
-
-      countdown
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(countdownAccessibilityText)
-
-      SkyDivider()
-
-      VStack(alignment: .leading, spacing: 4) {
-        timeRow
-        // 停留所名は固有名詞なので、そのまま並べます。
-        // 経路は上のカードでも選んでいるので、ここでは確認用の控えめな一行にします。
-        Text(verbatim: "\(bus.originName) → \(bus.destinationName)")
-          .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
-          .foregroundStyle(sky.inkSecondary)
-          .fixedSize(horizontal: false, vertical: true)
-
-        if let note = bus.note {
-          Text(note)
-            .dynamicFont(size: 12, relativeTo: .caption, weight: .medium, design: .rounded)
-            .foregroundStyle(sky.accentReadable)
-            .fixedSize(horizontal: false, vertical: true)
+    if let best = trips.first {
+      VStack(alignment: .leading, spacing: 10) {
+        DynamicTypeStack(spacing: 6) {
+          Text(L10n.When.best).font(.headline).foregroundStyle(sky.accentReadable)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          Text(detail(best)).font(.subheadline)
         }
-      }
-
-      notifyButton
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-  }
-
-  // MARK: 残り時間の表示
-
-  @ViewBuilder
-  private var countdown: some View {
-    if !isRealtime {
-      // 先の日や運休日は残り時間に意味がないため、発車時刻そのものを主役にします。
-      HStack(alignment: .lastTextBaseline, spacing: 4) {
-        countdownText(bus.departure)
-        countdownUnit(L10n.Result.departureSuffix)
-      }
-    } else {
-      remainingTimeCountdown
-    }
-  }
-
-  @ViewBuilder
-  private var remainingTimeCountdown: some View {
-    switch remainingMinutes {
-    case .none:
-      countdownPhrase(L10n.Result.calculating)
-    case .some(HomeViewModel.departedMinutesValue):
-      countdownPhrase(L10n.Countdown.departed)
-    case .some(HomeViewModel.imminentMinutesValue):
-      countdownPhrase(L10n.Countdown.leavingSoon)
-    case let .some(minutes) where minutes < minutesPerHour:
-      HStack(alignment: .lastTextBaseline, spacing: 4) {
-        countdownPrefix
-        countdownNumber(minutes)
-        countdownUnit(L10n.Result.unitMinute)
-      }
-    case let .some(minutes):
-      HStack(alignment: .lastTextBaseline, spacing: 4) {
-        countdownPrefix
-        countdownNumber(minutes / minutesPerHour)
-        countdownUnit(L10n.Result.unitHour)
-        if minutes % minutesPerHour > 0 {
-          countdownNumber(minutes % minutesPerHour)
-          countdownUnit(L10n.Result.unitMinute)
+        times(best, large: true)
+          .accessibilityElement(children: .combine)
+          .accessibilityIdentifier("next-bus-times")
+        if let note = best.bus.note { Text(note).font(.caption) }
+        if scheduled(best.bus) {
+          SkySecondaryButton(title: L10n.Result.notifyScheduled, systemImage: "bell.fill") { select(best.bus) }
+        } else {
+          SkyPrimaryButton(title: L10n.Result.notify, systemImage: "bell") { select(best.bus) }
         }
-      }
-    }
-  }
-
-  private var countdownPrefix: some View {
-    Text(L10n.Result.remainingPrefix)
-      .dynamicFont(size: 16, relativeTo: .subheadline, weight: .medium, design: .rounded)
-      .foregroundStyle(sky.inkSecondary)
-  }
-
-  private func countdownNumber(_ value: Int) -> some View {
-    countdownText("\(value)")
-  }
-
-  /// 残り時間の数字や発車時刻を、同じ大きさで表します。
-  private func countdownText(_ text: String) -> some View {
-    // 数字や時刻そのものなので、翻訳の対象にはしません。
-    Text(verbatim: text)
-      .dynamicFont(
-        size: countdownNumberSize,
-        relativeTo: .largeTitle,
-        weight: .semibold,
-        design: .rounded
-      )
-      .monospacedDigit()
-      .foregroundStyle(sky.ink)
-      .lineLimit(1)
-      .minimumScaleFactor(0.5)
-  }
-
-  private func countdownUnit(_ text: String) -> some View {
-    Text(text)
-      .dynamicFont(
-        size: countdownUnitSize,
-        relativeTo: .title2,
-        weight: .medium,
-        design: .rounded
-      )
-      .foregroundStyle(sky.ink)
-  }
-
-  /// 数字を伴わない状態を、大きすぎない文字で表します。
-  private func countdownPhrase(_ text: String) -> some View {
-    Text(text)
-      .dynamicFont(size: 32, relativeTo: .largeTitle, weight: .semibold, design: .rounded)
-      .foregroundStyle(sky.ink)
-      .lineLimit(1)
-      .minimumScaleFactor(0.6)
-  }
-
-  private var countdownAccessibilityText: String {
-    if !isRealtime {
-      return L10n.Result.a11yScheduledDeparture(sectionTitle, bus.departure)
-    }
-
-    switch remainingMinutes {
-    case .none:
-      return L10n.Result.a11yCalculating
-    case .some(HomeViewModel.departedMinutesValue):
-      return L10n.Result.a11yDeparted
-    case .some(HomeViewModel.imminentMinutesValue):
-      return L10n.Result.a11yLeavingSoon
-    case let .some(minutes) where minutes < minutesPerHour:
-      return L10n.Result.a11yMinutes(minutes)
-    case let .some(minutes):
-      let hours = minutes / minutesPerHour
-      let remainder = minutes % minutesPerHour
-      return remainder == 0
-        ? L10n.Result.a11yHours(hours)
-        : L10n.Result.a11yHoursMinutes(hours, remainder)
-    }
-  }
-
-  // MARK: 時刻と操作
-
-  private var timeRow: some View {
-    DynamicTypeStack(verticalAlignment: .lastTextBaseline, spacing: 8) {
-      Text(bus.departure)
-        .dynamicFont(size: 28, relativeTo: .title, weight: .semibold, design: .rounded)
-        .monospacedDigit()
-        .foregroundStyle(sky.ink)
-        .minimumScaleFactor(0.7)
-      Text(L10n.Result.departureSuffix)
-        .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
-        .foregroundStyle(sky.inkSecondary)
-
-      Image(systemName: "arrow.right")
-        .font(.caption.weight(.medium))
-        .foregroundStyle(sky.inkFaint)
-
-      Text(bus.arrival)
-        .dynamicFont(size: 20, relativeTo: .title3, weight: .medium, design: .rounded)
-        .monospacedDigit()
-        .foregroundStyle(sky.inkSecondary)
-        .minimumScaleFactor(0.7)
-      Text(L10n.Result.arrivalSuffix)
-        .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
-        .foregroundStyle(sky.inkSecondary)
-    }
-    .accessibilityElement(children: .combine)
-    .accessibilityLabel(L10n.Result.a11yTimeRow(bus.departure, bus.arrival))
-    .accessibilityIdentifier("next-bus-times")
-  }
-
-  @ViewBuilder
-  private var notifyButton: some View {
-    if let notificationUnavailableReason {
-      // 走らない日や先の日に通知を入れると、意図しない日に鳴ってしまいます。
-      SkyNoticeRow(message: notificationUnavailableReason)
-    } else if isNotificationScheduled {
-      SkySecondaryButton(
-        title: L10n.Result.notifyScheduled,
-        systemImage: "bell.fill",
-        action: notifyAction
-      )
-      .accessibilityHint(L10n.Result.notifyScheduledHint)
-    } else {
-      SkyPrimaryButton(
-        title: L10n.Result.notify,
-        systemImage: "bell",
-        action: notifyAction
-      )
-      .accessibilityHint(L10n.Result.notifyHint)
-    }
-  }
-}
-
-// MARK: - 続く便
-
-/// 次の便に続く候補を1行で表す行です。
-struct UpcomingDepartureRow: View {
-  @Environment(\.sky) private var sky
-
-  let bus: Bus
-  let countdown: String?
-  let isNotificationScheduled: Bool
-  /// この便に通知を設定できるかどうかです。設定できないときは行を押せなくします。
-  let canSchedule: Bool
-  let action: () -> Void
-
-  var body: some View {
-    Button(action: action) {
-      DynamicTypeStack(verticalAlignment: .center, spacing: 12) {
-        VStack(alignment: .leading, spacing: 4) {
-          HStack(alignment: .lastTextBaseline, spacing: 8) {
-            Text(bus.departure)
-              .dynamicFont(size: 20, relativeTo: .title3, weight: .semibold, design: .rounded)
-              .monospacedDigit()
-              .foregroundStyle(sky.ink)
-            Image(systemName: "arrow.right")
-              .font(.caption2.weight(.medium))
-              .foregroundStyle(sky.inkFaint)
-            Text(bus.arrival)
-              .dynamicFont(size: 16, relativeTo: .body, weight: .medium, design: .rounded)
-              .monospacedDigit()
-              .foregroundStyle(sky.inkSecondary)
-          }
-
-          if let note = bus.note {
-            Text(note)
-              .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
-              .foregroundStyle(sky.inkSecondary)
+        if trips.count > 1 {
+          SkyDivider()
+          Text(search.type == .arrival ? L10n.When.earlier : L10n.Result.followingTitle)
+            .font(.subheadline.bold()).foregroundStyle(sky.inkSecondary)
+          ForEach(Array(trips.dropFirst()), id: \.departure) { trip in
+            Button { select(trip.bus) } label: {
+              DynamicTypeStack(spacing: 8) {
+                VStack(alignment: .leading) {
+                  times(trip, large: false)
+                  if let note = trip.bus.note { Text(note).font(.caption) }
+                }
+                Image(systemName: scheduled(trip.bus) ? "bell.fill" : "bell")
+                  .foregroundStyle(sky.accentReadable)
+              }.frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(SkyPressStyle())
+            .accessibilityHint(L10n.Result.notifyHint)
           }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-
-        if let countdown {
-          Text(countdown)
-            .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
-            .monospacedDigit()
-            .foregroundStyle(sky.inkSecondary)
-        }
-
-        if canSchedule {
-          Image(systemName: isNotificationScheduled ? "bell.fill" : "bell")
-            .dynamicFont(size: 16, relativeTo: .body, weight: .medium)
-            .foregroundStyle(isNotificationScheduled ? sky.accent : sky.inkSecondary)
-            .scaledTapTarget()
-        }
-      }
-      .padding(.vertical, 2)
+      }.foregroundStyle(sky.ink).skyCard(padding: 16)
     }
-    .buttonStyle(SkyPressStyle())
-    .disabled(!canSchedule)
-    .accessibilityLabel(
-      L10n.Result.rowLabel(bus.departure, bus.arrival)
-        + (isNotificationScheduled ? L10n.Result.rowLabelScheduled : "")
-    )
-    .accessibilityHint(
-      canSchedule
-        ? L10n.Result.notifyHint
-        : L10n.Result.rowHintCannotNotify
-    )
+  }
+
+  private func times(_ trip: HomeTripSearch.Trip, large: Bool) -> some View {
+    DynamicTypeStack(spacing: 8) {
+      time(trip.departure, trip.bus.departure, L10n.Result.departureSuffix, large)
+      if !size.isAccessibilitySize {
+        Spacer(minLength: 0)
+        Image(systemName: "arrow.right").font(.caption).foregroundStyle(sky.inkSecondary)
+          .accessibilityHidden(true)
+        Spacer(minLength: 0)
+      }
+      time(trip.arrival, trip.bus.arrival, L10n.Result.arrivalSuffix, large)
+    }.frame(maxWidth: .infinity, alignment: .leading)
+  }
+
+  private func time(_ date: Date, _ text: String, _ suffix: String, _ large: Bool) -> some View {
+    VStack(alignment: .leading) {
+      if !AppCalendar.japan.isDate(date, inSameDayAs: search.target(at: now)) {
+        Text(date, format: .dateTime.month().day()).font(.caption)
+      }
+      HStack(alignment: .lastTextBaseline, spacing: 4) {
+        Text(text).font(large ? .title.bold() : .title3.weight(.medium))
+          .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+        Text(suffix).font(.caption)
+      }
+    }
   }
 }
 

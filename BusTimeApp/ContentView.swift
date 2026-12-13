@@ -80,6 +80,7 @@ struct ContentView: View {
   @StateObject private var coordinator = AppCoordinator()
   @StateObject private var settingsViewModel = SettingsViewModel()
   @StateObject private var notificationViewModel = NotificationViewModel()
+  @State private var homeSearch = HomeTripSearch()
   @StateObject private var skyClock = SkyClock()
   @StateObject private var weatherViewModel = WeatherViewModel()
   /// ショートカットから預けられた依頼の受け渡し口です。
@@ -103,7 +104,9 @@ struct ContentView: View {
   }
 
   private var scheduledBusIDs: Set<String> {
-    Set(notificationViewModel.scheduledNotifications.map(\.busID))
+    Set(notificationViewModel.scheduledNotifications.filter {
+      $0.isOnServiceDay(viewModel.timetableServiceDate)
+    }.map(\.busID))
   }
 
   private var horizontalPadding: CGFloat {
@@ -134,6 +137,7 @@ struct ContentView: View {
         .onOpenURL { url in
           // ウィジェットのタップで開かれたときは、その経路に合わせます。
           guard let route = SharedAppData.route(from: url) else { return }
+          homeSearch = HomeTripSearch()
           viewModel.selectRouteFromWidget(route)
           // 検索結果はホームタブにあるので、そちらへ寄せます。
           selectedTab = .home
@@ -141,6 +145,7 @@ struct ContentView: View {
         .onChange(of: scenePhase) { _, newPhase in
           if newPhase == .active {
             setAutomaticUpdatesActive(true)
+            notificationViewModel.refresh()
             viewModel.refreshForAppActivation()
             viewModel.checkLocationAndSetOrigin()
             settingsViewModel.refreshLiveActivityAvailability()
@@ -224,15 +229,16 @@ struct ContentView: View {
               bus: bus,
               routeName: viewModel.selectedRoute.rawValue,
               tripReport: coordinator.selectedTripReport,
-              scheduledNotification: notificationViewModel.notification(for: bus.id),
+              scheduledNotification: notificationViewModel.notification(for: bus),
               permissionStatus: notificationViewModel.permissionStatus,
-              liveActivityBusID: viewModel.trackedBusId,
+              isTrackingBus: viewModel.isTracking(bus),
+              hasLiveActivity: viewModel.trackedBusId != nil,
               isLiveActivityEnabled: settingsViewModel.shouldUseLiveActivity,
               isLiveActivityAvailable: settingsViewModel.isLiveActivityAvailable,
               onOpenNotificationSettings: notificationViewModel.openNotificationSettings,
               onSchedule: { minutes in scheduleNotification(minutes: minutes) },
               onStartLiveActivity: {
-                if notificationViewModel.notification(for: bus.id) == nil {
+                if notificationViewModel.notification(for: bus) == nil {
                   scheduleNotification(minutes: 5, startLiveActivity: true)
                 } else {
                   viewModel.startLiveActivity(for: bus)
@@ -374,7 +380,7 @@ struct ContentView: View {
     ScrollView(showsIndicators: false) {
       VStack(alignment: .leading, spacing: 12) {
         HomeHeaderBar(
-          hasScheduledNotification: !scheduledBusIDs.isEmpty,
+          hasScheduledNotification: !notificationViewModel.scheduledNotifications.isEmpty,
           notificationAction: { coordinator.send(.showNotifications) },
           settingsAction: { coordinator.send(.showSettings) },
           helpAction: { coordinator.send(.showTutorial) }
@@ -385,12 +391,15 @@ struct ContentView: View {
           locationAction: viewModel.useCurrentLocationForRoute
         )
 
-        ServiceDayTimeCard(viewModel: viewModel)
-
-        serviceDayNotice
-        departuresSection
+        TimelineView(.everyMinute) { _ in
+          let now = AppDate.now()
+          ServiceDayTimeCard(search: $homeSearch, now: now)
+            .onChange(of: AppCalendar.japan.startOfDay(for: now)) { _, today in
+              if let day = homeSearch.day, day < today { homeSearch = HomeTripSearch() }
+            }
+          departuresSection(at: now)
+        }
         TimetableSyncBanner(viewModel: viewModel)
-        followingDepartures
         serviceFooter
       }
       .padding(.horizontal, horizontalPadding)
@@ -407,68 +416,21 @@ struct ContentView: View {
   ///
   /// 発車時刻と通知操作を、コンパクトな条件欄のすぐ下に表示します。
   @ViewBuilder
-  private var departuresSection: some View {
-    if case let .failed(message) = viewModel.state {
-      NoticeCard(
-        title: L10n.Result.failedTitle,
-        message: message,
-        systemImage: "exclamationmark.triangle.fill",
-        isWarning: true
-      )
-    } else if let nextBus = viewModel.searchResults.first {
-      NextDepartureHero(
-        bus: nextBus,
-        remainingMinutes: viewModel.remainingMinutes[nextBus.id],
-        isNotificationScheduled: scheduledBusIDs.contains(nextBus.id),
-        sectionTitle: viewModel.resultSectionTitle,
-        isRealtime: viewModel.isRealtimeContext,
-        notificationUnavailableReason: viewModel.notificationUnavailableReason,
-        notifyAction: { selectBus(nextBus) }
-      )
-      .skyCard(padding: 16)
+  private func departuresSection(at now: Date) -> some View {
+    let trips = viewModel.homeTrips(homeSearch, at: now)
+    if case let .failed(message) = viewModel.state, trips.isEmpty {
+      NoticeCard(title: L10n.Result.failedTitle, message: message,
+                 systemImage: "exclamationmark.triangle.fill", isWarning: true)
+    } else if !trips.isEmpty {
+      RecommendedTrips(trips: trips, search: homeSearch, now: now,
+                       scheduled: { notificationViewModel.notification(for: $0) != nil },
+                       select: { selectBus($0) })
     } else if viewModel.hasTimetableData {
-      NoticeCard(
-        title: L10n.Result.emptyTitle,
-        message: L10n.Result.emptyMessage,
-        systemImage: "bus",
-        isWarning: false
-      )
-    }
-  }
-
-  /// 次の便に続く候補です。検索結果が1件だけのときは表示しません。
-  @ViewBuilder
-  private var followingDepartures: some View {
-    let followingBuses = Array(viewModel.searchResults.dropFirst())
-
-    if !followingBuses.isEmpty {
-      VStack(alignment: .leading, spacing: 8) {
-        SkySectionLabel(text: viewModel.followingSectionTitle)
-
-        ForEach(followingBuses) { bus in
-          UpcomingDepartureRow(
-            bus: bus,
-            countdown: viewModel.countdownMessages[bus.id],
-            isNotificationScheduled: scheduledBusIDs.contains(bus.id),
-            canSchedule: viewModel.notificationUnavailableReason == nil,
-            action: { selectBus(bus) }
-          )
-        }
-      }
-      .skyCard(padding: 20)
-    }
-  }
-
-  /// 運休日でも時刻は調べられるようにしたうえで、運休であることは必ず伝えます。
-  @ViewBuilder
-  private var serviceDayNotice: some View {
-    if let message = viewModel.serviceDayNotice {
-      NoticeCard(
-        title: L10n.Result.serviceNoticeTitle,
-        message: message,
-        systemImage: "calendar.badge.exclamationmark",
-        isWarning: true
-      )
+      let closed = viewModel.isClosed(on: homeSearch.target(at: now))
+      NoticeCard(title: closed ? L10n.Result.serviceNoticeTitle : L10n.Result.emptyTitle,
+                 message: closed ? L10n.When.closed :
+                  (homeSearch.type == .arrival ? L10n.When.noArrival : L10n.When.noDeparture),
+                 systemImage: "bus", isWarning: false)
     }
   }
 
@@ -547,7 +509,7 @@ struct ContentView: View {
   ) -> String {
     guard shouldStart else { return "" }
 
-    if viewModel.trackedBusId == bus.id {
+    if viewModel.isTracking(bus) {
       return L10n.Notify.alsoLiveActivity
     }
 
@@ -556,7 +518,7 @@ struct ContentView: View {
     }
 
     viewModel.startLiveActivity(for: bus, routeName: routeName)
-    if viewModel.trackedBusId == bus.id {
+    if viewModel.isTracking(bus) {
       return L10n.Notify.liveActivityStarted
     }
 

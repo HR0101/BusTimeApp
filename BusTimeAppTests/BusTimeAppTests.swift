@@ -2785,3 +2785,38 @@ private func contrastRatio(
     let b = relativeLuminance(second)
     return (max(a, b) + 0.05) / (min(a, b) + 0.05)
 }
+
+struct HomeTripSearchTests {
+    private let calendar = AppCalendar.japan
+
+    @Test func filtersByExactDayAndDeadline() throws {
+        let day = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 4, hour: 8)))
+        let now = day.addingTimeInterval(-86400)
+        let buses = ["7:50", "8:00"].map {
+            Bus(departure: $0, arrival: $0 == "7:50" ? "7:58" : "8:08", originName: "A", destinationName: "B")
+        }
+        var search = HomeTripSearch(day: day, time: day)
+        let departure = try #require(search.results(at: now) { _ in buses }.first)
+        #expect(departure.departure == day)
+        #expect(BusNotificationTimeCalculator.notificationDate(
+            for: departure.bus.departure, minutesBefore: 5, from: now,
+            serviceDate: departure.bus.scheduledServiceDate
+        )?.notificationDate == day.addingTimeInterval(-300))
+        search.type = .arrival
+        #expect(search.results(at: now) { _ in buses }.map(\.bus.departure) == ["7:50"])
+        #expect(search.results(at: day) { _ in buses }.isEmpty)
+    }
+
+    @Test func midnightTripUsesPreviousServiceDay() throws {
+        let date = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1)))
+        #expect(BusServiceCalendar.isPublicHoliday(date))
+        let search = HomeTripSearch(day: date, time: date)
+        let trips = search.results(at: date) { service in
+            service < date ? [Bus(departure: "0:04", arrival: "0:11", originName: "A", destinationName: "B")] : []
+        }
+        let trip = try #require(trips.first)
+        #expect(trip.departure == date.addingTimeInterval(240))
+        let service = try #require(trip.bus.scheduledServiceDate)
+        #expect(service < date)
+    }
+}
