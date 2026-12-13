@@ -1377,7 +1377,19 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
 }
 
 /// 日付は日本の暦日。午前4時より前の便は前日のダイヤから取得する。
-struct HomeTripSearch {
+struct HomeTripSearch: Equatable {
+    static func restored(at now: Date, defaults: UserDefaults = .standard) -> Self {
+        guard let date = defaults.object(forKey: "home.tripDate") as? Date,
+              date > now else { return Self() }
+        return Self(day: AppCalendar.japan.startOfDay(for: date), time: date,
+                    type: defaults.bool(forKey: "home.arriving") ? .arrival : .departure)
+    }
+
+    func persist(at now: Date, defaults: UserDefaults = .standard) {
+        defaults.set(time == nil ? nil : target(at: now), forKey: "home.tripDate")
+        defaults.set(type == .arrival, forKey: "home.arriving")
+    }
+
     var day: Date?
     var time: Date?
     var type: HomeViewModel.SearchType = .departure
@@ -1399,7 +1411,10 @@ struct HomeTripSearch {
         let calendar = AppCalendar.japan
         let target = target(at: now)
         var matches: [Trip] = []
-        for offset in [-1, 0] {
+        // 現在時刻から探すときは終バス後も次の運行日まで探す。
+        let live = day == nil && time == nil && type == .departure
+        for offset in -1...(live ? 14 : 0) {
+            if offset > 0 && !matches.isEmpty { break }
             guard let date = calendar.date(byAdding: .day, value: offset, to: target),
                   let service = calendar.date(bySettingHour: BusNotificationTimeCalculator.serviceDayBoundaryHour,
                                                minute: 0, second: 0, of: date) else { continue }
@@ -1411,7 +1426,7 @@ struct HomeTripSearch {
                     for: bus.arrival, from: service
                 ) else { continue }
                 let reference = type == .arrival ? arrival : departure
-                guard calendar.isDate(reference, inSameDayAs: target),
+                guard live || calendar.isDate(reference, inSameDayAs: target),
                       type == .arrival ? arrival <= target : departure >= target else { continue }
                 bus.scheduledServiceDate = service
                 matches.append(Trip(bus: bus, departure: departure, arrival: arrival))

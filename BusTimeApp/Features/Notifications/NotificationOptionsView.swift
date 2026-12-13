@@ -38,7 +38,7 @@ struct NotificationOptionsView: View {
         VStack(alignment: .leading, spacing: SkyMetrics.sectionSpacing) {
           busSummary
           localNotificationSection
-          liveActivitySection
+          if isTrackingBus || bus.canStartActivity(at: AppDate.now()) { liveActivitySection }
         }
         .padding(.horizontal, SkyMetrics.screenPadding)
         .padding(.top, 16)

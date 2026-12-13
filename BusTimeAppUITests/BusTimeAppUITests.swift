@@ -6,13 +6,14 @@
 //
 
 import XCTest
+import UIKit
 
 final class BusTimeAppUITests: XCTestCase {
 
     /// 文字サイズの指定です。iOSが受け付ける名前をそのまま使います。
     private enum ContentSize {
         static let standard = "UICTContentSizeCategoryLarge"
-        static let largest = "UICTContentSizeCategoryAccessibilityExtraExtraExtraLarge"
+        static let largest = UIContentSizeCategory.accessibilityExtraExtraExtraLarge.rawValue
     }
 
     override func setUpWithError() throws {
@@ -98,7 +99,7 @@ final class BusTimeAppUITests: XCTestCase {
         // changes the route card height, so resolve and tap the time button afterward.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let denyLocation = springboard.buttons.matching(NSPredicate(
-            format: "label == %@ OR label == %@", "Don’t Allow", "Don't Allow"
+            format: "label IN %@", ["Don’t Allow", "Don't Allow", "許可しない", "不允许"]
         )).firstMatch
         if denyLocation.waitForExistence(timeout: 2) { denyLocation.tap() }
         app.buttons["search-time-picker"].tap()
@@ -296,6 +297,7 @@ final class BusTimeAppUITests: XCTestCase {
         }
         XCTAssertTrue(today.isHittable, "スクロールしても運行日の選択が押せません")
 
+        XCTAssertGreaterThan(today.frame.height, 75, "最大サイズが反映されていません")
         capture("Largest-Date")
         // 出発地と目的地の入れ替え
         let swap = app.buttons["出発地と目的地を入れ替える"]

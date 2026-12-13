@@ -36,14 +36,10 @@ final class NotificationViewModel: ObservableObject {
     }
 
     func notification(for bus: Bus) -> ScheduledBusNotification? {
-        scheduledNotifications.first { item in
-            item.busID == bus.id && (bus.scheduledServiceDate.map(item.isOnServiceDay) ?? true)
-        }
+        guard let day = bus.scheduledServiceDate else { return nil }
+        return scheduledNotifications.first { $0.busID == bus.id && $0.isOnServiceDay(day) }
     }
 
-    func notification(for busID: String) -> ScheduledBusNotification? {
-        scheduledNotifications.first { $0.busID == busID }
-    }
 
     func scheduleNotification(
         for bus: Bus,
@@ -129,10 +125,6 @@ final class NotificationViewModel: ObservableObject {
         persistNotifications()
     }
 
-    func cancelNotification(for busID: String) {
-        guard let item = notification(for: busID) else { return }
-        cancelNotification(for: item)
-    }
 
     func cancelAllNotifications() {
         center.removePendingNotificationRequests(withIdentifiers: scheduledNotifications.map(\.id))

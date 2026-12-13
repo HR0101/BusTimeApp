@@ -80,7 +80,7 @@ struct ContentView: View {
   @StateObject private var coordinator = AppCoordinator()
   @StateObject private var settingsViewModel = SettingsViewModel()
   @StateObject private var notificationViewModel = NotificationViewModel()
-  @State private var homeSearch = HomeTripSearch()
+  @State private var homeSearch = HomeTripSearch.restored(at: AppDate.now())
   @StateObject private var skyClock = SkyClock()
   @StateObject private var weatherViewModel = WeatherViewModel()
   /// ショートカットから預けられた依頼の受け渡し口です。
@@ -134,6 +134,7 @@ struct ContentView: View {
           await weatherViewModel.refreshIfNeeded()
         }
         .task { await viewModel.watchTimetableConnectivity() }
+        .onChange(of: homeSearch) { _, search in search.persist(at: AppDate.now()) }
         .onOpenURL { url in
           // ウィジェットのタップで開かれたときは、その経路に合わせます。
           guard let route = SharedAppData.route(from: url) else { return }
@@ -146,6 +147,10 @@ struct ContentView: View {
           if newPhase == .active {
             setAutomaticUpdatesActive(true)
             notificationViewModel.refresh()
+            let now = AppDate.now()
+            if homeSearch.time != nil && homeSearch.target(at: now) < now {
+              homeSearch = HomeTripSearch()
+            }
             viewModel.refreshForAppActivation()
             viewModel.checkLocationAndSetOrigin()
             settingsViewModel.refreshLiveActivityAvailability()
@@ -422,6 +427,9 @@ struct ContentView: View {
       NoticeCard(title: L10n.Result.failedTitle, message: message,
                  systemImage: "exclamationmark.triangle.fill", isWarning: true)
     } else if !trips.isEmpty {
+      if homeSearch.day == nil && homeSearch.time == nil && viewModel.isClosed(on: now) {
+        SkyNoticeRow(message: L10n.When.closed, systemImage: "calendar.badge.exclamationmark", isWarning: true)
+      }
       RecommendedTrips(trips: trips, search: homeSearch, now: now,
                        scheduled: { notificationViewModel.notification(for: $0) != nil },
                        select: { selectBus($0) })
@@ -430,7 +438,7 @@ struct ContentView: View {
       NoticeCard(title: closed ? L10n.Result.serviceNoticeTitle : L10n.Result.emptyTitle,
                  message: closed ? L10n.When.closed :
                   (homeSearch.type == .arrival ? L10n.When.noArrival : L10n.When.noDeparture),
-                 systemImage: "bus", isWarning: false)
+                 systemImage: closed ? "calendar.badge.exclamationmark" : "bus", isWarning: closed)
     }
   }
 
@@ -464,7 +472,9 @@ struct ContentView: View {
         bus: bus
       )
     }
-    coordinator.send(.selectBus(bus, report: report))
+    var selected = bus
+    selected.scheduledServiceDate = bus.scheduledServiceDate ?? fallbackServiceDate
+    coordinator.send(.selectBus(selected, report: report))
   }
 
   private func scheduleNotification(
@@ -508,6 +518,7 @@ struct ContentView: View {
     shouldStart: Bool
   ) -> String {
     guard shouldStart else { return "" }
+    guard bus.canStartActivity(at: AppDate.now()) else { return L10n.Notify.onlyNormalNotification }
 
     if viewModel.isTracking(bus) {
       return L10n.Notify.alsoLiveActivity
@@ -544,6 +555,7 @@ struct ContentView: View {
     switch request.action {
     case let .openRoute(route):
       // ウィジェットのタップと同じく、選んだ経路をそのまま画面へ反映します。
+      homeSearch = HomeTripSearch()
       viewModel.selectRouteFromWidget(route)
       selectedTab = .home
       shortcutRequestCenter.finish(request.id, with: .succeeded(route.rawValue))

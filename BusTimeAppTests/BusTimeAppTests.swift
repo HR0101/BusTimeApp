@@ -2807,6 +2807,18 @@ struct HomeTripSearchTests {
         #expect(search.results(at: day) { _ in buses }.isEmpty)
     }
 
+    @Test func nextMidnightBusRemainsVisibleBeforeMidnight() throws {
+        let now = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 23, minute: 50)))
+        let trips = HomeTripSearch().results(at: now) { day in
+            calendar.isDate(day, inSameDayAs: now)
+                ? [Bus(departure: "0:04", arrival: "0:11", originName: "A", destinationName: "B")] : []
+        }
+        let trip = try #require(trips.first)
+        #expect(trip.departure == now.addingTimeInterval(840))
+        #expect(trip.bus.canStartActivity(at: now))
+        #expect(!trip.bus.canStartActivity(at: now.addingTimeInterval(-86400)))
+    }
+
     @Test func midnightTripUsesPreviousServiceDay() throws {
         let date = try #require(calendar.date(from: DateComponents(year: 2027, month: 1, day: 1)))
         #expect(BusServiceCalendar.isPublicHoliday(date))

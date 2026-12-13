@@ -264,7 +264,7 @@ struct ServiceDayTimeCard: View {
         Text(selected, format: .dateTime.month().day().weekday(.wide))
           .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
         if BusServiceCalendar.isPublicHoliday(selected) {
-          Text(L10n.When.holiday).font(.caption.bold()).foregroundStyle(.red)
+          Text(L10n.When.holiday).font(.caption.bold()).foregroundStyle(sky.ink)
         }
         Button(L10n.When.reset, systemImage: "clock.arrow.circlepath") {
           search = HomeTripSearch()
@@ -317,16 +317,24 @@ struct ServiceDayTimeCard: View {
       weekdayName(weekday)
     return Button {
       search.day = date
+      if offset == 0 && search.type == .departure { search.time = nil }
       if search.time == nil && offset != 0 {
         search.time = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: date)
       }
     } label: {
       VStack(spacing: 3) {
         Text(title).font(.caption.bold())
-          .foregroundStyle(active ? Color.white : holiday || weekday == 1 ? .red : weekday == 7 ? .blue : sky.ink)
+          .foregroundStyle(active ? Color.white : sky.ink)
         Text(String(calendar.component(.day, from: date))).font(.title3.bold())
         if holiday { Text(L10n.When.holiday).font(.caption2.bold()) }
       }
+      .overlay(alignment: .bottom) {
+        if holiday || weekday == 1 || weekday == 7 {
+          Capsule().fill(active ? Color.white : weekday == 7 && !holiday ? .blue : .red)
+            .frame(width: 18, height: 3).offset(y: 4)
+        }
+      }
+      .padding(.vertical, 5)
       .fixedSize().padding(.horizontal, 8).frame(minWidth: 44, minHeight: 54)
       .foregroundStyle(active ? Color.white : sky.ink)
       .background(active ? Color(red: 0.06, green: 0.36, blue: 0.72) : sky.ink.opacity(0.065),
@@ -341,7 +349,7 @@ struct ServiceDayTimeCard: View {
   private var timePicker: some View {
     DynamicTypeStack(spacing: 6) {
       Text(search.type.timeTitle)
-          .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
         .foregroundStyle(sky.inkSecondary)
         .fixedSize(horizontal: false, vertical: true)

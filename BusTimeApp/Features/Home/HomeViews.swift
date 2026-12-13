@@ -86,7 +86,9 @@ struct RecommendedTrips: View {
 
   private func detail(_ trip: HomeTripSearch.Trip) -> String {
     if search.time == nil {
-      return L10n.Countdown.minutes(Int(ceil(trip.departure.timeIntervalSince(now) / 60)))
+      let minutes = Int(ceil(trip.departure.timeIntervalSince(now) / 60))
+      if minutes < 60 { return L10n.Countdown.minutes(minutes) }
+      return L10n.Countdown.hoursMinutes(minutes / 60, minutes % 60)
     }
     let arrival = search.type == .arrival
     let delta = Int(abs((arrival ? trip.arrival : trip.departure).timeIntervalSince(search.target(at: now))) / 60)
@@ -98,7 +100,7 @@ struct RecommendedTrips: View {
     if let best = trips.first {
       VStack(alignment: .leading, spacing: 10) {
         DynamicTypeStack(spacing: 6) {
-          Text(L10n.When.best).font(.headline).foregroundStyle(sky.accentReadable)
+          Text(L10n.When.best).accessibilityAddTraits(.isHeader).font(.headline).foregroundStyle(sky.accentReadable)
             .frame(maxWidth: .infinity, alignment: .leading)
           Text(detail(best)).font(.subheadline)
         }
@@ -127,7 +129,8 @@ struct RecommendedTrips: View {
               }.frame(minHeight: 44).contentShape(Rectangle())
             }
             .buttonStyle(SkyPressStyle())
-            .accessibilityHint(L10n.Result.notifyHint)
+            .accessibilityValue(scheduled(trip.bus) ? L10n.Result.rowLabelScheduled : "")
+            .accessibilityHint(scheduled(trip.bus) ? L10n.Result.notifyScheduledHint : L10n.Result.notifyHint)
           }
         }
       }.foregroundStyle(sky.ink).skyCard(padding: 16)

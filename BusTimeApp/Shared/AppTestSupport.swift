@@ -6,6 +6,8 @@ enum AppTestSupport {
 #if DEBUG
         guard ProcessInfo.processInfo.arguments.contains("-UITestResetState") else { return }
         [
+            "home.tripDate",
+            "home.arriving",
             "home.serviceDay",
             "home.searchType",
             "home.searchTime",

@@ -218,3 +218,14 @@ extension ScheduledBusNotification {
         return AppCalendar.japan.isDate(service, inSameDayAs: day)
     }
 }
+
+
+extension Bus {
+    /// 先の日の予約で、乗車前にLive Activityが終了してしまうのを避ける。
+    func canStartActivity(at now: Date) -> Bool {
+        guard let departure = BusNotificationTimeCalculator.nextDepartureDate(
+            for: self.departure, from: now, serviceDate: scheduledServiceDate
+        ) else { return false }
+        return departure.timeIntervalSince(now) < 8 * 3600
+    }
+}
