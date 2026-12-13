@@ -11,6 +11,67 @@ import Foundation
 ///
 /// このファイルは Scripts/generate_l10n.py が作ります。直接編集しないでください。
 public enum L10n {
+  public enum When {
+    /// 明日
+    public static var tomorrow: String { String(localized: "when.tomorrow") }
+    /// 今に戻る
+    public static var reset: String { String(localized: "when.reset") }
+    /// 祝日
+    public static var holiday: String { String(localized: "when.holiday") }
+    /// この日は運休です
+    public static var closed: String { String(localized: "when.closed") }
+    /// おすすめの便
+    public static var best: String { String(localized: "when.best") }
+    /// 指定時刻ぴったり
+    public static var onTime: String { String(localized: "when.onTime") }
+    /// 指定の%d分前に到着
+    public static func before(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "when.before"), arg0)
+    }
+    /// 指定の%d分後に出発
+    public static func after(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "when.after"), arg0)
+    }
+    /// 指定時刻までに到着できる便はありません
+    public static var noArrival: String { String(localized: "when.noArrival") }
+    /// 指定時刻以降に出発する便はありません
+    public static var noDeparture: String { String(localized: "when.noDeparture") }
+    /// もう少し早い便
+    public static var earlier: String { String(localized: "when.earlier") }
+    /// いつのバス
+    public static var title: String { String(localized: "when.title") }
+    /// 今日
+    public static var serviceDayToday: String { String(localized: "when.serviceDayToday") }
+    /// 他の平日
+    public static var serviceDayOtherWeekday: String { String(localized: "when.serviceDayOtherWeekday") }
+    /// 出発時間
+    public static var searchTypeDeparture: String { String(localized: "when.searchTypeDeparture") }
+    /// 到着時間
+    public static var searchTypeArrival: String { String(localized: "when.searchTypeArrival") }
+    /// 出発する時刻から探す
+    public static var searchTypeDepartureFull: String { String(localized: "when.searchTypeDepartureFull") }
+    /// 到着したい時刻から探す
+    public static var searchTypeArrivalFull: String { String(localized: "when.searchTypeArrivalFull") }
+    /// この時刻以降に出発
+    public static var departureTimeTitle: String { String(localized: "when.departureTimeTitle") }
+    /// この時刻までに到着
+    public static var arrivalTimeTitle: String { String(localized: "when.arrivalTimeTitle") }
+    /// 出発の早い順
+    public static var departureExplanation: String { String(localized: "when.departureExplanation") }
+    /// 希望到着時刻に近い順
+    public static var arrivalExplanation: String { String(localized: "when.arrivalExplanation") }
+    /// 現在時刻
+    public static var currentTime: String { String(localized: "when.currentTime") }
+    /// 選択中の検索方法を変えずに現在時刻を入力します
+    public static var currentTimeHint: String { String(localized: "when.currentTimeHint") }
+    /// 今日
+    public static var serviceDayTodayName: String { String(localized: "when.serviceDayTodayName") }
+    /// 別の運行日
+    public static var serviceDayOtherServiceName: String { String(localized: "when.serviceDayOtherServiceName") }
+    /// 他の平日
+    public static var serviceDayOtherWeekdayName: String { String(localized: "when.serviceDayOtherWeekdayName") }
+  }
+
   public enum Shortcut {
     /// 次のバスを調べる
     public static var nextBusTitle: String { String(localized: "shortcut.nextBusTitle") }
@@ -148,41 +209,6 @@ public enum L10n {
     public static var yokadoRemoved: String { String(localized: "route.yokadoRemoved") }
     /// 本日のバスはすべて終了しました
     public static var allServicesEnded: String { String(localized: "route.allServicesEnded") }
-  }
-
-  public enum When {
-    /// いつのバス
-    public static var title: String { String(localized: "when.title") }
-    /// 今日
-    public static var serviceDayToday: String { String(localized: "when.serviceDayToday") }
-    /// 他の平日
-    public static var serviceDayOtherWeekday: String { String(localized: "when.serviceDayOtherWeekday") }
-    /// 出発時間
-    public static var searchTypeDeparture: String { String(localized: "when.searchTypeDeparture") }
-    /// 到着時間
-    public static var searchTypeArrival: String { String(localized: "when.searchTypeArrival") }
-    /// 出発する時刻から探す
-    public static var searchTypeDepartureFull: String { String(localized: "when.searchTypeDepartureFull") }
-    /// 到着したい時刻から探す
-    public static var searchTypeArrivalFull: String { String(localized: "when.searchTypeArrivalFull") }
-    /// この時刻以降に出発
-    public static var departureTimeTitle: String { String(localized: "when.departureTimeTitle") }
-    /// この時刻までに到着
-    public static var arrivalTimeTitle: String { String(localized: "when.arrivalTimeTitle") }
-    /// 出発の早い順
-    public static var departureExplanation: String { String(localized: "when.departureExplanation") }
-    /// 希望到着時刻に近い順
-    public static var arrivalExplanation: String { String(localized: "when.arrivalExplanation") }
-    /// 現在時刻
-    public static var currentTime: String { String(localized: "when.currentTime") }
-    /// 選択中の検索方法を変えずに現在時刻を入力します
-    public static var currentTimeHint: String { String(localized: "when.currentTimeHint") }
-    /// 今日
-    public static var serviceDayTodayName: String { String(localized: "when.serviceDayTodayName") }
-    /// 別の運行日
-    public static var serviceDayOtherServiceName: String { String(localized: "when.serviceDayOtherServiceName") }
-    /// 他の平日
-    public static var serviceDayOtherWeekdayName: String { String(localized: "when.serviceDayOtherWeekdayName") }
   }
 
   public enum Result {

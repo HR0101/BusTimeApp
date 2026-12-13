@@ -35,9 +35,11 @@ final class NotificationViewModel: ObservableObject {
         refreshPermissionStatus()
     }
 
-    func notification(for busID: String) -> ScheduledBusNotification? {
-        scheduledNotifications.first { $0.busID == busID }
+    func notification(for bus: Bus) -> ScheduledBusNotification? {
+        guard let day = bus.scheduledServiceDate else { return nil }
+        return scheduledNotifications.first { $0.busID == bus.id && $0.isOnServiceDay(day) }
     }
+
 
     func scheduleNotification(
         for bus: Bus,
@@ -77,7 +79,9 @@ final class NotificationViewModel: ObservableObject {
             }
 
             let item = ScheduledBusNotification(
-                id: BusNotificationIdentifier.value(for: bus.id),
+                id: scheduledNotifications.first {
+                    $0.busID == bus.id && $0.departureDate == scheduledDates.departureDate
+                }?.id ?? BusNotificationIdentifier.value(for: bus.id + "-\(Int(scheduledDates.departureDate.timeIntervalSince1970))"),
                 busID: bus.id,
                 originName: bus.originName,
                 destinationName: bus.destinationName,
@@ -94,10 +98,11 @@ final class NotificationViewModel: ObservableObject {
             content.body = L10n.Notify.pushBody(item.busDescription, minutesBefore)
             content.sound = .default
 
-            let components = calendar.dateComponents(
+            var components = calendar.dateComponents(
                 [.year, .month, .day, .hour, .minute],
                 from: item.notificationDate
             )
+            components.timeZone = calendar.timeZone
             let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
             let request = UNNotificationRequest(identifier: item.id, content: content, trigger: trigger)
 
@@ -120,10 +125,6 @@ final class NotificationViewModel: ObservableObject {
         persistNotifications()
     }
 
-    func cancelNotification(for busID: String) {
-        guard let item = notification(for: busID) else { return }
-        cancelNotification(for: item)
-    }
 
     func cancelAllNotifications() {
         center.removePendingNotificationRequests(withIdentifiers: scheduledNotifications.map(\.id))
@@ -225,7 +226,7 @@ final class NotificationViewModel: ObservableObject {
     }
 
     private func upsert(_ item: ScheduledBusNotification) {
-        scheduledNotifications.removeAll { $0.busID == item.busID }
+        scheduledNotifications.removeAll { $0.id == item.id }
         scheduledNotifications.append(item)
         scheduledNotifications.sort { $0.notificationDate < $1.notificationDate }
         persistNotifications()

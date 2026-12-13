@@ -22,6 +22,17 @@ Scripts/generate_l10n.py を実行して次の2つを作り直してください
 """
 
 ENTRIES = [
+    ('when.tomorrow', '明日', 'Tomorrow', '明天', []),
+    ('when.reset', '今に戻る', 'Now', '回到现在', []),
+    ('when.holiday', '祝日', 'Holiday', '节假日', []),
+    ('when.closed', 'この日は運休です', 'No service on this day', '当天停运', []),
+    ('when.best', 'おすすめの便', 'Recommended', '推荐班次', []),
+    ('when.onTime', '指定時刻ぴったり', 'Exactly on time', '正好准时', []),
+    ('when.before', '指定の%d分前に到着', 'Arrives %d min early', '提前%d分钟到达', ['Int']),
+    ('when.after', '指定の%d分後に出発', 'Departs %d min later', '%d分钟后出发', ['Int']),
+    ('when.noArrival', '指定時刻までに到着できる便はありません', 'No buses arrive by this time', '没有能按时到达的班次', []),
+    ('when.noDeparture', '指定時刻以降に出発する便はありません', 'No buses depart at or after this time', '没有在指定时间或之后出发的班次', []),
+    ('when.earlier', 'もう少し早い便', 'Earlier services', '更早的班次', []),
 
     # ---- ショートカット（Siri） ----
     ('shortcut.nextBusTitle', '次のバスを調べる', 'Check the next bus', '查询下一班车', []),
