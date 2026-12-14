@@ -71,9 +71,6 @@ struct TimetableTabView: View {
       ScrollView(showsIndicators: false) {
         VStack(alignment: .leading, spacing: SkyMetrics.sectionSpacing) {
           header
-          if dynamicTypeSize.isAccessibilitySize && viewModel.selectedRoute.offersTripFilter {
-            TripFilterControl(filter: $filter).skyCard(padding: 4)
-          }
           TimetableSyncBanner(viewModel: viewModel)
           // 運休日でも時刻表そのものは見たい情報なので、案内を出したうえで表示します。
           if let holidayMessage = viewModel.holidayMessage {
@@ -105,11 +102,6 @@ struct TimetableTabView: View {
         .frame(maxWidth: SkyMetrics.contentMaxWidth)
         .frame(maxWidth: .infinity)
       }
-      .safeAreaInset(edge: .top) {
-        if !dynamicTypeSize.isAccessibilitySize && viewModel.selectedRoute.offersTripFilter {
-          TripFilterControl(filter: $filter).skyCard(padding: 4).padding(.horizontal, horizontalPadding)
-        }
-      }
       .onAppear {
         guard !didScrollInitially, let hour = initialScrollHour else { return }
         didScrollInitially = true
@@ -123,7 +115,11 @@ struct TimetableTabView: View {
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SkySectionLabel(text: L10n.Timetable.title)
+      DynamicTypeStack(spacing: 4) {
+        SkySectionLabel(text: L10n.Timetable.title)
+          .frame(maxWidth: .infinity, alignment: .leading)
+        if viewModel.selectedRoute.offersTripFilter { TripFilterControl(filter: $filter) }
+      }
 
       DynamicTypeStack(verticalAlignment: .firstTextBaseline, spacing: 12) {
         Text(viewModel.selectedRoute.rawValue)

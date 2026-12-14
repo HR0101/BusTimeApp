@@ -15,39 +15,35 @@ struct TripFilterControl: View {
   @Environment(\.sky) private var sky
 
   var body: some View {
-    DynamicTypeStack(spacing: 4) {
-      ForEach(TripFilter.allCases, id: \.self) { kind in
-        Button { filter = kind } label: {
-          HStack(spacing: 4) {
-            if kind != .all {
-              Image(systemName: kind == .shopping ? "cart.fill" : "arrow.right")
-                .accessibilityHidden(true)
-            }
-            Text(kind.title).fixedSize(horizontal: false, vertical: true)
-          }
-          .font(.subheadline.weight(.semibold))
-          .frame(maxWidth: .infinity, minHeight: 44)
-          .foregroundStyle(filter == kind ? sky.accentInk : sky.ink)
-          .background(filter == kind ? sky.accent : Color.clear, in: RoundedRectangle(cornerRadius: 12))
-          .overlay {
-            if showShapes { RoundedRectangle(cornerRadius: 12).stroke(sky.inkSecondary) }
-          }
-          .contentShape(Rectangle())
+    Menu {
+      Picker(L10n.TripKind.label, selection: $filter) {
+        ForEach(TripFilter.allCases, id: \.self) { kind in
+          Text(kind.title).tag(kind)
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(kind.title)
-        .accessibilityAddTraits(filter == kind ? .isSelected : [])
+      }.pickerStyle(.inline)
+    } label: {
+      HStack(spacing: 4) {
+        Image(systemName: filter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+          .font(.title3)
+        if filter != .all {
+          Text(filter.title).font(.caption.bold()).fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .foregroundStyle(sky.accentReadable)
+      .frame(minWidth: 44, minHeight: 44)
+      .contentShape(Rectangle())
+      .overlay {
+        if showShapes { RoundedRectangle(cornerRadius: 12).stroke(sky.inkSecondary) }
       }
     }
-    .skySegmentTrack()
-    .accessibilityElement(children: .contain)
     .accessibilityLabel(L10n.TripKind.label)
+    .accessibilityValue(filter.title)
+    .accessibilityIdentifier("trip-filter")
   }
 }
 
 /// 現在の経路を示し、その場で変更できる帯です。
 struct RouteHeaderCard: View {
-  @Binding var filter: TripFilter
   @Environment(\.sky) private var sky
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   /// iPhoneの「ボタンの形」設定です。
@@ -69,7 +65,6 @@ struct RouteHeaderCard: View {
         .animation(nil, value: viewModel.selectedDestination)
 
       decisionRow
-      if viewModel.selectedRoute.offersTripFilter { TripFilterControl(filter: $filter) }
 
       if !viewModel.hasTimetableData, let message = viewModel.routeAvailabilityMessage {
         SkyNoticeRow(
@@ -285,6 +280,7 @@ struct RouteHeaderCard: View {
 /// 結果より上に置くことで、変えた場所と変わる場所が同じ視界に入ります。
 struct ServiceDayTimeCard: View {
   @Binding var search: HomeTripSearch
+  let tripFilter: Binding<TripFilter>?
   let now: Date
   @State private var showsTimePicker = false
   @Environment(\.locale) private var locale
@@ -307,6 +303,7 @@ struct ServiceDayTimeCard: View {
         Button(L10n.When.reset, systemImage: "clock.arrow.circlepath") {
           search = HomeTripSearch()
         }.font(.subheadline).foregroundStyle(sky.accentReadable).frame(minHeight: 44)
+        if let tripFilter { TripFilterControl(filter: tripFilter) }
       }
       ScrollViewReader { proxy in
         ScrollView(.horizontal) {

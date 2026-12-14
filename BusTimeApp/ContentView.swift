@@ -395,14 +395,17 @@ struct ContentView: View {
         )
 
         RouteHeaderCard(
-          filter: $tripFilter,
           viewModel: viewModel,
           locationAction: viewModel.useCurrentLocationForRoute
         )
 
         TimelineView(.everyMinute) { _ in
           let now = AppDate.now()
-          ServiceDayTimeCard(search: $homeSearch, now: now)
+          ServiceDayTimeCard(
+            search: $homeSearch,
+            tripFilter: viewModel.selectedRoute.offersTripFilter ? $tripFilter : nil,
+            now: now
+          )
             .onChange(of: AppCalendar.japan.startOfDay(for: now)) { _, today in
               if let day = homeSearch.day, day < today { homeSearch = HomeTripSearch() }
             }
