@@ -9,8 +9,45 @@ import SwiftUI
 
 // MARK: - 経路の帯
 
+struct TripFilterControl: View {
+  @Environment(\.accessibilityShowButtonShapes) private var showShapes
+  @Binding var filter: TripFilter
+  @Environment(\.sky) private var sky
+
+  var body: some View {
+    DynamicTypeStack(spacing: 4) {
+      ForEach(TripFilter.allCases, id: \.self) { kind in
+        Button { filter = kind } label: {
+          HStack(spacing: 4) {
+            if kind != .all {
+              Image(systemName: kind == .shopping ? "cart.fill" : "arrow.right")
+                .accessibilityHidden(true)
+            }
+            Text(kind.title).fixedSize(horizontal: false, vertical: true)
+          }
+          .font(.subheadline.weight(.semibold))
+          .frame(maxWidth: .infinity, minHeight: 44)
+          .foregroundStyle(filter == kind ? sky.accentInk : sky.ink)
+          .background(filter == kind ? sky.accent : Color.clear, in: RoundedRectangle(cornerRadius: 12))
+          .overlay {
+            if showShapes { RoundedRectangle(cornerRadius: 12).stroke(sky.inkSecondary) }
+          }
+          .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(kind.title)
+        .accessibilityAddTraits(filter == kind ? .isSelected : [])
+      }
+    }
+    .skySegmentTrack()
+    .accessibilityElement(children: .contain)
+    .accessibilityLabel(L10n.TripKind.label)
+  }
+}
+
 /// 現在の経路を示し、その場で変更できる帯です。
 struct RouteHeaderCard: View {
+  @Binding var filter: TripFilter
   @Environment(\.sky) private var sky
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
   /// iPhoneの「ボタンの形」設定です。
@@ -32,6 +69,7 @@ struct RouteHeaderCard: View {
         .animation(nil, value: viewModel.selectedDestination)
 
       decisionRow
+      if viewModel.selectedRoute.offersTripFilter { TripFilterControl(filter: $filter) }
 
       if !viewModel.hasTimetableData, let message = viewModel.routeAvailabilityMessage {
         SkyNoticeRow(

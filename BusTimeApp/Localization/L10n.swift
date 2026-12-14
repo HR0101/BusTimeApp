@@ -11,6 +11,29 @@ import Foundation
 ///
 /// このファイルは Scripts/generate_l10n.py が作ります。直接編集しないでください。
 public enum L10n {
+  public enum TripKind {
+    /// 表示する便の種類
+    public static var label: String { String(localized: "tripKind.label") }
+    /// すべて
+    public static var all: String { String(localized: "tripKind.all") }
+    /// 直行
+    public static var direct: String { String(localized: "tripKind.direct") }
+    /// お買い物便
+    public static var shopping: String { String(localized: "tripKind.shopping") }
+    /// ヨーカドー経由
+    public static var via: String { String(localized: "tripKind.via") }
+    /// 所要%d分
+    public static func duration(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "tripKind.duration"), arg0)
+    }
+    /// 最短の直行便より＋%d分
+    public static func extra(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "tripKind.extra"), arg0)
+    }
+    /// 条件に合う便がありません。「すべて」でほかの便を確認できます。
+    public static var empty: String { String(localized: "tripKind.empty") }
+  }
+
   public enum When {
     /// 明日
     public static var tomorrow: String { String(localized: "when.tomorrow") }

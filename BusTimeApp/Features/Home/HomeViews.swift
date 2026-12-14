@@ -76,6 +76,7 @@ struct HomeHeaderBar: View {
 }
 
 struct RecommendedTrips: View {
+  let showsServiceKind: Bool
   @Environment(\.dynamicTypeSize) private var size
   @Environment(\.sky) private var sky
   let trips: [HomeTripSearch.Trip]
@@ -107,7 +108,7 @@ struct RecommendedTrips: View {
         times(best, large: true)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("next-bus-times")
-        if let note = best.bus.note { Text(note).font(.caption) }
+        serviceBadge(best)
         if scheduled(best.bus) {
           SkySecondaryButton(title: L10n.Result.notifyScheduled, systemImage: "bell.fill") { select(best.bus) }
         } else {
@@ -122,7 +123,7 @@ struct RecommendedTrips: View {
               DynamicTypeStack(spacing: 8) {
                 VStack(alignment: .leading) {
                   times(trip, large: false)
-                  if let note = trip.bus.note { Text(note).font(.caption) }
+                  serviceBadge(trip)
                 }
                 Image(systemName: scheduled(trip.bus) ? "bell.fill" : "bell")
                   .foregroundStyle(sky.accentReadable)
@@ -134,6 +135,23 @@ struct RecommendedTrips: View {
           }
         }
       }.foregroundStyle(sky.ink).skyCard(padding: 16)
+    }
+  }
+
+  @ViewBuilder
+  private func serviceBadge(_ trip: HomeTripSearch.Trip) -> some View {
+    let bus = trip.bus
+    let tint = bus.isShoppingService ? sky.warning : sky.accent
+    if !showsServiceKind {
+      Text([bus.note, L10n.TripKind.duration(bus.durationMinutes)].compactMap { $0 }.joined(separator: " · "))
+        .font(.caption)
+    } else {
+      Label(bus.serviceDescription(fastestDirect: trip.fastestDirect), systemImage: bus.serviceSymbol)
+      .font(.caption.weight(.semibold))
+      .fixedSize(horizontal: false, vertical: true)
+      .padding(.horizontal, 9).padding(.vertical, 4)
+      .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 6))
+      .overlay(alignment: .leading) { Capsule().fill(tint).frame(width: 4) }
     }
   }
 

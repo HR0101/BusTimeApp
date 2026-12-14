@@ -80,6 +80,7 @@ struct ContentView: View {
   @StateObject private var coordinator = AppCoordinator()
   @StateObject private var settingsViewModel = SettingsViewModel()
   @StateObject private var notificationViewModel = NotificationViewModel()
+  @State private var tripFilter: TripFilter = .all
   @State private var homeSearch = HomeTripSearch.restored(at: AppDate.now())
   @StateObject private var skyClock = SkyClock()
   @StateObject private var weatherViewModel = WeatherViewModel()
@@ -173,6 +174,7 @@ struct ContentView: View {
         // 経路・検索方法・時刻のいずれを変えても、その場で結果へ反映します。
         // 実行ボタンを置かないぶん、変更が即座に画面へ出ることを保証します。
         .onChange(of: viewModel.selectedRoute) { _, _ in
+          tripFilter = .all
           viewModel.performSearch()
         }
         .onChange(of: viewModel.serviceDay) { _, _ in
@@ -373,6 +375,7 @@ struct ContentView: View {
 
   private var timetableTab: some View {
     TimetableTabView(
+      filter: $tripFilter,
       viewModel: viewModel,
       scheduledBusIDs: scheduledBusIDs,
       onSelectBus: { selectBus($0, fallbackServiceDate: viewModel.timetableServiceDate) }
@@ -392,6 +395,7 @@ struct ContentView: View {
         )
 
         RouteHeaderCard(
+          filter: $tripFilter,
           viewModel: viewModel,
           locationAction: viewModel.useCurrentLocationForRoute
         )
@@ -422,7 +426,7 @@ struct ContentView: View {
   /// 発車時刻と通知操作を、コンパクトな条件欄のすぐ下に表示します。
   @ViewBuilder
   private func departuresSection(at now: Date) -> some View {
-    let trips = viewModel.homeTrips(homeSearch, at: now)
+    let trips = viewModel.homeTrips(homeSearch, at: now, filter: tripFilter)
     if case let .failed(message) = viewModel.state, trips.isEmpty {
       NoticeCard(title: L10n.Result.failedTitle, message: message,
                  systemImage: "exclamationmark.triangle.fill", isWarning: true)
@@ -430,14 +434,16 @@ struct ContentView: View {
       if homeSearch.day == nil && homeSearch.time == nil && viewModel.isClosed(on: now) {
         SkyNoticeRow(message: L10n.When.closed, systemImage: "calendar.badge.exclamationmark", isWarning: true)
       }
-      RecommendedTrips(trips: trips, search: homeSearch, now: now,
+      RecommendedTrips(showsServiceKind: viewModel.selectedRoute.offersTripFilter,
+                       trips: trips, search: homeSearch, now: now,
                        scheduled: { notificationViewModel.notification(for: $0) != nil },
                        select: { selectBus($0) })
     } else if viewModel.hasTimetableData {
       let closed = viewModel.isClosed(on: homeSearch.target(at: now))
       NoticeCard(title: closed ? L10n.Result.serviceNoticeTitle : L10n.Result.emptyTitle,
                  message: closed ? L10n.When.closed :
-                  (homeSearch.type == .arrival ? L10n.When.noArrival : L10n.When.noDeparture),
+                  (tripFilter != .all ? L10n.TripKind.empty :
+                    (homeSearch.type == .arrival ? L10n.When.noArrival : L10n.When.noDeparture)),
                  systemImage: closed ? "calendar.badge.exclamationmark" : "bus", isWarning: closed)
     }
   }

@@ -22,6 +22,15 @@ Scripts/generate_l10n.py を実行して次の2つを作り直してください
 """
 
 ENTRIES = [
+    ('tripKind.label', '表示する便の種類', 'Service type', '班次类型', []),
+    ('tripKind.all', 'すべて', 'All', '全部', []),
+    ('tripKind.direct', '直行', 'Direct', '直达', []),
+    ('tripKind.shopping', 'お買い物便', 'Shopping', '购物班车', []),
+    ('tripKind.via', 'ヨーカドー経由', 'Via Yokado', '经由伊藤洋华堂', []),
+    ('tripKind.duration', '所要%d分', '%d min', '用时%d分钟', ['Int']),
+    ('tripKind.extra', '最短の直行便より＋%d分', '+%d min vs fastest direct bus', '比最快直达车多%d分钟', ['Int']),
+    ('tripKind.empty', '条件に合う便がありません。「すべて」でほかの便を確認できます。', 'No matching buses. Select All to see other services.', '没有符合条件的班次。请选择“全部”查看其他班次。', []),
+
     ('when.tomorrow', '明日', 'Tomorrow', '明天', []),
     ('when.reset', '今に戻る', 'Now', '回到现在', []),
     ('when.holiday', '祝日', 'Holiday', '节假日', []),

@@ -1405,9 +1405,10 @@ struct HomeTripSearch: Equatable {
         let bus: Bus
         let departure: Date
         let arrival: Date
+        let fastestDirect: Int?
     }
 
-    func results(at now: Date, timetable: (Date) -> [Bus]) -> [Trip] {
+    func results(at now: Date, filter: TripFilter = .all, timetable: (Date) -> [Bus]) -> [Trip] {
         let calendar = AppCalendar.japan
         let target = target(at: now)
         var matches: [Trip] = []
@@ -1418,7 +1419,9 @@ struct HomeTripSearch: Equatable {
             guard let date = calendar.date(byAdding: .day, value: offset, to: target),
                   let service = calendar.date(bySettingHour: BusNotificationTimeCalculator.serviceDayBoundaryHour,
                                                minute: 0, second: 0, of: date) else { continue }
-            for var bus in timetable(service) {
+            let services = timetable(service)
+            let fastestDirect = services.fastestDirectMinutes
+            for var bus in services where filter.includes(bus) {
                 guard let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
                     for: bus.departure, from: service
                 ), departure > now,
@@ -1429,7 +1432,7 @@ struct HomeTripSearch: Equatable {
                 guard live || calendar.isDate(reference, inSameDayAs: target),
                       type == .arrival ? arrival <= target : departure >= target else { continue }
                 bus.scheduledServiceDate = service
-                matches.append(Trip(bus: bus, departure: departure, arrival: arrival))
+                matches.append(Trip(bus: bus, departure: departure, arrival: arrival, fastestDirect: fastestDirect))
             }
         }
         return Array(matches.sorted {
@@ -1439,8 +1442,8 @@ struct HomeTripSearch: Equatable {
 }
 
 extension HomeViewModel {
-    func homeTrips(_ search: HomeTripSearch, at now: Date) -> [HomeTripSearch.Trip] {
-        search.results(at: now) { date in
+    func homeTrips(_ search: HomeTripSearch, at now: Date, filter: TripFilter) -> [HomeTripSearch.Trip] {
+        search.results(at: now, filter: selectedRoute.offersTripFilter ? filter : .all) { date in
             guard suspensionReason(for: date) == nil else { return [] }
             return timetable(for: selectedRoute, on: date)
         }

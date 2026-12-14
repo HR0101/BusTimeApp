@@ -16,13 +16,18 @@ struct RemoteTrip: Codable, Sendable {
 
     var bus: Bus {
         let displayedNote: String?
-        switch note {
+        let normalized = note?.trimmingCharacters(in: .whitespacesAndNewlines)
+        switch normalized {
         case "お買い物便": displayedNote = L10n.BusNote.shopping
         case "ヨーカドー経由": displayedNote = L10n.BusNote.viaYokado
         case "海浜幕張駅経由": displayedNote = L10n.BusNote.viaStation
         default: displayedNote = note
         }
-        return Bus(stops: stops.map { BusStopTime(name: $0.name, time: $0.time) }, note: displayedNote)
+        var bus = Bus(stops: stops.map { BusStopTime(name: $0.name, time: $0.time) }, note: displayedNote)
+        bus.viaYokado = normalized == "ヨーカドー経由" ||
+            stops.dropFirst().dropLast().contains { $0.stopId == BusStop.yokado.identifier }
+        bus.shopping = normalized == "お買い物便"
+        return bus
     }
 }
 

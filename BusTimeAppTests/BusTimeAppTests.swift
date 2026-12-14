@@ -2832,3 +2832,42 @@ struct HomeTripSearchTests {
         #expect(service < date)
     }
 }
+
+struct TripFilterTests {
+    @Test func filtersBeforeRankingAndUsesSameDayDirectDuration() throws {
+        let now = try #require(AppCalendar.japan.date(from: DateComponents(year: 2026, month: 8, day: 12, hour: 10)))
+        let direct = ["10:01", "10:11", "10:21", "10:31"].map {
+            Bus(departure: $0, arrival: String($0.dropLast()) + "8", originName: "A", destinationName: "B")
+        }
+        let shopping = Bus(stops: [
+            BusStopTime(name: "A", time: "10:38"),
+            BusStopTime(name: BusStop.yokado.rawValue, time: "10:46"),
+            BusStopTime(name: "B", time: "10:53")
+        ])
+        let services = direct + [shopping]
+        let trips = HomeTripSearch(day: now).results(at: now, filter: .shopping) { _ in services }
+        #expect(trips.count == 1)
+        let trip = try #require(trips.first)
+        #expect(trip.bus.serviceTitle == L10n.TripKind.via)
+        #expect(trip.fastestDirect == 7)
+        #expect(trip.bus.durationMinutes == 15)
+        #expect(trip.bus.serviceDescription(fastestDirect: trip.fastestDirect).contains(L10n.TripKind.extra(8)))
+        let deadline = now.addingTimeInterval(3600)
+        let earlier = HomeTripSearch(day: now, time: deadline, type: .arrival)
+            .results(at: now, filter: .direct) { _ in services }
+        #expect(earlier.map(\.bus.departure) == direct.reversed().map(\.departure))
+    }
+
+    @Test func shoppingServiceCanReachStationBeforeYokado() {
+        let bus = RemoteTrip(id: "trip", routeId: "mansion-station", scheduleId: "weekday", stops: [
+            RemoteStopTime(stopId: "mansion", name: "A", time: "10:30"),
+            RemoteStopTime(stopId: "station", name: "B", time: "10:38")
+        ], note: "お買い物便 ").bus
+        #expect(bus.serviceTitle == L10n.TripKind.shopping)
+        #expect(TripFilter.shopping.includes(bus))
+        #expect(!TripFilter.direct.includes(bus))
+        #expect(TripFilter.all.includes(bus))
+        #expect(!BusRoute.yokadoToMansion.offersTripFilter)
+        #expect(Bus(departure: "23:55", arrival: "0:03", originName: "A", destinationName: "B").durationMinutes == 8)
+    }
+}

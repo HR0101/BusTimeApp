@@ -335,6 +335,23 @@ final class BusTimeAppUITests: XCTestCase {
     }
 
     @MainActor
+    func testTripFilter() {
+        let app = launchApp()
+        let times = app.descendants(matching: .any)["next-bus-times"]
+        XCTAssertTrue(times.label.contains("10:30"), times.label)
+        app.buttons["直行"].tap()
+        XCTAssertTrue(times.label.contains("11:00"), times.label)
+        app.buttons["時刻表タブ"].tap()
+        let shopping = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "10:30発")).firstMatch
+        XCTAssertFalse(shopping.exists)
+        app.buttons["お買い物便"].tap()
+        XCTAssertTrue(shopping.waitForExistence(timeout: 5))
+        app.buttons["ホームタブ"].tap()
+        XCTAssertTrue(times.label.contains("10:30"), times.label)
+        XCTAssertTrue(app.buttons["お買い物便"].isSelected)
+    }
+
+    @MainActor
     func testDateAndArrivalRecommendation() {
         let app = launchApp(now: "1786488720")
         app.buttons["明日"].tap()
