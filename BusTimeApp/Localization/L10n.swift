@@ -67,9 +67,9 @@ public enum L10n {
     public static var serviceDayToday: String { String(localized: "when.serviceDayToday") }
     /// 他の平日
     public static var serviceDayOtherWeekday: String { String(localized: "when.serviceDayOtherWeekday") }
-    /// 出発時間
+    /// 出発
     public static var searchTypeDeparture: String { String(localized: "when.searchTypeDeparture") }
-    /// 到着時間
+    /// 到着
     public static var searchTypeArrival: String { String(localized: "when.searchTypeArrival") }
     /// 出発する時刻から探す
     public static var searchTypeDepartureFull: String { String(localized: "when.searchTypeDepartureFull") }
@@ -565,14 +565,12 @@ public enum L10n {
     public static var serviceNoticeTitle: String { String(localized: "timetable.serviceNoticeTitle") }
     /// 時刻表がありません
     public static var emptyTitle: String { String(localized: "timetable.emptyTitle") }
-    /// ホームタブで出発地と目的地を選び直してください
+    /// 上の経路カードで出発地と目的地を選び直してください
     public static var emptyMessage: String { String(localized: "timetable.emptyMessage") }
     /// %lld便
     public static func serviceCount(_ arg0: Int) -> String {
       String.localizedStringWithFormat(String(localized: "timetable.serviceCount"), arg0)
     }
-    /// 経路はホームで変更できます
-    public static var routeHint: String { String(localized: "timetable.routeHint") }
     /// 時刻をタップすると通知できます
     public static var notificationHintTitle: String { String(localized: "timetable.notificationHintTitle") }
     /// %lld時台
@@ -687,15 +685,15 @@ public enum L10n {
     public static var next: String { String(localized: "tutorial.next") }
     /// 行き先を選ぶ
     public static var page1Title: String { String(localized: "tutorial.page1Title") }
-    /// 停留所名をタップして出発地と目的地を選びます。帰りは左右の矢印で入れ替えられます。
+    /// 停留所名をタップして出発地と目的地を選びます。帰りは右の上下矢印で入れ替えられます。
     public static var page1Description: String { String(localized: "tutorial.page1Description") }
     /// 乗りたい日時を選ぶ
     public static var page2Title: String { String(localized: "tutorial.page2Title") }
-    /// 日付を選び、出発時間か到着時間を選んで、時刻をタップします。
+    /// 日付を選び、「出発」か「到着」を選んで、大きな時刻をタップします。
     public static var page2Description: String { String(localized: "tutorial.page2Description") }
     /// 出発前に通知を受け取る
     public static var page3Title: String { String(localized: "tutorial.page3Title") }
-    /// おすすめの便は青いボタンから、ほかの候補はベルのある行から通知を設定できます。
+    /// 発着地と時刻を確認し、ベルのボタンで通知を設定します。ほかの便はベルのある行をタップします。
     public static var page3Description: String { String(localized: "tutorial.page3Description") }
     /// ここで試せます。設定は変わりません。
     public static var practice: String { String(localized: "tutorial.practice") }
@@ -715,7 +713,7 @@ public enum L10n {
     public static var sample: String { String(localized: "tutorial.sample") }
     /// 出発の5・10・15分前から選べます。予約の確認はホーム右上のベルから。
     public static var alerts: String { String(localized: "tutorial.alerts") }
-    /// ホーム下部の「時刻表」で一日の便を一覧できます。時刻を押すと通知を設定できます。
+    /// 「時刻表」でも同じカードで経路を変えられます。選んだ経路はホームにも反映されます。
     public static var timetable: String { String(localized: "tutorial.timetable") }
   }
 

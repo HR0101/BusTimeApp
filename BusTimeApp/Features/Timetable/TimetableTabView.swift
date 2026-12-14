@@ -29,6 +29,7 @@ struct TimetableTabView: View {
   /// iPhoneの「ボタンの形」設定です。
   @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
 
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
   @State private var didScrollInitially = false
   @Binding var filter: TripFilter
   @ObservedObject var viewModel: HomeViewModel
@@ -66,11 +67,40 @@ struct TimetableTabView: View {
     return viewModel.selectedRoute.offersTripFilter ? buses.filter(filter.includes) : buses
   }
 
+  // 現在時刻へ自動スクロールしても経路を変更できるようにする。
+  // 横向きや大きな文字では表の表示領域を優先し、カードも一緒にスクロールする。
+  private var pinsRoute: Bool {
+    !dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
+  }
+
+  private var routeCard: some View {
+    RouteHeaderCard(viewModel: viewModel, locationAction: viewModel.useCurrentLocationForRoute,
+                    showsLocationDetails: false)
+  }
+
   var body: some View {
+    VStack(spacing: 0) {
+      if pinsRoute {
+        VStack(spacing: 8) {
+          routeCard
+          header
+        }
+        .frame(maxWidth: SkyMetrics.contentMaxWidth)
+        .padding(.horizontal, horizontalPadding)
+        .padding(.vertical, 8)
+      }
+      timetable
+    }
+  }
+
+  private var timetable: some View {
     ScrollViewReader { proxy in
       ScrollView(showsIndicators: false) {
         VStack(alignment: .leading, spacing: SkyMetrics.sectionSpacing) {
-          header
+          if !pinsRoute {
+            routeCard
+            header
+          }
           TimetableSyncBanner(viewModel: viewModel)
           // 運休日でも時刻表そのものは見たい情報なので、案内を出したうえで表示します。
           if let holidayMessage = viewModel.holidayMessage {
@@ -96,7 +126,7 @@ struct TimetableTabView: View {
           }
         }
         .padding(.horizontal, horizontalPadding)
-        .padding(.top, 8)
+        .padding(.top, pinsRoute ? 0 : 8)
         .padding(.bottom, SkyMetrics.scrollBottomInset)
         // 横に広い画面では、1行が長くなりすぎないところで幅を止めて中央に置きます。
         .frame(maxWidth: SkyMetrics.contentMaxWidth)
@@ -118,42 +148,17 @@ struct TimetableTabView: View {
       DynamicTypeStack(spacing: 4) {
         SkySectionLabel(text: L10n.Timetable.title)
           .frame(maxWidth: .infinity, alignment: .leading)
+        Text(L10n.Timetable.serviceCount(visibleBuses.count))
+          .font(.footnote.monospacedDigit())
+          .foregroundStyle(sky.inkSecondary)
         if viewModel.selectedRoute.offersTripFilter { TripFilterControl(filter: $filter) }
       }
-
-      DynamicTypeStack(verticalAlignment: .firstTextBaseline, spacing: 12) {
-        Text(viewModel.selectedRoute.rawValue)
-          .dynamicFont(size: 20, relativeTo: .title3, weight: .semibold, design: .rounded)
-          .foregroundStyle(sky.ink)
-          .fixedSize(horizontal: false, vertical: true)
-          .frame(maxWidth: .infinity, alignment: .leading)
-
-        Text(L10n.Timetable.serviceCount(visibleBuses.count))
-          .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
-          .monospacedDigit()
-          .foregroundStyle(sky.inkSecondary)
+      if showsNotificationHint {
+        SkyNoticeRow(message: L10n.Timetable.notificationHintTitle, systemImage: "bell")
       }
-
-      VStack(alignment: .leading, spacing: 4) {
-        SkyNoticeRow(
-          message: L10n.Timetable.routeHint,
-          systemImage: "arrow.left.arrow.right"
-        )
-
-        // 通知をまだ使っていない間だけ、操作の仕方を一行で添えます。
-        // 表そのものを押し下げないよう、別のカードにはしません。
-        // 運休日は通知を設定できないため、案内も出しません。
-        if showsNotificationHint {
-          SkyNoticeRow(
-            message: L10n.Timetable.notificationHintTitle,
-            systemImage: "bell"
-          )
-        }
-      }
-      .padding(.top, 4)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard()
+    .skyCard(padding: 12)
   }
 
   /// 通知の操作の仕方を案内するかどうかです。

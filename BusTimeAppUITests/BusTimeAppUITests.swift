@@ -112,15 +112,32 @@ final class BusTimeAppUITests: XCTestCase {
 
         let timetableTab = app.buttons["時刻表タブ"]
         XCTAssertTrue(timetableTab.waitForExistence(timeout: 5))
+        XCTAssertTrue(timetableTab.wait(for: \.isHittable, toEqual: true, timeout: 8))
         timetableTab.tap()
 
-        // 時刻表タブだけに出る案内文で、画面が切り替わったことを確かめます。
-        let timetableGuidance = app.staticTexts["経路はホームで変更できます"]
-        XCTAssertTrue(timetableGuidance.waitForExistence(timeout: 5))
-
+        XCTAssertTrue(app.staticTexts["時刻表"].waitForExistence(timeout: 10))
+        let swap = app.buttons["出発地と目的地を入れ替える"]
+        XCTAssertTrue(swap.waitForExistence(timeout: 5))
+        XCTAssertTrue(swap.isHittable)
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = "GuideTimetable"
+        shot.lifetime = .keepAlways
+        add(shot)
+        swap.tap()
+        XCTAssertTrue(app.buttons["出発地、海浜幕張駅"].waitForExistence(timeout: 5))
+        let reversed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "10:08発")).firstMatch
+        XCTAssertTrue(reversed.waitForExistence(timeout: 5))
         app.buttons["ホームタブ"].tap()
-        // ホームタブだけに出る見出しで、戻れたことを確かめます。
         XCTAssertTrue(app.buttons["今日"].waitForExistence(timeout: 5))
+        let times = app.descendants(matching: .any)["next-bus-times"]
+        let parts = ["海浜幕張駅", "10:08", "コロンブスシティ", "10:16"]
+        var remaining = times.label[...]
+        for part in parts {
+            guard let range = remaining.range(of: part) else {
+                return XCTFail("発着地と時刻の順序が不正です。\(times.label)")
+            }
+            remaining = remaining[range.upperBound...]
+        }
     }
 
     @MainActor
@@ -333,14 +350,23 @@ final class BusTimeAppUITests: XCTestCase {
             add(attachment)
         }
 
-        // 運行日の選択
+        capture("Largest-Route")
+        // 大きな文字では1回のフリックでボタンを通り過ぎるため、位置を見て少しずつ動かす。
+        func reveal(_ element: XCUIElement) {
+            let scroll = app.scrollViews.firstMatch
+            for _ in 0..<12 {
+                if element.isHittable { return }
+                if element.frame.midY < app.frame.midY {
+                    scroll.swipeDown(velocity: .slow)
+                } else {
+                    scroll.swipeUp(velocity: .slow)
+                }
+            }
+        }
+
         let today = app.buttons["今日"]
         XCTAssertTrue(today.waitForExistence(timeout: 5), "運行日の選択が見つかりません")
-        var conditionScrolls = 0
-        while !today.isHittable, conditionScrolls < 8 {
-            app.scrollViews.firstMatch.swipeUp()
-            conditionScrolls += 1
-        }
+        reveal(today)
         XCTAssertTrue(today.isHittable, "スクロールしても運行日の選択が押せません")
 
         XCTAssertGreaterThan(today.frame.height, 75, "最大サイズが反映されていません")
@@ -356,17 +382,13 @@ final class BusTimeAppUITests: XCTestCase {
         // 画面下に続く主要操作も、スクロールすれば全体が表示されて押せることを確認します。
         let notifyButton = app.buttons["この便を通知する"]
         XCTAssertTrue(notifyButton.waitForExistence(timeout: 5), "通知ボタンが見つかりません")
-        var attempts = 0
-        while !notifyButton.isHittable, attempts < 8 {
-            app.scrollViews.firstMatch.swipeUp()
-            attempts += 1
-        }
+        reveal(notifyButton)
         XCTAssertTrue(notifyButton.isHittable, "通知ボタンが押せません")
         capture("Largest-Trip")
         notifyButton.tap()
         let reminder = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "5分前に通知")).firstMatch
         XCTAssertTrue(reminder.waitForExistence(timeout: 5))
-        for _ in 0..<8 where !reminder.isHittable { app.scrollViews.firstMatch.swipeUp() }
+        reveal(reminder)
         capture("Largest-Reminder")
         XCTAssertTrue(reminder.isHittable)
         XCTAssertTrue(reminder.isEnabled)
@@ -404,7 +426,7 @@ final class BusTimeAppUITests: XCTestCase {
         app.buttons["明日"].tap()
         let times = app.descendants(matching: .any)["next-bus-times"]
         XCTAssertTrue(times.label.contains("8:00"), times.label)
-        app.buttons["到着時間"].tap()
+        app.buttons["到着"].tap()
         XCTAssertTrue(times.label.contains("7:58"), times.label)
         app.buttons["この便を通知する"].tap()
         let reminder = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "5分前に通知")).firstMatch
@@ -525,19 +547,22 @@ final class BusTimeAppUITests: XCTestCase {
                 language: "ja",
                 locale: "ja_JP",
                 timetableTab: "時刻表タブ",
-                timetableHint: "経路はホームで変更できます"
+                title: "時刻表",
+                swap: "出発地と目的地を入れ替える"
             ),
             (
                 language: "en",
                 locale: "en_US",
                 timetableTab: "Timetable tab",
-                timetableHint: "Change the route on Home"
+                title: "Timetable",
+                swap: "Swap origin and destination"
             ),
             (
                 language: "zh-Hans",
                 locale: "zh_CN",
                 timetableTab: "时刻表标签页",
-                timetableHint: "可在首页更改路线"
+                title: "时刻表",
+                swap: "交换出发地和目的地"
             )
         ]
 
@@ -554,7 +579,7 @@ final class BusTimeAppUITests: XCTestCase {
 
             tab.tap()
             XCTAssertTrue(
-                app.staticTexts[scenario.timetableHint].waitForExistence(timeout: 5),
+                app.staticTexts[scenario.title].waitForExistence(timeout: 5) && app.buttons[scenario.swap].isHittable,
                 "\(scenario.language)の時刻表画面へ切り替わりません"
             )
             let timetableAttachment = XCTAttachment(screenshot: app.screenshot())

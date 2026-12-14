@@ -157,25 +157,44 @@ struct RecommendedTrips: View {
 
   private func times(_ trip: HomeTripSearch.Trip, large: Bool) -> some View {
     DynamicTypeStack(spacing: 8) {
-      time(trip.departure, trip.bus.departure, L10n.Result.departureSuffix, large)
+      TripEndpointTime(stop: trip.bus.originName, text: trip.bus.departure,
+                       suffix: L10n.Result.departureSuffix, large: large, day: dayLabel(trip.departure))
       if !size.isAccessibilitySize {
         Spacer(minLength: 0)
         Image(systemName: "arrow.right").font(.caption).foregroundStyle(sky.inkSecondary)
           .accessibilityHidden(true)
         Spacer(minLength: 0)
       }
-      time(trip.arrival, trip.bus.arrival, L10n.Result.arrivalSuffix, large)
+      TripEndpointTime(stop: trip.bus.destinationName, text: trip.bus.arrival,
+                       suffix: L10n.Result.arrivalSuffix, large: large, day: dayLabel(trip.arrival))
     }.frame(maxWidth: .infinity, alignment: .leading)
   }
 
-  private func time(_ date: Date, _ text: String, _ suffix: String, _ large: Bool) -> some View {
-    VStack(alignment: .leading) {
-      if !AppCalendar.japan.isDate(date, inSameDayAs: search.target(at: now)) {
-        Text(date, format: .dateTime.month().day()).font(.caption)
+  private func dayLabel(_ date: Date) -> Date? {
+    AppCalendar.japan.isDate(date, inSameDayAs: search.target(at: now)) ? nil : date
+  }
+}
+
+struct TripEndpointTime: View {
+  let stop: String
+  let text: String
+  let suffix: String
+  var large = true
+  var day: Date?
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 2) {
+      if large {
+        Text(stop).font(.subheadline.weight(.semibold))
+          .fixedSize(horizontal: false, vertical: true)
+      }
+      if let day {
+        Text(day, format: .dateTime.month().day()).font(.caption)
       }
       HStack(alignment: .lastTextBaseline, spacing: 4) {
         Text(text).font(large ? .title.bold() : .title3.weight(.medium))
           .monospacedDigit().lineLimit(1).minimumScaleFactor(0.65)
+          .accessibilityLabel(large ? text : "\(stop) \(text)")
         Text(suffix).font(.caption)
       }
     }

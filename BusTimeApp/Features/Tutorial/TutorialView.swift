@@ -75,6 +75,7 @@ struct TutorialView: View {
 
 private struct TutorialPage: View {
   @Environment(\.sky) private var sky
+  @Environment(\.dynamicTypeSize) private var size
   let page: TutorialViewModel.Page
 
   // 練習中の操作はホームの検索条件や通知センターに渡さない。
@@ -142,10 +143,14 @@ private struct TutorialPage: View {
     VStack(alignment: .leading, spacing: 12) {
       Text(L10n.When.best).font(.headline)
       DynamicTypeStack(spacing: 8) {
-        Text(verbatim: "8:00 \(L10n.Result.departureSuffix)")
-        Image(systemName: "arrow.right").accessibilityHidden(true)
-        Text(verbatim: "8:08 \(L10n.Result.arrivalSuffix)")
-      }.font(.title2.bold().monospacedDigit())
+        TripEndpointTime(stop: BusStop.mansion.rawValue, text: "8:00", suffix: L10n.Result.departureSuffix)
+        if !size.isAccessibilitySize {
+          Spacer(minLength: 0)
+          Image(systemName: "arrow.right").font(.caption).accessibilityHidden(true)
+          Spacer(minLength: 0)
+        }
+        TripEndpointTime(stop: BusStop.station.rawValue, text: "8:08", suffix: L10n.Result.arrivalSuffix)
+      }
       Menu {
         ForEach([5, 10, 15], id: \.self) { minutes in
           Button(L10n.Options.minutesBefore(minutes)) { reminder = minutes }
