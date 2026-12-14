@@ -35,6 +35,7 @@ final class BusTimeAppUITests: XCTestCase {
         language: String = "ja",
         locale: String = "ja_JP",
         now: String = "1786496400",
+        showTutorial: Bool = false,
         extraArguments: [String] = []
     ) -> XCUIApplication {
         let app = XCUIApplication()
@@ -46,10 +47,10 @@ final class BusTimeAppUITests: XCTestCase {
             "-UITestNow", now,
             "-UITestResetState",
             "-forceWeather", "clear",
-            "-hasSeenTutorial", "YES"
+            "-hasSeenTutorial", showTutorial ? "NO" : "YES"
         ] + extraArguments
         app.launch()
-        dismissTutorialIfNeeded(in: app)
+        if !showTutorial { dismissTutorialIfNeeded(in: app) }
         return app
     }
 
@@ -63,6 +64,43 @@ final class BusTimeAppUITests: XCTestCase {
         }
         if app.buttons["はじめる"].waitForExistence(timeout: 3) {
             app.buttons["はじめる"].tap()
+        }
+    }
+
+    @MainActor
+    func testTutorialPractice() {
+        for size in [ContentSize.standard, ContentSize.largest] {
+            let app = launchApp(contentSize: size, showTutorial: true)
+            let next = app.buttons["次へ"]
+            XCTAssertTrue(next.waitForExistence(timeout: 8))
+            func capture(_ page: Int) {
+                let shot = XCTAttachment(screenshot: app.screenshot())
+                shot.name = "Guide\(page)\(size == ContentSize.standard ? "Normal" : "Large")"
+                shot.lifetime = .keepAlways
+                add(shot)
+            }
+            capture(1)
+            app.scrollViews["guide-page-0"].buttons["設定を開く"].tap()
+            XCTAssertTrue(app.staticTexts["guide-toolbar-hint"].label.contains("お問い合わせ"))
+            app.scrollViews["guide-page-0"].buttons["出発地と目的地を入れ替える"].tap()
+            next.tap()
+            let filter = app.scrollViews["guide-page-1"].buttons["trip-filter"]
+            XCTAssertTrue(filter.waitForExistence(timeout: 5))
+            capture(2)
+            filter.tap()
+            app.buttons["直行"].tap()
+            XCTAssertEqual(filter.value as? String, "直行")
+            next.tap()
+            let reminder = app.buttons["guide-reminder"]
+            XCTAssertTrue(reminder.waitForExistence(timeout: 5))
+            capture(3)
+            reminder.tap()
+            app.buttons["5分前に通知"].tap()
+            XCTAssertEqual(reminder.label, "5分前に通知")
+            app.buttons["はじめる"].tap()
+            XCTAssertTrue(app.buttons["trip-filter"].waitForExistence(timeout: 5))
+            XCTAssertEqual(app.buttons["trip-filter"].value as? String, "すべて")
+            app.terminate()
         }
     }
 

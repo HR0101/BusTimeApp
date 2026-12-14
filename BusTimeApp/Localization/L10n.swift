@@ -685,18 +685,38 @@ public enum L10n {
     public static var start: String { String(localized: "tutorial.start") }
     /// 次へ
     public static var next: String { String(localized: "tutorial.next") }
-    /// 次のバスまで、あと何分？
+    /// 行き先を選ぶ
     public static var page1Title: String { String(localized: "tutorial.page1Title") }
-    /// コロンブスシティ周辺のバスの出発予定時刻と、出発までの残り時間を確認できます。
+    /// 停留所名をタップして出発地と目的地を選びます。帰りは左右の矢印で入れ替えられます。
     public static var page1Description: String { String(localized: "tutorial.page1Description") }
-    /// 今すぐ乗れる便を\nすばやく検索
+    /// 乗りたい日時を選ぶ
     public static var page2Title: String { String(localized: "tutorial.page2Title") }
-    /// ルートと時刻を選んで、次のバスを見つけましょう。
+    /// 日付を選び、出発時間か到着時間を選んで、時刻をタップします。
     public static var page2Description: String { String(localized: "tutorial.page2Description") }
-    /// 乗り遅れを\nそっと防止
+    /// 出発前に通知を受け取る
     public static var page3Title: String { String(localized: "tutorial.page3Title") }
-    /// ベルから通知やLive Activityを設定できます。
+    /// おすすめの便は青いボタンから、ほかの候補はベルのある行から通知を設定できます。
     public static var page3Description: String { String(localized: "tutorial.page3Description") }
+    /// ここで試せます。設定は変わりません。
+    public static var practice: String { String(localized: "tutorial.practice") }
+    /// 右上は左から、通知一覧・設定・使い方です。押して試せます。
+    public static var toolbar: String { String(localized: "tutorial.toolbar") }
+    /// 予約した通知を確認したり、取り消したりできます。
+    public static var bell: String { String(localized: "tutorial.bell") }
+    /// 表示や通知の設定、お問い合わせはこちらです。
+    public static var gear: String { String(localized: "tutorial.gear") }
+    /// この使い方をいつでも見直せます。
+    public static var help: String { String(localized: "tutorial.help") }
+    /// 駅とマンションの間では「今に戻る」の隣で直行・お買い物便を絞り込めます。「すべて」で解除します。
+    public static var filter: String { String(localized: "tutorial.filter") }
+    /// 今日の現在時刻から探し直します。
+    public static var reset: String { String(localized: "tutorial.reset") }
+    /// 練習用の便です。通知は登録されません。
+    public static var sample: String { String(localized: "tutorial.sample") }
+    /// 出発の5・10・15分前から選べます。予約の確認はホーム右上のベルから。
+    public static var alerts: String { String(localized: "tutorial.alerts") }
+    /// ホーム下部の「時刻表」で一日の便を一覧できます。時刻を押すと通知を設定できます。
+    public static var timetable: String { String(localized: "tutorial.timetable") }
   }
 
   public enum Weather {

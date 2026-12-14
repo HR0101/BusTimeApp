@@ -43,48 +43,20 @@ struct TripFilterControl: View {
 }
 
 /// 現在の経路を示し、その場で変更できる帯です。
-struct RouteHeaderCard: View {
+struct RouteSelectionRow: View {
   @Environment(\.sky) private var sky
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  /// iPhoneの「ボタンの形」設定です。
-  @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
-
-  @ObservedObject var viewModel: HomeViewModel
-  let locationAction: () -> Void
+  let selectedOrigin: BusStop
+  let selectedDestination: BusStop
+  let availableOrigins: [BusStop]
+  let availableDestinations: [BusStop]
+  let selectOrigin: (BusStop) -> Void
+  let selectDestination: (BusStop) -> Void
+  let canSwapEndpoints: Bool
+  let swapEndpoints: () -> Void
 
   /// 停留所名の基準サイズです。画面の主役の次に目立つ大きさにします。
   private let stopNameSize: CGFloat = 17
-
-  var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      routeRow
-        // 停留所名が変わるときはアニメーションを付けません。
-        // 動かすと、古い名前と新しい名前が重なったまま枠の幅や矢印の位置も動くため、
-        // 切り替えた直後の一瞬だけ文字が欠けたり重なったりして見えます。
-        .animation(nil, value: viewModel.selectedOrigin)
-        .animation(nil, value: viewModel.selectedDestination)
-
-      decisionRow
-
-      if !viewModel.hasTimetableData, let message = viewModel.routeAvailabilityMessage {
-        SkyNoticeRow(
-          message: message,
-          systemImage: "exclamationmark.circle.fill",
-          isWarning: true
-        )
-      }
-
-      if viewModel.isLocationPermissionDenied {
-        SkyNoticeRow(
-          message: L10n.Route.locationPermissionDenied,
-          systemImage: "location.slash.fill",
-          isWarning: true
-        )
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard(padding: 12)
-  }
 
   /// 出発地と目的地を並べる行です。
   ///
@@ -92,7 +64,7 @@ struct RouteHeaderCard: View {
   /// 前の幅のまま描かれて文字が見切れます。そのため測り直しには頼らず、
   /// 文字サイズだけで縦横を決め、収まらない分は文字を縮めて合わせます。
   @ViewBuilder
-  private var routeRow: some View {
+  var body: some View {
     if dynamicTypeSize.isAccessibilitySize {
       VStack(alignment: .leading, spacing: 8) {
         originMenu
@@ -128,18 +100,18 @@ struct RouteHeaderCard: View {
   private var originMenu: some View {
     endpointMenu(
       title: L10n.Route.originLabel,
-      selected: viewModel.selectedOrigin,
-      options: viewModel.availableOrigins,
-      action: viewModel.selectOrigin
+      selected: selectedOrigin,
+      options: availableOrigins,
+      action: selectOrigin
     )
   }
 
   private var destinationMenu: some View {
     endpointMenu(
       title: L10n.Route.destinationLabel,
-      selected: viewModel.selectedDestination,
-      options: viewModel.availableDestinations,
-      action: viewModel.selectDestination
+      selected: selectedDestination,
+      options: availableDestinations,
+      action: selectDestination
     )
   }
 
@@ -207,22 +179,71 @@ struct RouteHeaderCard: View {
     Button {
       // 向きが入れ替わったことが一瞬で終わるので、手応えを添えます。
       SkyHaptics.tap()
-      viewModel.swapEndpoints()
+      swapEndpoints()
     } label: {
       Image(systemName: "arrow.left.arrow.right")
         .dynamicFont(size: 16, relativeTo: .body, weight: .medium)
         // 強調色は主要な操作のために取っておき、入れ替えは文字と同じ色で示します。
-        .foregroundStyle(viewModel.canSwapEndpoints ? sky.inkSecondary : sky.inkFaint)
+        .foregroundStyle(canSwapEndpoints ? sky.inkSecondary : sky.inkFaint)
         .scaledTapTarget()
     }
     .buttonStyle(SkyPressStyle())
-    .disabled(!viewModel.canSwapEndpoints)
+    .disabled(!canSwapEndpoints)
     .accessibilityLabel(L10n.Route.swapLabel)
     .accessibilityHint(
-      viewModel.canSwapEndpoints
+      canSwapEndpoints
         ? L10n.Route.swapHintAvailable
         : L10n.Route.swapHintUnavailable
     )
+  }
+}
+
+struct RouteHeaderCard: View {
+  @Environment(\.sky) private var sky
+  /// iPhoneの「ボタンの形」設定です。
+  @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
+
+  @ObservedObject var viewModel: HomeViewModel
+  let locationAction: () -> Void
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      RouteSelectionRow(
+        selectedOrigin: viewModel.selectedOrigin,
+        selectedDestination: viewModel.selectedDestination,
+        availableOrigins: viewModel.availableOrigins,
+        availableDestinations: viewModel.availableDestinations,
+        selectOrigin: viewModel.selectOrigin,
+        selectDestination: viewModel.selectDestination,
+        canSwapEndpoints: viewModel.canSwapEndpoints,
+        swapEndpoints: viewModel.swapEndpoints
+      )
+        // 停留所名が変わるときはアニメーションを付けません。
+        // 動かすと、古い名前と新しい名前が重なったまま枠の幅や矢印の位置も動くため、
+        // 切り替えた直後の一瞬だけ文字が欠けたり重なったりして見えます。
+        .animation(nil, value: viewModel.selectedOrigin)
+        .animation(nil, value: viewModel.selectedDestination)
+
+      decisionRow
+
+      if !viewModel.hasTimetableData, let message = viewModel.routeAvailabilityMessage {
+        SkyNoticeRow(
+          message: message,
+          systemImage: "exclamationmark.circle.fill",
+          isWarning: true
+        )
+      }
+
+      if viewModel.isLocationPermissionDenied {
+        SkyNoticeRow(
+          message: L10n.Route.locationPermissionDenied,
+          systemImage: "location.slash.fill",
+          isWarning: true
+        )
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .skyCard(padding: 12)
   }
 
   /// 経路がどう決まったかを示す行です。自動で決まっていないときだけ、

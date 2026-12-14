@@ -7,15 +7,14 @@ final class TutorialViewModel: ObservableObject {
         let id: Int
         let title: String
         let description: String
-        let systemName: String
     }
 
     @Published var currentPage = 0
 
     let pages: [Page] = [
-        Page(id: 0, title: L10n.Tutorial.page1Title, description: L10n.Tutorial.page1Description, systemName: "bus.fill"),
-        Page(id: 1, title: L10n.Tutorial.page2Title, description: L10n.Tutorial.page2Description, systemName: "clock.arrow.circlepath"),
-        Page(id: 2, title: L10n.Tutorial.page3Title, description: L10n.Tutorial.page3Description, systemName: "bell.badge.fill")
+        Page(id: 0, title: L10n.Tutorial.page1Title, description: L10n.Tutorial.page1Description),
+        Page(id: 1, title: L10n.Tutorial.page2Title, description: L10n.Tutorial.page2Description),
+        Page(id: 2, title: L10n.Tutorial.page3Title, description: L10n.Tutorial.page3Description)
     ]
 
     var isLastPage: Bool {
