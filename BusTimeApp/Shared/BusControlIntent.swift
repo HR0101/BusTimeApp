@@ -16,15 +16,41 @@ struct ChooseBusIntent: LiveActivityIntent {
   }
 }
 
+enum ControlDestination: String, AppEnum {
+  case station, mansion
+  static var typeDisplayRepresentation: TypeDisplayRepresentation { "busControl.direction" }
+  static var caseDisplayRepresentations: [Self: DisplayRepresentation] {
+    [.station: "busControl.station", .mansion: "busControl.mansion"]
+  }
+  var route: BusRoute { self == .station ? .mansionToStation : .stationToMansion }
+}
+
+enum ControlDeparture: String, AppEnum {
+  case first, second
+  static var typeDisplayRepresentation: TypeDisplayRepresentation { "busControl.order" }
+  static var caseDisplayRepresentations: [Self: DisplayRepresentation] {
+    [.first: "busControl.first", .second: "busControl.second"]
+  }
+  var index: Int { self == .first ? 0 : 1 }
+}
+
 struct ToggleNextBusIntent: LiveActivityIntent {
   static var title: LocalizedStringResource { "busControl.quick" }
+  @Parameter(title: "busControl.direction", default: .station) var destination: ControlDestination
+  @Parameter(title: "busControl.order", default: .first) var departure: ControlDeparture
+
+  init() {}
+  init(destination: ControlDestination, departure: ControlDeparture) {
+    self.destination = destination
+    self.departure = departure
+  }
 
   @MainActor
   func perform() async throws -> some IntentResult & ProvidesDialog {
     #if BUS_WIDGET
     return .result(dialog: IntentDialog(stringLiteral: L10n.Sync.openAppToSync))
     #else
-    let result = await BusControl.run()
+    let result = await BusControl.run(route: destination.route, preset: departure)
     return .result(dialog: IntentDialog(stringLiteral: result))
     #endif
   }

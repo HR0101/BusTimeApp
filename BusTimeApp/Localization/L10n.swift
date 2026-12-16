@@ -407,12 +407,26 @@ public enum L10n {
     public static var busy: String { String(localized: "busControl.busy") }
     /// 乗るバスを選ぶ
     public static var choose: String { String(localized: "busControl.choose") }
-    /// 次の便を開始・終了
+    /// 指定した便を開始・終了
     public static var quick: String { String(localized: "busControl.quick") }
+    /// 行き先
+    public static var direction: String { String(localized: "busControl.direction") }
+    /// 駅行き
+    public static var station: String { String(localized: "busControl.station") }
+    /// マンション行き
+    public static var mansion: String { String(localized: "busControl.mansion") }
+    /// 乗る便
+    public static var order: String { String(localized: "busControl.order") }
+    /// 次の便
+    public static var first: String { String(localized: "busControl.first") }
+    /// 次の次の便
+    public static var second: String { String(localized: "busControl.second") }
     /// 60分以内の便を選んでLive Activityと出発前の通知を設定します。
     public static var description: String { String(localized: "busControl.description") }
-    /// 次の便の表示と通知を開始します。表示中は終了します。
+    /// 行き先と乗る便を設定し、タップでLive Activityと通知を開始します。
     public static var quickHelp: String { String(localized: "busControl.quickHelp") }
+    /// 指定した便を開始できません。発車まで1分を超え、60分以内の便が対象です。
+    public static var presetUnavailable: String { String(localized: "busControl.presetUnavailable") }
     /// この経路には60分以内に通知できる便がありません。
     public static var empty: String { String(localized: "busControl.empty") }
     /// この操作で追加した通知も取り消します。以前からの通知は残ります。

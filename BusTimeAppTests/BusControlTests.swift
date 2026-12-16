@@ -12,6 +12,21 @@ struct BusControlTests {
         #expect(trip.lead(at: now) == lead)
     }
 
+    @MainActor @Test func presetRespectsDirectionAndUnfilteredOrder() {
+        #expect(ControlDestination.station.route == .mansionToStation)
+        #expect(ControlDestination.mansion.route == .stationToMansion)
+        let bus = Bus(departure: "10:10", arrival: "10:18", originName: "A", destinationName: "B")
+        func pick(_ preset: ControlDeparture, _ times: [TimeInterval]) -> TimeInterval? {
+            let trips = times.map { BusSchedule.UpcomingBus(bus: bus, departureDate: now.addingTimeInterval($0)) }
+            return BusControl.presetTrip(preset, departures: trips, now: now)?.departureDate.timeIntervalSince(now)
+        }
+        #expect(pick(.first, [600, 1200]) == 600)
+        #expect(pick(.first, [30, 600]) == nil)
+        #expect(pick(.second, [30, 600, 1200]) == 600)
+        #expect(pick(.second, [600]) == nil)
+        #expect(pick(.second, [600, 3601]) == nil)
+    }
+
     @Test func midnightIsPartOfPreviousService() throws {
         let calendar = AppCalendar.japan
         let service = try #require(calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 4)))

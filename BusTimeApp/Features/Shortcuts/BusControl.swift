@@ -18,13 +18,21 @@ enum BusControl {
   private static let ownerKey = "controlActivityReminder"
   private typealias Live = Activity<BusActivityAttributes>
 
-  static func candidates(_ route: BusRoute, at now: Date) -> [BusSchedule.UpcomingBus]? {
+  static func candidates(_ route: BusRoute, at now: Date, includeImminent: Bool = false) -> [BusSchedule.UpcomingBus]? {
     let cache = TimetableCacheStore.shared?.load() ?? TimetableCacheStore.standard.load()
     guard let snapshot = cache?.snapshots[route.timetableID] else { return nil }
     let departures = BusSchedule.upcomingDepartures(
       on: route, from: now, limit: 5, snapshot: snapshot
     )
+    if includeImminent { return departures }
     return Array(departures.filter { $0.lead(at: now) != nil }.prefix(3))
+  }
+
+  // 発車直前の便も順番に含める。「次の次」が3本目にずれないようにする。
+  static func presetTrip(_ preset: ControlDeparture, departures: [BusSchedule.UpcomingBus], now: Date) -> BusSchedule.UpcomingBus? {
+    guard departures.indices.contains(preset.index) else { return nil }
+    let trip = departures[preset.index]
+    return trip.lead(at: now) == nil ? nil : trip
   }
 
   static func route(at now: Date) -> BusRoute {
@@ -42,13 +50,14 @@ enum BusControl {
   }
 
   static func run(
-    route requestedRoute: BusRoute? = nil,
+    route: BusRoute,
+    preset: ControlDeparture? = nil,
     selected: BusSchedule.UpcomingBus? = nil,
     expectedLead: Int? = nil,
     stopping: String? = nil
   ) async -> String {
     guard !busy else { return L10n.BusControl.busy }
-    if requestedRoute == nil {
+    if preset != nil {
       guard Date().timeIntervalSince(lastQuickAction) > 1.5 else { return L10n.BusControl.busy }
       lastQuickAction = Date()
     }
@@ -61,6 +70,10 @@ enum BusControl {
       await activity.end(nil, dismissalPolicy: .immediate)
     }
     if let active = Live.activities.first(where: { $0.attributes.departureDate > now }) {
+      // 便の順番が繰り上がっても、開始したボタンから停止できるようにする。
+      if let preset, active.attributes.controlPreset != route.timetableID + "." + preset.rawValue {
+        return L10n.LiveActivity.otherBusShowing
+      }
       guard selected == nil, stopping == nil || stopping == active.id else { return L10n.BusControl.changed }
       // 通常画面で登録・変更された通知は解除しない。
       let owner = UserDefaults.standard.dictionary(forKey: ownerKey) as? [String: String]
@@ -75,10 +88,16 @@ enum BusControl {
     }
     guard stopping == nil else { return L10n.BusControl.changed }
     guard ActivityAuthorizationInfo().areActivitiesEnabled else { return L10n.LiveActivity.notPermitted }
-    let route = requestedRoute ?? route(at: now)
-    guard let choices = candidates(route, at: Date()) else { return L10n.Sync.openAppToSync }
-    guard !choices.isEmpty else { return L10n.BusControl.empty }
-    let trip = selected ?? choices[0]
+    guard let choices = candidates(route, at: now, includeImminent: preset != nil) else { return L10n.Sync.openAppToSync }
+    let trip: BusSchedule.UpcomingBus
+    if let preset {
+      guard let target = presetTrip(preset, departures: choices, now: now) else { return L10n.BusControl.presetUnavailable }
+      trip = target
+    } else if let selected {
+      trip = selected
+    } else {
+      return L10n.BusControl.changed
+    }
     let start = Date()
     guard choices.contains(trip), let lead = trip.lead(at: start) else {
       return L10n.BusControl.changed
@@ -88,7 +107,7 @@ enum BusControl {
     guard expectedLead == nil || expectedLead == (previous?.minutesBefore ?? lead) else {
       return L10n.BusControl.changed
     }
-    if previous == nil && requestedRoute == nil {
+    if previous == nil && preset != nil {
       let permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
       guard permission == .authorized || permission == .provisional || permission == .ephemeral else {
         return L10n.ScheduleError.notPermitted
@@ -111,7 +130,8 @@ enum BusControl {
     let attributes = BusActivityAttributes(
       busID: bus.id, busDepartureTime: bus.departure, busArrivalTime: bus.arrival,
       originName: bus.originName, destinationName: bus.destinationName,
-      departureDate: trip.departureDate, routeName: route.rawValue, startedFromControl: true
+      departureDate: trip.departureDate, routeName: route.rawValue, startedFromControl: true,
+      controlPreset: preset.map { route.timetableID + "." + $0.rawValue }
     )
     do {
       guard item.departureDate == trip.departureDate, item.notificationDate > Date(),

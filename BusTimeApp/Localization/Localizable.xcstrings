@@ -93,6 +93,29 @@
         }
       }
     },
+    "busControl.direction": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Destination"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "行き先"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目的地"
+          }
+        }
+      }
+    },
     "busControl.empty": {
       "extractionState": "manual",
       "localizations": {
@@ -116,25 +139,117 @@
         }
       }
     },
+    "busControl.first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next bus"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の便"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下一班"
+          }
+        }
+      }
+    },
+    "busControl.mansion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To Columbus City"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "マンション行き"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回公寓"
+          }
+        }
+      }
+    },
+    "busControl.order": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Departure"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "乗る便"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "班次"
+          }
+        }
+      }
+    },
+    "busControl.presetUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This departure is unavailable. Choose a bus leaving in more than 1 minute and within 60 minutes."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "指定した便を開始できません。発車まで1分を超え、60分以内の便が対象です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选班次不可用。请选择距发车超过1分钟且不超过60分钟的班次。"
+          }
+        }
+      }
+    },
     "busControl.quick": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start or stop next bus"
+            "value": "Track a preset bus"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "次の便を開始・終了"
+            "value": "指定した便を開始・終了"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开始或结束下一班"
+            "value": "跟踪指定班次"
           }
         }
       }
@@ -145,19 +260,65 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start tracking the next bus with a reminder, or stop tracking."
+            "value": "Choose a destination and departure, then tap to start a Live Activity and reminder."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "次の便の表示と通知を開始します。表示中は終了します。"
+            "value": "行き先と乗る便を設定し、タップでLive Activityと通知を開始します。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "开始跟踪下一班并设置提醒，或结束跟踪。"
+            "value": "设置目的地和班次，轻点即可开启实时活动和提醒。"
+          }
+        }
+      }
+    },
+    "busControl.second": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Second bus"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の次の便"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下下班"
+          }
+        }
+      }
+    },
+    "busControl.station": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To station"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "駅行き"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "去车站"
           }
         }
       }
