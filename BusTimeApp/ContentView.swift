@@ -76,10 +76,11 @@ private struct SkyTabBar: View {
 // MARK: - メイン画面
 
 struct ContentView: View {
+  @ObservedObject private var busPicker = BusPickerState.shared
   @StateObject private var viewModel = HomeViewModel()
   @StateObject private var coordinator = AppCoordinator()
   @StateObject private var settingsViewModel = SettingsViewModel()
-  @StateObject private var notificationViewModel = NotificationViewModel()
+  @StateObject private var notificationViewModel = NotificationViewModel.shared
   @State private var homeSearch = HomeTripSearch.restored(at: AppDate.now())
   @StateObject private var skyClock = SkyClock()
   @StateObject private var weatherViewModel = WeatherViewModel()
@@ -125,6 +126,7 @@ struct ContentView: View {
           viewModel.performSearch()
           viewModel.checkLocationAndSetOrigin()
           notificationViewModel.refresh()
+          viewModel.restoreLiveActivity()
           setAutomaticUpdatesActive(true)
           // アプリが起動していないところへ届いた依頼は、画面が出てから受け取ります。
           handlePendingShortcutRequest()
@@ -147,6 +149,7 @@ struct ContentView: View {
           if newPhase == .active {
             setAutomaticUpdatesActive(true)
             notificationViewModel.refresh()
+            viewModel.restoreLiveActivity()
             let now = AppDate.now()
             if homeSearch.time != nil && homeSearch.target(at: now) < now {
               homeSearch = HomeTripSearch()
@@ -297,6 +300,17 @@ struct ContentView: View {
             viewModel.liveActivityError = nil
           }
         }
+    }
+    // 入力中の問い合わせなどを閉じずに、既存シートを閉じた時点で表示する。
+    .fullScreenCover(isPresented: Binding(
+      get: { busPicker.isPresented && coordinator.state == .dashboard },
+      set: { busPicker.isPresented = $0 }
+    ), onDismiss: {
+      viewModel.restoreLiveActivity()
+      notificationViewModel.refresh()
+    }) {
+      BusPickerView()
+        .presentationBackground(.clear)
     }
     .environment(\.sky, palette)
     .environment(\.skyWeather, weatherViewModel.weather)

@@ -402,6 +402,29 @@ public enum L10n {
     }
   }
 
+  public enum BusControl {
+    /// 操作を処理しています。
+    public static var busy: String { String(localized: "busControl.busy") }
+    /// 乗るバスを選ぶ
+    public static var choose: String { String(localized: "busControl.choose") }
+    /// 次の便を開始・終了
+    public static var quick: String { String(localized: "busControl.quick") }
+    /// 60分以内の便を選んでLive Activityと出発前の通知を設定します。
+    public static var description: String { String(localized: "busControl.description") }
+    /// 次の便の表示と通知を開始します。表示中は終了します。
+    public static var quickHelp: String { String(localized: "busControl.quickHelp") }
+    /// この経路には60分以内に通知できる便がありません。
+    public static var empty: String { String(localized: "busControl.empty") }
+    /// この操作で追加した通知も取り消します。以前からの通知は残ります。
+    public static var stopHelp: String { String(localized: "busControl.stopHelp") }
+    /// 表示を終了
+    public static var stop: String { String(localized: "busControl.stop") }
+    /// Live Activityを終了しました。
+    public static var stopped: String { String(localized: "busControl.stopped") }
+    /// 便が変更されました。もう一度選んでください。
+    public static var changed: String { String(localized: "busControl.changed") }
+  }
+
   public enum LiveActivity {
     /// 別の便のLive Activityを表示中です。先に「設定した通知」から表示を終了してください。
     public static var otherBusShowing: String { String(localized: "liveActivity.otherBusShowing") }

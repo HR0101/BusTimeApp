@@ -16,6 +16,7 @@ public struct BusActivityAttributes: ActivityAttributes, Sendable {
     public var destinationName: String
     public var departureDate: Date
     public var routeName: String
+    public var startedFromControl: Bool? = nil
 
     /// Live Activityで「出発済み」と表示するかどうかです。
     ///

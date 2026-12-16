@@ -81,6 +81,7 @@
 				Localization/L10n.swift,
 				Localization/Localizable.xcstrings,
 				Shared/AppDate.swift,
+				Shared/BusControlIntent.swift,
 				Shared/BusSchedule.swift,
 				Shared/ServiceCalendar.swift,
 				Shared/SharedAppData.swift,
@@ -431,6 +432,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.hara.BusTimeApp.BusTimeWidgetExtension;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) BUS_WIDGET";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -728,6 +730,7 @@
 					"@executable_path/../../Frameworks",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.hara.BusTimeApp.BusTimeWidgetExtension;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) BUS_WIDGET";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;

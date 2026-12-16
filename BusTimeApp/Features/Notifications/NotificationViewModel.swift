@@ -5,6 +5,7 @@ import UIKit
 
 @MainActor
 final class NotificationViewModel: ObservableObject {
+    static let shared = NotificationViewModel()
     @Published private(set) var scheduledNotifications: [ScheduledBusNotification] = []
     @Published private(set) var permissionStatus: BusNotificationPermission = .notDetermined
 

@@ -218,6 +218,16 @@ ENTRIES = [
     ('countdown.minutes', 'あと%d分', '%d min left', '还有%d分钟', ['Int']),
 
     # ---- Live Activity ----
+    ('busControl.busy', '操作を処理しています。', 'Processing request.', '正在处理。', []),
+    ('busControl.choose', '乗るバスを選ぶ', 'Choose a bus', '选择班次', []),
+    ('busControl.quick', '次の便を開始・終了', 'Start or stop next bus', '开始或结束下一班', []),
+    ('busControl.description', '60分以内の便を選んでLive Activityと出発前の通知を設定します。', 'Choose a bus within an hour for a Live Activity and a departure reminder.', '选择一小时内的班次，开启实时活动和发车提醒。', []),
+    ('busControl.quickHelp', '次の便の表示と通知を開始します。表示中は終了します。', 'Start tracking the next bus with a reminder, or stop tracking.', '开始跟踪下一班并设置提醒，或结束跟踪。', []),
+    ('busControl.empty', 'この経路には60分以内に通知できる便がありません。', 'No buses on this route are available for reminders in the next hour.', '此路线一小时内没有可提醒的班次。', []),
+    ('busControl.stopHelp', 'この操作で追加した通知も取り消します。以前からの通知は残ります。', 'Stopping cancels only the reminder added by this control.', '结束时只取消此控件新增的提醒。', []),
+    ('busControl.stop', '表示を終了', 'Stop tracking', '结束跟踪', []),
+    ('busControl.stopped', 'Live Activityを終了しました。', 'Live Activity ended.', '实时活动已结束。', []),
+    ('busControl.changed', '便が変更されました。もう一度選んでください。', 'This service has changed. Choose again.', '班次已变更，请重新选择。', []),
     ('liveActivity.otherBusShowing', '別の便のLive Activityを表示中です。先に「設定した通知」から表示を終了してください。', 'A Live Activity for another service is showing. Please end it from “Scheduled alerts” first.', '正在显示其他班次的实时活动。请先从“已设置的提醒”结束显示。', []),
     ('liveActivity.notPermitted', 'Live Activityを開始できません。iPhoneの設定で、BusTimeのLive Activityを許可してください。', 'Live Activities cannot start. Please allow Live Activities for BusTime in iPhone Settings.', '无法启动实时活动。请在 iPhone 设置中允许 BusTime 使用实时活动。', []),
     ('liveActivity.alreadyShowing', 'この便はすでにLive Activityで表示中です。', 'This service is already showing as a Live Activity.', '该班次已在实时活动中显示。', []),

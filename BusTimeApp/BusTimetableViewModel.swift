@@ -1252,8 +1252,20 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         trackedBusId != nil
     }
 
-    private func restoreLiveActivity() {
-        guard let activity = Activity<BusActivityAttributes>.activities.first else { return }
+    func restoreLiveActivity() {
+        let activities = Activity<BusActivityAttributes>.activities
+        let currentDate = now()
+        for expired in activities where expired.attributes.startedFromControl == true && expired.attributes.departureDate <= currentDate {
+            Task { await expired.end(nil, dismissalPolicy: .immediate) }
+        }
+        guard let activity = activities.first(where: { $0.attributes.departureDate > currentDate }) ?? activities.first(where: {
+            $0.attributes.startedFromControl != true || $0.attributes.departureDate > currentDate
+        }) else {
+            currentActivity = nil
+            trackedBusId = nil
+            lastActivityRemainingMinutes = nil
+            return
+        }
         currentActivity = activity
         trackedBusId = activity.attributes.busID
         lastActivityRemainingMinutes = activity.content.state.remainingMinutes
@@ -1326,6 +1338,13 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
     
     private func updateLiveActivity(remainingMinutes: Int, isDeparted: Bool) {
+        if isDeparted, let activity = currentActivity, activity.attributes.startedFromControl == true {
+            currentActivity = nil
+            trackedBusId = nil
+            lastActivityRemainingMinutes = nil
+            Task { await activity.end(nil, dismissalPolicy: .immediate) }
+            return
+        }
         self.lastActivityRemainingMinutes = remainingMinutes
         
         Task { @MainActor [weak self] in
