@@ -30,7 +30,8 @@ jobs:
   build:
     name: "Build (${{ matrix.name }})"
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    # iOS 27.0のUIテストはビルド込みで30分を超えることがある。
+    timeout-minutes: 60
 
     strategy:
       fail-fast: false
@@ -334,5 +335,5 @@ jobs:
           echo "⏰ 実行時刻: $(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_STEP_SUMMARY
 
       - name: CI 失敗時にエラーを返す
-        if: needs.build.result == 'failure' || needs.build-widget.result == 'failure'
+        if: always() && (needs.build.result != 'success' || needs.build-widget.result != 'success' || needs.lint.result != 'success')
         run: exit 1
