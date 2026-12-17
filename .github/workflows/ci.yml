@@ -59,6 +59,14 @@ jobs:
           xcodebuild -version
           xcrun simctl list runtimes
 
+      - name: DerivedData キャッシュ
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.DERIVED_DATA }}
+          key: ${{ runner.os }}-${{ runner.arch }}-derived-v2-${{ matrix.version }}-${{ matrix.task }}-${{ hashFiles('BusTimeApp.xcodeproj/project.pbxproj', '**/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-derived-v2-${{ matrix.version }}-${{ matrix.task }}-${{ hashFiles('BusTimeApp.xcodeproj/project.pbxproj', '**/Package.resolved') }}-
+
       - name: "${{ matrix.task }} を実行"
         timeout-minutes: 33
         run: bash Scripts/ci_ios.sh
