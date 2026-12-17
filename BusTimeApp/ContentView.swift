@@ -310,6 +310,7 @@ struct ContentView: View {
       notificationViewModel.refresh()
     }) {
       BusPickerView()
+        .id(busPicker.requestID)
         .presentationBackground(.clear)
     }
     .environment(\.sky, palette)

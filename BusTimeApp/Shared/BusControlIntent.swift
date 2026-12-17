@@ -5,11 +5,18 @@ import Foundation
 struct ChooseBusIntent: LiveActivityIntent {
   static var title: LocalizedStringResource { "busControl.choose" }
 
+  @Parameter(title: "busControl.direction", default: .station) var destination: ControlDestination
+
+  init() {}
+  init(destination: ControlDestination) { self.destination = destination }
+
   static var supportedModes: IntentModes { .foreground(.immediate) }
 
   @MainActor
   func perform() async throws -> some IntentResult {
     #if !BUS_WIDGET
+    BusPickerState.shared.route = destination.route
+    BusPickerState.shared.requestID = UUID()
     BusPickerState.shared.isPresented = true
     #endif
     return .result()

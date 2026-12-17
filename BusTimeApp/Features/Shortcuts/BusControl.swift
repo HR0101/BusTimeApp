@@ -1,12 +1,11 @@
 import ActivityKit
-import CoreLocation
 import Foundation
 import UserNotifications
 
 extension BusSchedule.UpcomingBus {
-  func lead(at now: Date) -> Int? {
+  func lead(at now: Date, forPicker: Bool = false) -> Int? {
     let seconds = departureDate.timeIntervalSince(now)
-    guard seconds > 60, seconds <= 3600 else { return nil }
+    guard seconds > 60, (forPicker ? seconds < 8 * 3600 : seconds <= 3600) else { return nil }
     return seconds > 300 ? 5 : 1
   }
 }
@@ -22,10 +21,11 @@ enum BusControl {
     let cache = TimetableCacheStore.shared?.load() ?? TimetableCacheStore.standard.load()
     guard let snapshot = cache?.snapshots[route.timetableID] else { return nil }
     let departures = BusSchedule.upcomingDepartures(
-      on: route, from: now, limit: 5, snapshot: snapshot
+      on: route, from: now, limit: includeImminent ? 2 : .max,
+      before: now.addingTimeInterval(8 * 3600), snapshot: snapshot
     )
     if includeImminent { return departures }
-    return Array(departures.filter { $0.lead(at: now) != nil }.prefix(3))
+    return departures.filter { $0.lead(at: now, forPicker: true) != nil }
   }
 
   // 発車直前の便も順番に含める。「次の次」が3本目にずれないようにする。
@@ -33,20 +33,6 @@ enum BusControl {
     guard departures.indices.contains(preset.index) else { return nil }
     let trip = departures[preset.index]
     return trip.lead(at: now) == nil ? nil : trip
-  }
-
-  static func route(at now: Date) -> BusRoute {
-    if let manual = SharedAppData.manualRoute { return manual }
-    let manager = CLLocationManager()
-    if [.authorizedAlways, .authorizedWhenInUse].contains(manager.authorizationStatus),
-       let fix = manager.location, (0...150).contains(fix.horizontalAccuracy),
-       abs(fix.timestamp.timeIntervalSince(now)) <= 120,
-       let nearest = BusSchedule.nearestStop(to: fix) {
-      let routes = BusRoute.allCases.filter { $0.origin == nearest }
-      return routes.first { $0.destination == SharedAppData.preferredPartnerStop }
-        ?? routes.first { $0.destination == .mansion } ?? .mansionToStation
-    }
-    return ShortcutRouteResolver.automaticRoute(at: now)
   }
 
   static func run(
@@ -99,7 +85,7 @@ enum BusControl {
       return L10n.BusControl.changed
     }
     let start = Date()
-    guard choices.contains(trip), let lead = trip.lead(at: start) else {
+    guard choices.contains(trip), let lead = trip.lead(at: start, forPicker: preset == nil) else {
       return L10n.BusControl.changed
     }
     let bus = trip.bus

@@ -76,19 +76,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a bus within an hour for a Live Activity and a departure reminder."
+            "value": "Set a destination and choose a bus each time you tap."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "60分以内の便を選んでLive Activityと出発前の通知を設定します。"
+            "value": "行き先を設定し、タップするたびに乗る便を選べます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择一小时内的班次，开启实时活动和发车提醒。"
+            "value": "设置目的地，每次轻点时选择班次。"
           }
         }
       }
@@ -122,19 +122,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No buses on this route are available for reminders in the next hour."
+            "value": "No buses depart in more than a minute and less than eight hours."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "この経路には60分以内に通知できる便がありません。"
+            "value": "発車まで1分超・8時間未満の便がありません。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此路线一小时内没有可提醒的班次。"
+            "value": "没有距发车超过1分钟且不足8小时的班次。"
           }
         }
       }
@@ -181,6 +181,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "回公寓"
+          }
+        }
+      }
+    },
+    "busControl.more": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show later buses"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "さらに先の便を見る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看更多班次"
           }
         }
       }

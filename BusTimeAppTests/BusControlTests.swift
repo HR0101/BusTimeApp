@@ -12,6 +12,13 @@ struct BusControlTests {
         #expect(trip.lead(at: now) == lead)
     }
 
+    @Test(arguments: [(60, nil), (61, 1), (300, 1), (301, 5), (3601, 5), (28799, 5), (28800, nil)] as [(Int, Int?)])
+    func pickerReminderWindow(seconds: Int, lead: Int?) {
+        let bus = Bus(departure: "10:10", arrival: "10:18", originName: "A", destinationName: "B")
+        let trip = BusSchedule.UpcomingBus(bus: bus, departureDate: now.addingTimeInterval(Double(seconds)))
+        #expect(trip.lead(at: now, forPicker: true) == lead)
+    }
+
     @MainActor @Test func presetRespectsDirectionAndUnfilteredOrder() {
         #expect(ControlDestination.station.route == .mansionToStation)
         #expect(ControlDestination.mansion.route == .stationToMansion)

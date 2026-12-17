@@ -421,13 +421,15 @@ public enum L10n {
     public static var first: String { String(localized: "busControl.first") }
     /// 次の次の便
     public static var second: String { String(localized: "busControl.second") }
-    /// 60分以内の便を選んでLive Activityと出発前の通知を設定します。
+    /// 行き先を設定し、タップするたびに乗る便を選べます。
     public static var description: String { String(localized: "busControl.description") }
+    /// さらに先の便を見る
+    public static var more: String { String(localized: "busControl.more") }
     /// 行き先と乗る便を設定し、タップでLive Activityと通知を開始します。
     public static var quickHelp: String { String(localized: "busControl.quickHelp") }
     /// 指定した便を開始できません。発車まで1分を超え、60分以内の便が対象です。
     public static var presetUnavailable: String { String(localized: "busControl.presetUnavailable") }
-    /// この経路には60分以内に通知できる便がありません。
+    /// 発車まで1分超・8時間未満の便がありません。
     public static var empty: String { String(localized: "busControl.empty") }
     /// この操作で追加した通知も取り消します。以前からの通知は残ります。
     public static var stopHelp: String { String(localized: "busControl.stopHelp") }

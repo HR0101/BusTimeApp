@@ -147,6 +147,7 @@ enum BusSchedule {
     on route: BusRoute,
     from now: Date,
     limit: Int,
+    before cutoff: Date? = nil,
     calendar: Calendar = AppCalendar.japan,
     snapshot: TimetableSnapshot? = nil
   ) -> [UpcomingBus] {
@@ -160,6 +161,7 @@ enum BusSchedule {
           guard let date = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
             for: bus.departure, from: day, calendar: calendar
           ), date > now else { continue }
+          if let cutoff, date >= cutoff { return departures }
           departures.append(UpcomingBus(bus: bus, departureDate: date))
           if departures.count == limit { return departures }
         }
@@ -175,6 +177,7 @@ enum BusSchedule {
         ) else {
           return nil
         }
+        if let cutoff, date >= cutoff { return nil }
         return UpcomingBus(bus: bus, departureDate: date)
       }
       .sorted { $0.departureDate < $1.departureDate }

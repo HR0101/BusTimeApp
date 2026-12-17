@@ -12,15 +12,25 @@ struct BusTimeWidgetBundle: WidgetBundle {
     }
 }
 
+struct BusPickerConfiguration: ControlConfigurationIntent {
+    static var title: LocalizedStringResource { "busControl.choose" }
+    @Parameter(title: "busControl.direction", default: .station) var destination: ControlDestination
+}
+
 struct BusPickerControl: ControlWidget {
     var body: some ControlWidgetConfiguration {
-        StaticControlConfiguration(kind: "com.hara.BusTimeApp.choose") {
-            ControlWidgetButton(action: ChooseBusIntent()) {
-                Label("busControl.choose", systemImage: "bus.fill")
+        AppIntentControlConfiguration(kind: "com.hara.BusTimeApp.choose", intent: BusPickerConfiguration.self) { preset in
+            ControlWidgetButton(action: ChooseBusIntent(destination: preset.destination)) {
+                Label {
+                    Text(verbatim: preset.destination == .station ? L10n.BusControl.station : L10n.BusControl.mansion)
+                } icon: {
+                    Image(systemName: preset.destination == .station ? "tram.circle.fill" : "house.circle.fill")
+                }
             }
         }
         .displayName("busControl.choose")
         .description("busControl.description")
+        .promptsForUserConfiguration()
     }
 }
 

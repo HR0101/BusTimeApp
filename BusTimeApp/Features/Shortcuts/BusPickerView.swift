@@ -5,13 +5,17 @@ import Combine
 @MainActor
 final class BusPickerState: ObservableObject {
   static let shared = BusPickerState()
+  @Published var requestID = UUID()
+  @Published var route: BusRoute = .mansionToStation
   @Published var isPresented = false
 }
 
 struct BusPickerView: View {
   @Environment(\.dismiss) private var dismiss
   @Environment(\.dynamicTypeSize) private var size
-  @State private var route = BusControl.route(at: AppDate.now())
+  @ObservedObject private var picker = BusPickerState.shared
+  @State private var expanded = false
+  private var route: BusRoute { picker.route }
   @State private var message: String?
   @State private var working = false
 
@@ -36,7 +40,7 @@ struct BusPickerView: View {
           } else if working {
             ProgressView().frame(maxWidth: .infinity)
           } else {
-            TimelineView(.everyMinute) { _ in
+            TimelineView(.everyMinute) { tick in
               if let live = Activity<BusActivityAttributes>.activities.first(where: { $0.attributes.departureDate > Date() }) {
                 Text(live.attributes.routeName).font(.subheadline.bold())
                 Text(live.attributes.busDepartureTime).font(.largeTitle.bold().monospacedDigit())
@@ -44,7 +48,7 @@ struct BusPickerView: View {
                 Button(L10n.BusControl.stop, role: .destructive) { run(stopping: live.id) }
                   .buttonStyle(.bordered)
               } else {
-                choices
+                choices(at: tick.date)
               }
             }
           }
@@ -58,13 +62,12 @@ struct BusPickerView: View {
     }
   }
 
-  private var choices: some View {
-    let now = AppDate.now()
+  private func choices(at now: Date) -> some View {
     let candidates = BusControl.candidates(route, at: now)
     let trips = candidates ?? []
     return VStack(alignment: .leading, spacing: 10) {
       Menu {
-        Picker(L10n.BusControl.choose, selection: $route) {
+        Picker(L10n.BusControl.choose, selection: $picker.route) {
           ForEach(BusRoute.allCases, id: \.self) { Text($0.rawValue).tag($0) }
         }
       } label: {
@@ -74,17 +77,26 @@ struct BusPickerView: View {
         }.frame(minHeight: 44)
       }
       if trips.isEmpty { Text(candidates == nil ? L10n.Sync.openAppToSync : L10n.BusControl.empty) }
-      ForEach(trips) { trip in
-        let lead = NotificationViewModel.shared.notification(for: trip.bus)?.minutesBefore ?? trip.lead(at: now) ?? 1
+      ForEach(trips.prefix(expanded ? trips.count : 5)) { trip in
+        let lead = NotificationViewModel.shared.notification(for: trip.bus)?.minutesBefore ?? trip.lead(at: now, forPicker: true) ?? 1
         Button { run(trip, lead: lead) } label: {
           DynamicTypeStack(spacing: 8) {
             DynamicTypeStack(spacing: 6) {
-              Text(trip.departure).font(.title2.bold())
+              VStack(alignment: .leading, spacing: 2) {
+                if !AppCalendar.japan.isDate(trip.departureDate, inSameDayAs: now) {
+                  Text(L10n.When.tomorrow).font(.caption.bold())
+                }
+                Text(trip.departure).font(.title2.bold())
+              }
               Image(systemName: size.isAccessibilitySize ? "arrow.down" : "arrow.right").font(.caption)
               Text(trip.arrival).font(.headline)
             }.monospacedDigit()
             if !size.isAccessibilitySize { Spacer(minLength: 0) }
-            Label(L10n.Options.minutesBefore(lead), systemImage: "bell.fill").font(.caption.bold())
+            VStack(alignment: size.isAccessibilitySize ? .leading : .trailing, spacing: 4) {
+              Text(remaining(trip.departureDate, from: now)).font(.subheadline.bold())
+              Label(L10n.Options.minutesBefore(lead), systemImage: "bell.fill")
+                .font(.caption).opacity(0.85)
+            }
           }
           .frame(maxWidth: .infinity, alignment: .leading)
           .padding(14)
@@ -93,11 +105,26 @@ struct BusPickerView: View {
                       in: RoundedRectangle(cornerRadius: 16))
         }.buttonStyle(.plain)
       }
+      if !expanded && trips.count > 5 {
+        Button { expanded = true } label: {
+          Label(L10n.BusControl.more, systemImage: "chevron.down")
+            .font(.subheadline.bold()).frame(maxWidth: .infinity, minHeight: 44)
+        }
+      }
     }
+    .onChange(of: route) { expanded = false }
+  }
+
+  private func remaining(_ date: Date, from now: Date) -> String {
+    let minutes = Int(ceil(date.timeIntervalSince(now) / 60))
+    if minutes < 60 { return L10n.Countdown.minutes(minutes) }
+    if minutes % 60 == 0 { return L10n.Countdown.hours(minutes / 60) }
+    return L10n.Countdown.hoursMinutes(minutes / 60, minutes % 60)
   }
 
   private func run(_ trip: BusSchedule.UpcomingBus? = nil, lead: Int? = nil, stopping: String? = nil) {
     guard !working else { return }
+    let route = picker.route
     working = true
     Task {
       defer { working = false }
