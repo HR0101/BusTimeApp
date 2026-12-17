@@ -6767,19 +6767,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose the stops again on the Home tab"
+            "value": "Choose the stops again in the route card above"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ホームタブで出発地と目的地を選び直してください"
+            "value": "上の経路カードで出発地と目的地を選び直してください"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "请在首页标签页重新选择出发地和目的地"
+            "value": "请在上方路线卡片中重新选择出发地和目的地"
           }
         }
       }
@@ -6945,29 +6945,6 @@
         }
       }
     },
-    "timetable.routeHint": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Change the route on Home"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "経路はホームで変更できます"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "可在首页更改路线"
-          }
-        }
-      }
-    },
     "timetable.serviceCount": {
       "extractionState": "manual",
       "localizations": {
@@ -7049,6 +7026,236 @@
         }
       }
     },
+    "tripKind.all": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "All"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "すべて"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "全部"
+          }
+        }
+      }
+    },
+    "tripKind.direct": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Direct"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直行"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "直达"
+          }
+        }
+      }
+    },
+    "tripKind.duration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d min"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所要%d分"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "用时%d分钟"
+          }
+        }
+      }
+    },
+    "tripKind.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matching buses. Select All to see other services."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "条件に合う便がありません。「すべて」でほかの便を確認できます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "没有符合条件的班次。请选择“全部”查看其他班次。"
+          }
+        }
+      }
+    },
+    "tripKind.extra": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "+%d min vs fastest direct bus"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "最短の直行便より＋%d分"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "比最快直达车多%d分钟"
+          }
+        }
+      }
+    },
+    "tripKind.label": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Service type"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示する便の種類"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "班次类型"
+          }
+        }
+      }
+    },
+    "tripKind.shopping": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Shopping"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "お買い物便"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "购物班车"
+          }
+        }
+      }
+    },
+    "tripKind.via": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Via Yokado"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ヨーカドー経由"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经由伊藤洋华堂"
+          }
+        }
+      }
+    },
+    "tutorial.alerts": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose 5, 10 or 15 minutes before departure. Check alerts with the bell at the top of Home."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "出発の5・10・15分前から選べます。予約の確認はホーム右上のベルから。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选择提前5、10或15分钟提醒。轻点首页右上角的铃铛查看提醒。"
+          }
+        }
+      }
+    },
+    "tutorial.bell": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Review or cancel scheduled alerts."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "予約した通知を確認したり、取り消したりできます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看或取消已设提醒。"
+          }
+        }
+      }
+    },
     "tutorial.closeAccessibility": {
       "extractionState": "manual",
       "localizations": {
@@ -7068,6 +7275,75 @@
           "stringUnit": {
             "state": "translated",
             "value": "关闭使用说明"
+          }
+        }
+      }
+    },
+    "tutorial.filter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Between the station and Columbus City, use the filter next to Now for direct or shopping buses. Choose All to clear it."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "駅とマンションの間では「今に戻る」の隣で直行・お買い物便を絞り込めます。「すべて」で解除します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "车站与公寓之间可用“回到现在”旁的按钮筛选直达或购物班车。选择“全部”取消筛选。"
+          }
+        }
+      }
+    },
+    "tutorial.gear": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Find appearance, alert settings and support here."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "表示や通知の設定、お問い合わせはこちらです。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在这里调整显示和通知设置，或联系我们。"
+          }
+        }
+      }
+    },
+    "tutorial.help": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open this guide again at any time."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この使い方をいつでも見直せます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随时重新查看本指南。"
           }
         }
       }
@@ -7101,19 +7377,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "See scheduled departures around Columbus City and how long until each bus leaves."
+            "value": "Tap a stop to change it. Use the up and down arrows to reverse your route."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "コロンブスシティ周辺のバスの出発予定時刻と、出発までの残り時間を確認できます。"
+            "value": "停留所名をタップして出発地と目的地を選びます。帰りは右の上下矢印で入れ替えられます。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "查看哥伦布城周边巴士的计划发车时间和发车前的剩余时间。"
+            "value": "轻点站名选择起点和终点。返程时，轻点上下箭头交换两站。"
           }
         }
       }
@@ -7124,19 +7400,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "How long until the next bus?"
+            "value": "Choose your route"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "次のバスまで、あと何分？"
+            "value": "行き先を選ぶ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "下一班车还有几分钟？"
+            "value": "选择路线"
           }
         }
       }
@@ -7147,19 +7423,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choose a route and a time to find your next bus."
+            "value": "Choose a date, select Depart or Arrive, then tap the time."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ルートと時刻を選んで、次のバスを見つけましょう。"
+            "value": "日付を選び、「出発」か「到着」を選んで、大きな時刻をタップします。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "选择路线和时间，找到下一班车。"
+            "value": "选择日期和出发或到达时间，再轻点时间。"
           }
         }
       }
@@ -7170,19 +7446,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Find the next\nservice quickly"
+            "value": "Choose a day and time"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "今すぐ乗れる便を\nすばやく検索"
+            "value": "乗りたい日時を選ぶ"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "快速查找\n现在能乘坐的班次"
+            "value": "选择日期和时间"
           }
         }
       }
@@ -7193,19 +7469,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Use the bell to set an alert or a Live Activity."
+            "value": "Check both stops and times, then tap the bell button. For another bus, tap its row with a bell."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "ベルから通知やLive Activityを設定できます。"
+            "value": "発着地と時刻を確認し、ベルのボタンで通知を設定します。ほかの便はベルのある行をタップします。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "可通过铃铛设置提醒或实时活动。"
+            "value": "确认起终点和出发、到达时间后，轻点铃铛按钮。其他班次请轻点带铃铛的行。"
           }
         }
       }
@@ -7216,19 +7492,88 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A gentle nudge\nso you don't miss it"
+            "value": "Get a departure reminder"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "乗り遅れを\nそっと防止"
+            "value": "出発前に通知を受け取る"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "轻声提醒\n避免错过"
+            "value": "接收发车提醒"
+          }
+        }
+      }
+    },
+    "tutorial.practice": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try it here. Your settings won’t change."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ここで試せます。設定は変わりません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可在此试用，不会更改设置。"
+          }
+        }
+      }
+    },
+    "tutorial.reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Search again from the current time today."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日の現在時刻から探し直します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "从今天的当前时间重新查找。"
+          }
+        }
+      }
+    },
+    "tutorial.sample": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Example bus. No alert will be scheduled."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "練習用の便です。通知は登録されません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "示例班次，不会设置实际提醒。"
           }
         }
       }
@@ -7275,6 +7620,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "开始使用"
+          }
+        }
+      }
+    },
+    "tutorial.timetable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use the same route card in Timetable. Changes also apply to Home."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「時刻表」でも同じカードで経路を変えられます。選んだ経路はホームにも反映されます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在“时刻表”中也可以用相同的卡片更改路线，首页会同步更新。"
+          }
+        }
+      }
+    },
+    "tutorial.toolbar": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Try the top buttons, from left to right: alerts, settings and help."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右上は左から、通知一覧・設定・使い方です。押して試せます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "右上角从左到右是提醒、设置和使用说明。轻点试试。"
           }
         }
       }
@@ -7722,19 +8113,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Arrival"
+            "value": "Arrive"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "到着時間"
+            "value": "到着"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "到达时间"
+            "value": "到达"
           }
         }
       }
@@ -7768,19 +8159,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Departure"
+            "value": "Depart"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "出発時間"
+            "value": "出発"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "出发时间"
+            "value": "出发"
           }
         }
       }
