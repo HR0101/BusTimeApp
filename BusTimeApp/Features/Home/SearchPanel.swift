@@ -9,104 +9,104 @@ import SwiftUI
 
 // MARK: - 経路の帯
 
+struct TripFilterControl: View {
+  @Environment(\.accessibilityShowButtonShapes) private var showShapes
+  @Binding var filter: TripFilter
+  @Environment(\.sky) private var sky
+
+  var body: some View {
+    Menu {
+      Picker(L10n.TripKind.label, selection: $filter) {
+        ForEach(TripFilter.allCases, id: \.self) { kind in
+          Text(kind.title).tag(kind)
+        }
+      }.pickerStyle(.inline)
+    } label: {
+      HStack(spacing: 4) {
+        Image(systemName: filter == .all ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+          .font(.title3)
+        if filter != .all {
+          Text(filter.title).font(.caption.bold()).fixedSize(horizontal: false, vertical: true)
+        }
+      }
+      .foregroundStyle(sky.accentReadable)
+      .frame(minWidth: 44, minHeight: 44)
+      .contentShape(Rectangle())
+      .overlay {
+        if showShapes { RoundedRectangle(cornerRadius: 12).stroke(sky.inkSecondary) }
+      }
+    }
+    .accessibilityLabel(L10n.TripKind.label)
+    .accessibilityValue(filter.title)
+    .accessibilityIdentifier("trip-filter")
+  }
+}
+
 /// 現在の経路を示し、その場で変更できる帯です。
-struct RouteHeaderCard: View {
+struct RouteSelectionRow: View {
   @Environment(\.sky) private var sky
   @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-  /// iPhoneの「ボタンの形」設定です。
-  @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
-
-  @ObservedObject var viewModel: HomeViewModel
-  let locationAction: () -> Void
+  let selectedOrigin: BusStop
+  let selectedDestination: BusStop
+  let availableOrigins: [BusStop]
+  let availableDestinations: [BusStop]
+  let selectOrigin: (BusStop) -> Void
+  let selectDestination: (BusStop) -> Void
+  let canSwapEndpoints: Bool
+  let swapEndpoints: () -> Void
 
   /// 停留所名の基準サイズです。画面の主役の次に目立つ大きさにします。
   private let stopNameSize: CGFloat = 17
 
   var body: some View {
-    VStack(alignment: .leading, spacing: 6) {
-      routeRow
-        // 停留所名が変わるときはアニメーションを付けません。
-        // 動かすと、古い名前と新しい名前が重なったまま枠の幅や矢印の位置も動くため、
-        // 切り替えた直後の一瞬だけ文字が欠けたり重なったりして見えます。
-        .animation(nil, value: viewModel.selectedOrigin)
-        .animation(nil, value: viewModel.selectedDestination)
-
-      decisionRow
-
-      if !viewModel.hasTimetableData, let message = viewModel.routeAvailabilityMessage {
-        SkyNoticeRow(
-          message: message,
-          systemImage: "exclamationmark.circle.fill",
-          isWarning: true
-        )
-      }
-
-      if viewModel.isLocationPermissionDenied {
-        SkyNoticeRow(
-          message: L10n.Route.locationPermissionDenied,
-          systemImage: "location.slash.fill",
-          isWarning: true
-        )
-      }
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard(padding: 12)
-  }
-
-  /// 出発地と目的地を並べる行です。
-  ///
-  /// 幅を測って並びを切り替えると、停留所名が変わった直後の一瞬だけ
-  /// 前の幅のまま描かれて文字が見切れます。そのため測り直しには頼らず、
-  /// 文字サイズだけで縦横を決め、収まらない分は文字を縮めて合わせます。
-  @ViewBuilder
-  private var routeRow: some View {
-    if dynamicTypeSize.isAccessibilitySize {
-      VStack(alignment: .leading, spacing: 8) {
-        originMenu
-        swapButton
-
-        HStack(spacing: 8) {
-          Image(systemName: "arrow.turn.down.right")
-            .font(.caption.weight(.medium))
-            .foregroundStyle(sky.inkSecondary)
+    HStack(spacing: 8) {
+      VStack(spacing: 0) {
+        HStack(spacing: 10) {
+          Image(systemName: "circle.circle.fill")
+            .foregroundStyle(sky.accentReadable)
+            .frame(width: 20)
+            .accessibilityHidden(true)
+          originMenu
+        }
+        Divider().padding(.leading, 30)
+          .overlay(alignment: .leading) {
+            VStack(spacing: 3) {
+              ForEach(0..<3, id: \.self) { _ in
+                Circle().fill(sky.inkSecondary).frame(width: 3, height: 3)
+              }
+            }
+            .frame(width: 20)
+            .accessibilityHidden(true)
+          }
+        HStack(spacing: 10) {
+          Image(systemName: "mappin.circle.fill")
+            .foregroundStyle(.red)
+            .frame(width: 20)
+            .accessibilityHidden(true)
           destinationMenu
         }
       }
-    } else {
-      // 出発地と目的地の枠は、名前によらず同じ幅で固定されています。
-      // そのため矢印も入れ替えボタンも常に同じ位置に置かれます。
-      HStack(spacing: 4) {
-        originMenu
-        arrowIcon
-        destinationMenu
-        Spacer(minLength: 0)
-        swapButton
-      }
+      .font(.title3)
+      swapButton
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
-  }
-
-  private var arrowIcon: some View {
-    Image(systemName: "arrow.right")
-      .dynamicFont(size: 13, relativeTo: .headline, weight: .medium)
-      .foregroundStyle(sky.inkSecondary)
-      .accessibilityHidden(true)
   }
 
   private var originMenu: some View {
     endpointMenu(
       title: L10n.Route.originLabel,
-      selected: viewModel.selectedOrigin,
-      options: viewModel.availableOrigins,
-      action: viewModel.selectOrigin
+      selected: selectedOrigin,
+      options: availableOrigins,
+      action: selectOrigin
     )
   }
 
   private var destinationMenu: some View {
     endpointMenu(
       title: L10n.Route.destinationLabel,
-      selected: viewModel.selectedDestination,
-      options: viewModel.availableDestinations,
-      action: viewModel.selectDestination
+      selected: selectedDestination,
+      options: availableDestinations,
+      action: selectDestination
     )
   }
 
@@ -131,31 +131,21 @@ struct RouteHeaderCard: View {
       }
     } label: {
       HStack(spacing: 4) {
-        ZStack(alignment: .leading) {
-          // 最も長い停留所名を見えない下敷きとして重ね、枠の幅を固定します。
-          // 選んでいる名前の長さで幅が決まると、入れ替えたときに
-          // 矢印やボタンだけでなく文字の位置まで動いてしまいます。
-          ForEach(HomeViewModel.Stop.allCases) { stop in
-            stopNameText(stop.rawValue)
-              .hidden()
-          }
-
-          stopNameText(selected.rawValue)
-        }
-        .accessibilityHidden(true)
-
+        stopNameText(selected.rawValue)
+          .multilineTextAlignment(.leading)
+          .frame(maxWidth: .infinity, alignment: .leading)
         Image(systemName: "chevron.down")
-          .font(.caption2.weight(.medium))
+          .font(.system(size: 12, weight: .medium))
           .foregroundStyle(sky.inkSecondary)
       }
       .frame(minHeight: SkyMetrics.minimumTapSize)
+      .contentShape(Rectangle())
     }
     .disabled(options.isEmpty)
     .accessibilityLabel(L10n.Route.stopAccessibility(title, selected.rawValue))
     .accessibilityHint(L10n.Route.menuHint)
   }
 
-  /// 停留所名を表す文字です。幅を測る下敷きと実際の表示で同じ体裁を使います。
   private func stopNameText(_ name: String) -> some View {
     Text(name)
       .dynamicFont(
@@ -174,22 +164,73 @@ struct RouteHeaderCard: View {
     Button {
       // 向きが入れ替わったことが一瞬で終わるので、手応えを添えます。
       SkyHaptics.tap()
-      viewModel.swapEndpoints()
+      swapEndpoints()
     } label: {
-      Image(systemName: "arrow.left.arrow.right")
+      Image(systemName: "arrow.up.arrow.down")
         .dynamicFont(size: 16, relativeTo: .body, weight: .medium)
         // 強調色は主要な操作のために取っておき、入れ替えは文字と同じ色で示します。
-        .foregroundStyle(viewModel.canSwapEndpoints ? sky.inkSecondary : sky.inkFaint)
+        .foregroundStyle(canSwapEndpoints ? sky.inkSecondary : sky.inkFaint)
         .scaledTapTarget()
+        .background(sky.ink.opacity(0.065), in: Circle())
     }
     .buttonStyle(SkyPressStyle())
-    .disabled(!viewModel.canSwapEndpoints)
+    .disabled(!canSwapEndpoints)
     .accessibilityLabel(L10n.Route.swapLabel)
     .accessibilityHint(
-      viewModel.canSwapEndpoints
+      canSwapEndpoints
         ? L10n.Route.swapHintAvailable
         : L10n.Route.swapHintUnavailable
     )
+  }
+}
+
+struct RouteHeaderCard: View {
+  @Environment(\.sky) private var sky
+  /// iPhoneの「ボタンの形」設定です。
+  @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
+
+  @ObservedObject var viewModel: HomeViewModel
+  let locationAction: () -> Void
+  var showsLocationDetails = true
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 6) {
+      RouteSelectionRow(
+        selectedOrigin: viewModel.selectedOrigin,
+        selectedDestination: viewModel.selectedDestination,
+        availableOrigins: viewModel.availableOrigins,
+        availableDestinations: viewModel.availableDestinations,
+        selectOrigin: viewModel.selectOrigin,
+        selectDestination: viewModel.selectDestination,
+        canSwapEndpoints: viewModel.canSwapEndpoints,
+        swapEndpoints: viewModel.swapEndpoints
+      )
+        // 停留所名が変わるときはアニメーションを付けません。
+        // 動かすと、古い名前と新しい名前が重なったまま枠の幅や矢印の位置も動くため、
+        // 切り替えた直後の一瞬だけ文字が欠けたり重なったりして見えます。
+        .animation(nil, value: viewModel.selectedOrigin)
+        .animation(nil, value: viewModel.selectedDestination)
+
+      if showsLocationDetails { decisionRow }
+
+      if !viewModel.hasTimetableData, let message = viewModel.routeAvailabilityMessage {
+        SkyNoticeRow(
+          message: message,
+          systemImage: "exclamationmark.circle.fill",
+          isWarning: true
+        )
+      }
+
+      if showsLocationDetails && viewModel.isLocationPermissionDenied {
+        SkyNoticeRow(
+          message: L10n.Route.locationPermissionDenied,
+          systemImage: "location.slash.fill",
+          isWarning: true
+        )
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .skyCard(padding: 12)
   }
 
   /// 経路がどう決まったかを示す行です。自動で決まっていないときだけ、
@@ -208,7 +249,7 @@ struct RouteHeaderCard: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
 
-      if viewModel.isLocationPermissionDenied {
+      if showsLocationDetails && viewModel.isLocationPermissionDenied {
         locationButton(L10n.Route.openLocationSettings, systemImage: "gear", action: viewModel.openAppSettings)
       } else if viewModel.routeDecision != .automatic {
         locationButton(L10n.Route.useCurrentLocation, systemImage: "location", action: locationAction)
@@ -247,6 +288,7 @@ struct RouteHeaderCard: View {
 /// 結果より上に置くことで、変えた場所と変わる場所が同じ視界に入ります。
 struct ServiceDayTimeCard: View {
   @Binding var search: HomeTripSearch
+  let tripFilter: Binding<TripFilter>?
   let now: Date
   @State private var showsTimePicker = false
   @Environment(\.locale) private var locale
@@ -269,6 +311,7 @@ struct ServiceDayTimeCard: View {
         Button(L10n.When.reset, systemImage: "clock.arrow.circlepath") {
           search = HomeTripSearch()
         }.font(.subheadline).foregroundStyle(sky.accentReadable).frame(minHeight: 44)
+        if let tripFilter { TripFilterControl(filter: tripFilter) }
       }
       ScrollViewReader { proxy in
         ScrollView(.horizontal) {
@@ -283,18 +326,6 @@ struct ServiceDayTimeCard: View {
           proxy.scrollTo(date, anchor: .center)
         }
       }
-      DynamicTypeStack(spacing: SkySegmentTrackMetrics.inset) {
-        ForEach(HomeViewModel.SearchType.allCases, id: \.self) { type in
-          SkyChip(title: type.shortTitle, isSelected: search.type == type) {
-            search.type = type
-            if search.time == nil && type == .arrival {
-              let deadline = now.addingTimeInterval(1800)
-              search.time = deadline
-              search.day = calendar.startOfDay(for: deadline)
-            }
-          }
-        }
-      }.skySegmentTrack()
       timePicker
     }
     .foregroundStyle(sky.ink)
@@ -347,28 +378,22 @@ struct ServiceDayTimeCard: View {
   }
 
   private var timePicker: some View {
-    DynamicTypeStack(spacing: 6) {
-      Text(search.type.timeTitle)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
-        .foregroundStyle(sky.inkSecondary)
-        .fixedSize(horizontal: false, vertical: true)
-
-      // ラベル文字列は渡したうえで隠します。見た目は上の見出しが担い、
-      // VoiceOverには何の時刻なのかが伝わるようにするためです。
+    DynamicTypeStack(spacing: 12) {
       Button {
         showsTimePicker = true
       } label: {
-        Text(TimeDisplayFormatter.string(from: selected, locale: locale))
-          .font(.body)
-          .monospacedDigit()
-          .foregroundStyle(sky.ink)
-          .padding(.horizontal, 12)
-          .frame(minHeight: SkyMetrics.minimumTapSize)
-          .background(
-            RoundedRectangle(cornerRadius: SkyMetrics.controlRadius, style: .continuous)
-              .fill(sky.surfaceOpaque)
-          )
+        HStack(spacing: 6) {
+          Text(TimeDisplayFormatter.string(from: selected, locale: locale))
+            .font(.system(.largeTitle, design: .rounded, weight: .bold))
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.65)
+          Image(systemName: "chevron.down")
+            .font(.subheadline.bold())
+            .foregroundStyle(sky.accentReadable)
+        }
+        .frame(minHeight: SkyMetrics.minimumTapSize)
+        .contentShape(Rectangle())
       }
       .buttonStyle(SkyPressStyle())
       .accessibilityLabel(search.type.timeTitle)
@@ -395,7 +420,39 @@ struct ServiceDayTimeCard: View {
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
       }
+
+      ViewThatFits(in: .horizontal) {
+        HStack(spacing: 0) { searchTypeButtons }
+        VStack(spacing: 4) { searchTypeButtons }
+      }
+      .padding(3)
+      .background(sky.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 26))
     }
   }
 
+  private var searchTypeButtons: some View {
+    ForEach(HomeViewModel.SearchType.allCases, id: \.self) { type in
+      let active = search.type == type
+      Button {
+        SkyHaptics.tap()
+        search.type = type
+        if search.time == nil && type == .arrival {
+          let deadline = now.addingTimeInterval(1800)
+          search.time = deadline
+          search.day = calendar.startOfDay(for: deadline)
+        }
+      } label: {
+        Text(type.shortTitle)
+          .font(.body.weight(active ? .bold : .medium))
+          .foregroundStyle(active ? sky.accentInk : sky.inkSecondary)
+          .padding(.horizontal, 5)
+          .fixedSize(horizontal: false, vertical: true)
+          .frame(maxWidth: .infinity, minHeight: SkyMetrics.minimumTapSize)
+          .background(active ? sky.accent : Color.clear, in: Capsule())
+          .contentShape(Rectangle())
+      }
+      .buttonStyle(SkyPressStyle())
+      .accessibilityAddTraits(active ? .isSelected : [])
+    }
+  }
 }

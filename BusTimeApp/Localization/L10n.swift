@@ -11,6 +11,29 @@ import Foundation
 ///
 /// このファイルは Scripts/generate_l10n.py が作ります。直接編集しないでください。
 public enum L10n {
+  public enum TripKind {
+    /// 表示する便の種類
+    public static var label: String { String(localized: "tripKind.label") }
+    /// すべて
+    public static var all: String { String(localized: "tripKind.all") }
+    /// 直行
+    public static var direct: String { String(localized: "tripKind.direct") }
+    /// お買い物便
+    public static var shopping: String { String(localized: "tripKind.shopping") }
+    /// ヨーカドー経由
+    public static var via: String { String(localized: "tripKind.via") }
+    /// 所要%d分
+    public static func duration(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "tripKind.duration"), arg0)
+    }
+    /// 最短の直行便より＋%d分
+    public static func extra(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "tripKind.extra"), arg0)
+    }
+    /// 条件に合う便がありません。「すべて」でほかの便を確認できます。
+    public static var empty: String { String(localized: "tripKind.empty") }
+  }
+
   public enum When {
     /// 明日
     public static var tomorrow: String { String(localized: "when.tomorrow") }
@@ -44,9 +67,9 @@ public enum L10n {
     public static var serviceDayToday: String { String(localized: "when.serviceDayToday") }
     /// 他の平日
     public static var serviceDayOtherWeekday: String { String(localized: "when.serviceDayOtherWeekday") }
-    /// 出発時間
+    /// 出発
     public static var searchTypeDeparture: String { String(localized: "when.searchTypeDeparture") }
-    /// 到着時間
+    /// 到着
     public static var searchTypeArrival: String { String(localized: "when.searchTypeArrival") }
     /// 出発する時刻から探す
     public static var searchTypeDepartureFull: String { String(localized: "when.searchTypeDepartureFull") }
@@ -542,14 +565,12 @@ public enum L10n {
     public static var serviceNoticeTitle: String { String(localized: "timetable.serviceNoticeTitle") }
     /// 時刻表がありません
     public static var emptyTitle: String { String(localized: "timetable.emptyTitle") }
-    /// ホームタブで出発地と目的地を選び直してください
+    /// 上の経路カードで出発地と目的地を選び直してください
     public static var emptyMessage: String { String(localized: "timetable.emptyMessage") }
     /// %lld便
     public static func serviceCount(_ arg0: Int) -> String {
       String.localizedStringWithFormat(String(localized: "timetable.serviceCount"), arg0)
     }
-    /// 経路はホームで変更できます
-    public static var routeHint: String { String(localized: "timetable.routeHint") }
     /// 時刻をタップすると通知できます
     public static var notificationHintTitle: String { String(localized: "timetable.notificationHintTitle") }
     /// %lld時台
@@ -662,18 +683,38 @@ public enum L10n {
     public static var start: String { String(localized: "tutorial.start") }
     /// 次へ
     public static var next: String { String(localized: "tutorial.next") }
-    /// 次のバスまで、あと何分？
+    /// 行き先を選ぶ
     public static var page1Title: String { String(localized: "tutorial.page1Title") }
-    /// コロンブスシティ周辺のバスの出発予定時刻と、出発までの残り時間を確認できます。
+    /// 停留所名をタップして出発地と目的地を選びます。帰りは右の上下矢印で入れ替えられます。
     public static var page1Description: String { String(localized: "tutorial.page1Description") }
-    /// 今すぐ乗れる便を\nすばやく検索
+    /// 乗りたい日時を選ぶ
     public static var page2Title: String { String(localized: "tutorial.page2Title") }
-    /// ルートと時刻を選んで、次のバスを見つけましょう。
+    /// 日付を選び、「出発」か「到着」を選んで、大きな時刻をタップします。
     public static var page2Description: String { String(localized: "tutorial.page2Description") }
-    /// 乗り遅れを\nそっと防止
+    /// 出発前に通知を受け取る
     public static var page3Title: String { String(localized: "tutorial.page3Title") }
-    /// ベルから通知やLive Activityを設定できます。
+    /// 発着地と時刻を確認し、ベルのボタンで通知を設定します。ほかの便はベルのある行をタップします。
     public static var page3Description: String { String(localized: "tutorial.page3Description") }
+    /// ここで試せます。設定は変わりません。
+    public static var practice: String { String(localized: "tutorial.practice") }
+    /// 右上は左から、通知一覧・設定・使い方です。押して試せます。
+    public static var toolbar: String { String(localized: "tutorial.toolbar") }
+    /// 予約した通知を確認したり、取り消したりできます。
+    public static var bell: String { String(localized: "tutorial.bell") }
+    /// 表示や通知の設定、お問い合わせはこちらです。
+    public static var gear: String { String(localized: "tutorial.gear") }
+    /// この使い方をいつでも見直せます。
+    public static var help: String { String(localized: "tutorial.help") }
+    /// 駅とマンションの間では「今に戻る」の隣で直行・お買い物便を絞り込めます。「すべて」で解除します。
+    public static var filter: String { String(localized: "tutorial.filter") }
+    /// 今日の現在時刻から探し直します。
+    public static var reset: String { String(localized: "tutorial.reset") }
+    /// 練習用の便です。通知は登録されません。
+    public static var sample: String { String(localized: "tutorial.sample") }
+    /// 出発の5・10・15分前から選べます。予約の確認はホーム右上のベルから。
+    public static var alerts: String { String(localized: "tutorial.alerts") }
+    /// 「時刻表」でも同じカードで経路を変えられます。選んだ経路はホームにも反映されます。
+    public static var timetable: String { String(localized: "tutorial.timetable") }
   }
 
   public enum Weather {

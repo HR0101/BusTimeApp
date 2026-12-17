@@ -29,7 +29,9 @@ struct TimetableTabView: View {
   /// iPhoneの「ボタンの形」設定です。
   @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
 
+  @Environment(\.verticalSizeClass) private var verticalSizeClass
   @State private var didScrollInitially = false
+  @Binding var filter: TripFilter
   @ObservedObject var viewModel: HomeViewModel
   let scheduledBusIDs: Set<String>
   let onSelectBus: (Bus) -> Void
@@ -49,10 +51,6 @@ struct TimetableTabView: View {
   private let rowVerticalPadding: CGFloat = 4
   /// マスの角丸半径です。
   private let cellRadius: CGFloat = SkyMetrics.controlRadius
-  /// 備考のある便に添える点の直径です。
-  /// 小さく淡いと見落とすため、時刻の文字と同じ濃さでしっかり置きます。
-  private let noteMarkerSize: CGFloat = 4
-
   /// 画面左右の余白です。マスの幅を稼ぐため、他の画面より狭くしています。
   private var horizontalPadding: CGFloat {
     dynamicTypeSize.isAccessibilitySize ? SkyMetrics.compactScreenPadding : 16
@@ -64,11 +62,45 @@ struct TimetableTabView: View {
     dynamicTypeSize.isAccessibilitySize ? 4 : 6
   }
 
+  private var visibleBuses: [Bus] {
+    let buses = viewModel.currentFullTimetable
+    return viewModel.selectedRoute.offersTripFilter ? buses.filter(filter.includes) : buses
+  }
+
+  // 現在時刻へ自動スクロールしても経路を変更できるようにする。
+  // 横向きや大きな文字では表の表示領域を優先し、カードも一緒にスクロールする。
+  private var pinsRoute: Bool {
+    !dynamicTypeSize.isAccessibilitySize && verticalSizeClass != .compact
+  }
+
+  private var routeCard: some View {
+    RouteHeaderCard(viewModel: viewModel, locationAction: viewModel.useCurrentLocationForRoute,
+                    showsLocationDetails: false)
+  }
+
   var body: some View {
+    VStack(spacing: 0) {
+      if pinsRoute {
+        VStack(spacing: 8) {
+          routeCard
+          header
+        }
+        .frame(maxWidth: SkyMetrics.contentMaxWidth)
+        .padding(.horizontal, horizontalPadding)
+        .padding(.vertical, 8)
+      }
+      timetable
+    }
+  }
+
+  private var timetable: some View {
     ScrollViewReader { proxy in
       ScrollView(showsIndicators: false) {
         VStack(alignment: .leading, spacing: SkyMetrics.sectionSpacing) {
-          header
+          if !pinsRoute {
+            routeCard
+            header
+          }
           TimetableSyncBanner(viewModel: viewModel)
           // 運休日でも時刻表そのものは見たい情報なので、案内を出したうえで表示します。
           if let holidayMessage = viewModel.holidayMessage {
@@ -80,10 +112,10 @@ struct TimetableTabView: View {
             )
           }
           if viewModel.hasTimetableData {
-            if viewModel.currentFullTimetable.isEmpty {
+            if visibleBuses.isEmpty {
               NoticeCard(
                 title: L10n.Timetable.emptyTitle,
-                message: L10n.Timetable.emptyMessage,
+                message: filter == .all || viewModel.currentFullTimetable.isEmpty ? L10n.Timetable.emptyMessage : L10n.TripKind.empty,
                 systemImage: "bus",
                 isWarning: false
               )
@@ -94,7 +126,7 @@ struct TimetableTabView: View {
           }
         }
         .padding(.horizontal, horizontalPadding)
-        .padding(.top, 8)
+        .padding(.top, pinsRoute ? 0 : 8)
         .padding(.bottom, SkyMetrics.scrollBottomInset)
         // 横に広い画面では、1行が長くなりすぎないところで幅を止めて中央に置きます。
         .frame(maxWidth: SkyMetrics.contentMaxWidth)
@@ -113,47 +145,26 @@ struct TimetableTabView: View {
 
   private var header: some View {
     VStack(alignment: .leading, spacing: 8) {
-      SkySectionLabel(text: L10n.Timetable.title)
-
-      DynamicTypeStack(verticalAlignment: .firstTextBaseline, spacing: 12) {
-        Text(viewModel.selectedRoute.rawValue)
-          .dynamicFont(size: 20, relativeTo: .title3, weight: .semibold, design: .rounded)
-          .foregroundStyle(sky.ink)
-          .fixedSize(horizontal: false, vertical: true)
+      DynamicTypeStack(spacing: 4) {
+        SkySectionLabel(text: L10n.Timetable.title)
           .frame(maxWidth: .infinity, alignment: .leading)
-
-        Text(L10n.Timetable.serviceCount(viewModel.currentFullTimetable.count))
-          .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
-          .monospacedDigit()
+        Text(L10n.Timetable.serviceCount(visibleBuses.count))
+          .font(.footnote.monospacedDigit())
           .foregroundStyle(sky.inkSecondary)
+        if viewModel.selectedRoute.offersTripFilter { TripFilterControl(filter: $filter) }
       }
-
-      VStack(alignment: .leading, spacing: 4) {
-        SkyNoticeRow(
-          message: L10n.Timetable.routeHint,
-          systemImage: "arrow.left.arrow.right"
-        )
-
-        // 通知をまだ使っていない間だけ、操作の仕方を一行で添えます。
-        // 表そのものを押し下げないよう、別のカードにはしません。
-        // 運休日は通知を設定できないため、案内も出しません。
-        if showsNotificationHint {
-          SkyNoticeRow(
-            message: L10n.Timetable.notificationHintTitle,
-            systemImage: "bell"
-          )
-        }
+      if showsNotificationHint {
+        SkyNoticeRow(message: L10n.Timetable.notificationHintTitle, systemImage: "bell")
       }
-      .padding(.top, 4)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard()
+    .skyCard(padding: 12)
   }
 
   /// 通知の操作の仕方を案内するかどうかです。
   /// 1件でも設定されていれば、もう操作を知っているので表示しません。
   private var showsNotificationHint: Bool {
-    !viewModel.currentFullTimetable.isEmpty
+    !visibleBuses.isEmpty
       && scheduledBusIDs.isEmpty
       && !viewModel.isServiceSuspended
   }
@@ -215,6 +226,7 @@ struct TimetableTabView: View {
 
   /// 1便を表す分のマスです。押すとその便の通知を設定できます。
   private func minuteCell(_ bus: Bus) -> some View {
+    let showKind = viewModel.selectedRoute.offersTripFilter
     let isScheduled = scheduledBusIDs.contains(bus.id)
     let isRecommended = viewModel.searchResults.contains { $0.id == bus.id }
     let hasDeparted = hasDeparted(bus)
@@ -228,19 +240,22 @@ struct TimetableTabView: View {
           .monospacedDigit()
           .foregroundStyle(isScheduled ? sky.accentInk : sky.ink)
 
-        // 備考のある便には印だけを添え、内容はタップ後に見せます。
-        // 便のない位置でも場所は確保し、行の高さを揃えます。
-        Circle()
-          .fill(isScheduled ? sky.accentInk : sky.ink)
-          .frame(width: noteMarkerSize, height: noteMarkerSize)
-          .opacity(bus.note == nil ? 0 : 1)
-          .padding(.top, 2)
+        HStack(spacing: 2) {
+          if showKind {
+            Image(systemName: bus.serviceSymbol).font(.caption2.bold())
+          }
+          if (showKind ? bus.additionalNote : bus.note) != nil {
+            Circle().frame(width: 4, height: 4)
+          }
+        }
+        .foregroundStyle(isScheduled ? sky.accentInk : sky.ink)
+        .accessibilityHidden(true)
       }
       .frame(maxWidth: .infinity)
       .frame(minHeight: cellSize)
       .background(
         RoundedRectangle(cornerRadius: cellRadius, style: .continuous)
-          .fill(isScheduled ? sky.accent : Color.clear)
+          .fill(isScheduled ? sky.accent : showKind && bus.isShoppingService ? sky.warning.opacity(0.18) : Color.clear)
       )
       .overlay(
         RoundedRectangle(cornerRadius: cellRadius, style: .continuous)
@@ -289,10 +304,14 @@ struct TimetableTabView: View {
         )
       }
 
-      SkyNoticeRow(
-        message: L10n.Timetable.legendNote,
-        systemImage: "smallcircle.filled.circle"
-      )
+      if viewModel.selectedRoute.offersTripFilter {
+        SkyNoticeRow(message: L10n.TripKind.direct, systemImage: "arrow.right")
+        SkyNoticeRow(message: viewModel.selectedRoute == .stationToMansion
+                     ? L10n.TripKind.via : L10n.TripKind.shopping, systemImage: "cart.fill")
+      }
+      if visibleBuses.contains(where: { (viewModel.selectedRoute.offersTripFilter ? $0.additionalNote : $0.note) != nil }) {
+        SkyNoticeRow(message: L10n.Timetable.legendNote, systemImage: "smallcircle.filled.circle")
+      }
     }
   }
 
@@ -324,7 +343,7 @@ struct TimetableTabView: View {
 
   /// 時台ごとにまとめ、運行日の順に並べます。
   private var hourGroups: [TimetableHour] {
-    let grouped = Dictionary(grouping: viewModel.currentFullTimetable) { bus in
+    let grouped = Dictionary(grouping: visibleBuses) { bus in
       Self.timeComponents(from: bus.departure)?.hour ?? 0
     }
 
@@ -343,6 +362,10 @@ struct TimetableTabView: View {
 
   /// 初回表示時だけ、検索の先頭候補がある時台へ移動します。
   private var initialScrollHour: Int? {
+    if viewModel.selectedRoute.offersTripFilter, filter != .all {
+      let next = visibleBuses.first { !hasDeparted($0) } ?? visibleBuses.first
+      return next.flatMap { Self.timeComponents(from: $0.departure)?.hour }
+    }
     if let recommended = viewModel.searchResults.first,
        let hour = Self.timeComponents(from: recommended.departure)?.hour {
       return hour
@@ -376,8 +399,10 @@ struct TimetableTabView: View {
   private func accessibilityLabel(for bus: Bus, isScheduled: Bool) -> String {
     var text = L10n.Timetable.cellAccessibility(bus.departure, bus.arrival)
 
-    if let note = bus.note {
-      text += "、\(note)"
+    if viewModel.selectedRoute.offersTripFilter {
+      text += "、" + bus.serviceDescription(fastestDirect: nil)
+    } else if let note = bus.note {
+      text += "、" + note
     }
     if isScheduled {
       text += L10n.Timetable.cellScheduled
