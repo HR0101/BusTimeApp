@@ -91,6 +91,7 @@ struct BusTimeWidgetLiveActivity: Widget {
                 }
             } compactLeading: {
                 Image(systemName: "bus.fill")
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.blue)
             } compactTrailing: {
                 if !context.showsDeparted {
@@ -99,9 +100,13 @@ struct BusTimeWidgetLiveActivity: Widget {
                         showsSeconds: context.attributes.startedFromControl == true
                     )
                         .foregroundColor(countdownColor)
-                        .bold()
+                        .font(.system(size: 13, weight: .semibold).width(.condensed))
+                        .monospacedDigit()
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.75)
+                        // タイマーが提案幅いっぱいに広がらないよう、カメラ側に寄せる。
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: 36, alignment: .leading)
                 } else {
                     Text(verbatim: "--")
                 }
