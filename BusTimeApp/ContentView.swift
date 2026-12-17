@@ -249,7 +249,11 @@ struct ContentView: View {
               onSchedule: { minutes in scheduleNotification(minutes: minutes) },
               onStartLiveActivity: {
                 if notificationViewModel.notification(for: bus) == nil {
-                  scheduleNotification(minutes: 5, startLiveActivity: true)
+                  guard let lead = bus.activityReminderLead(at: AppDate.now()) else {
+                    coordinator.send(.notificationScheduled(L10n.ScheduleError.tooLate))
+                    return
+                  }
+                  scheduleNotification(minutes: lead, startLiveActivity: true)
                 } else {
                   viewModel.startLiveActivity(for: bus)
                   coordinator.send(.dismiss)

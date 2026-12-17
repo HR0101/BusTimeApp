@@ -316,9 +316,9 @@ ENTRIES = [
     ('options.liveActivityUnavailable', 'この端末では利用できないか、iPhoneの設定でLive Activityがオフになっています。', 'Not available on this device, or Live Activities are turned off in iPhone Settings.', '本设备不支持，或已在 iPhone 设置中关闭实时活动。', []),
     ('options.autoStartOff', 'アプリの設定で自動表示がオフです。必要なときは下のボタンから開始できます。', 'Automatic display is off in the app settings. You can start it with the button below.', '已在应用设置中关闭自动显示。需要时可通过下方按钮启动。', []),
     ('options.existingAlertKept', '設定済みの%lld分前通知も、そのまま届きます。', 'Your existing %lld-minute alert will still arrive.', '已设置的提前%lld分钟提醒仍会送达。', ['Int']),
-    ('options.autoStartDescription', '通常の通知を設定すると、Live Activityも自動で開始します。下のボタンから始める場合は5分前通知も一緒に設定します。', 'Setting a standard alert also starts a Live Activity. Using the button below also sets a 5-minute alert.', '设置普通提醒时会自动启动实时活动。通过下方按钮启动时会同时设置提前5分钟的提醒。', []),
+    ('options.autoStartDescription', '通常の通知を設定すると、Live Activityも自動で開始します。下のボタンでは出発5分前、残り5分以下なら1分前に通知します。', 'Setting a standard alert also starts a Live Activity. The button below sets a 5-minute alert, or a 1-minute alert when 5 minutes or less remain.', '设置普通提醒时会自动启动实时活动。下方按钮会设置提前5分钟的提醒，剩余5分钟以内时改为提前1分钟。', []),
     ('options.endThisDisplay', 'この便の表示を終了', 'End display for this service', '结束该班次的显示', []),
-    ('options.startWithAlert', '5分前通知とLive Activityを開始', 'Start a 5-minute alert and Live Activity', '设置提前5分钟提醒并启动实时活动', []),
+    ('options.startWithAlert', '%lld分前通知とLive Activityを開始', 'Start a %lld-minute alert and Live Activity', '设置提前%lld分钟提醒并启动实时活动', ['Int']),
     ('options.startKeepingAlert', 'Live Activityを開始（通知は継続）', 'Start Live Activity (keep the alert)', '启动实时活动（保留提醒）', []),
     ('options.otherBusShowing', '別の便をLive Activityで表示中です。先に管理画面から終了してください。', 'A Live Activity for another service is showing. Please end it from the management screen first.', '正在显示其他班次的实时活动。请先在管理界面结束。', []),
 

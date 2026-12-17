@@ -585,12 +585,14 @@ public enum L10n {
     public static func existingAlertKept(_ arg0: Int) -> String {
       String.localizedStringWithFormat(String(localized: "options.existingAlertKept"), arg0)
     }
-    /// 通常の通知を設定すると、Live Activityも自動で開始します。下のボタンから始める場合は5分前通知も一緒に設定します。
+    /// 通常の通知を設定すると、Live Activityも自動で開始します。下のボタンでは出発5分前、残り5分以下なら1分前に通知します。
     public static var autoStartDescription: String { String(localized: "options.autoStartDescription") }
     /// この便の表示を終了
     public static var endThisDisplay: String { String(localized: "options.endThisDisplay") }
-    /// 5分前通知とLive Activityを開始
-    public static var startWithAlert: String { String(localized: "options.startWithAlert") }
+    /// %lld分前通知とLive Activityを開始
+    public static func startWithAlert(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "options.startWithAlert"), arg0)
+    }
     /// Live Activityを開始（通知は継続）
     public static var startKeepingAlert: String { String(localized: "options.startKeepingAlert") }
     /// 別の便をLive Activityで表示中です。先に管理画面から終了してください。

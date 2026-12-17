@@ -2261,19 +2261,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Setting a standard alert also starts a Live Activity. Using the button below also sets a 5-minute alert."
+            "value": "Setting a standard alert also starts a Live Activity. The button below sets a 5-minute alert, or a 1-minute alert when 5 minutes or less remain."
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "通常の通知を設定すると、Live Activityも自動で開始します。下のボタンから始める場合は5分前通知も一緒に設定します。"
+            "value": "通常の通知を設定すると、Live Activityも自動で開始します。下のボタンでは出発5分前、残り5分以下なら1分前に通知します。"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设置普通提醒时会自动启动实时活动。通过下方按钮启动时会同时设置提前5分钟的提醒。"
+            "value": "设置普通提醒时会自动启动实时活动。下方按钮会设置提前5分钟的提醒，剩余5分钟以内时改为提前1分钟。"
           }
         }
       }
@@ -2675,19 +2675,19 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Start a 5-minute alert and Live Activity"
+            "value": "Start a %lld-minute alert and Live Activity"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "5分前通知とLive Activityを開始"
+            "value": "%lld分前通知とLive Activityを開始"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "设置提前5分钟提醒并启动实时活动"
+            "value": "设置提前%lld分钟提醒并启动实时活动"
           }
         }
       }

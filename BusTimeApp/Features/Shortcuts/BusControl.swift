@@ -5,8 +5,8 @@ import UserNotifications
 extension BusSchedule.UpcomingBus {
   func lead(at now: Date, forPicker: Bool = false) -> Int? {
     let seconds = departureDate.timeIntervalSince(now)
-    guard seconds > 60, (forPicker ? seconds < 8 * 3600 : seconds <= 3600) else { return nil }
-    return seconds > 300 ? 5 : 1
+    guard forPicker || seconds <= 3600 else { return nil }
+    return Bus.activityReminderLead(seconds: seconds)
   }
 }
 
@@ -14,7 +14,6 @@ extension BusSchedule.UpcomingBus {
 enum BusControl {
   private static var busy = false
   private static var lastQuickAction = Date.distantPast
-  private static let ownerKey = "controlActivityReminder"
   private typealias Live = Activity<BusActivityAttributes>
 
   static func candidates(_ route: BusRoute, at now: Date, includeImminent: Bool = false) -> [BusSchedule.UpcomingBus]? {
@@ -62,14 +61,12 @@ enum BusControl {
       }
       guard selected == nil, stopping == nil || stopping == active.id else { return L10n.BusControl.changed }
       // 通常画面で登録・変更された通知は解除しない。
-      let owner = UserDefaults.standard.dictionary(forKey: ownerKey) as? [String: String]
-      if let signature = owner?[active.id], let item = alerts.scheduledNotifications.first(where: {
-        $0.id + "-\($0.notificationDate.timeIntervalSince1970)" == signature
+      if let item = alerts.scheduledNotifications.first(where: {
+        $0.belongsToControl(active.attributes.controlReminderID)
       }) {
         alerts.cancelNotification(for: item)
       }
       await active.end(nil, dismissalPolicy: .immediate)
-      UserDefaults.standard.removeObject(forKey: ownerKey)
       return L10n.BusControl.stopped
     }
     guard stopping == nil else { return L10n.BusControl.changed }
@@ -117,6 +114,7 @@ enum BusControl {
       busID: bus.id, busDepartureTime: bus.departure, busArrivalTime: bus.arrival,
       originName: bus.originName, destinationName: bus.destinationName,
       departureDate: trip.departureDate, routeName: route.rawValue, startedFromControl: true,
+      controlReminderID: previous == nil ? item.registrationID : nil,
       controlPreset: preset.map { route.timetableID + "." + $0.rawValue }
     )
     do {
@@ -125,14 +123,12 @@ enum BusControl {
         throw BusNotificationSchedulingError.tooLate
       }
       let remaining = Int(ceil(trip.departureDate.timeIntervalSinceNow / 60))
-      let live = try Live.request(attributes: attributes, content: attributes.content(remainingMinutes: remaining, isDeparted: false))
-      if previous == nil {
-        let signature = item.id + "-\(item.notificationDate.timeIntervalSince1970)"
-        UserDefaults.standard.set([live.id: signature], forKey: ownerKey)
-      }
+      _ = try Live.request(attributes: attributes, content: attributes.content(remainingMinutes: remaining, isDeparted: false))
       return L10n.Shortcut.alertScheduled(route.rawValue, bus.departure, item.minutesBefore)
     } catch {
-      if previous == nil { alerts.cancelNotification(for: item) }
+      if previous == nil, alerts.notification(for: bus)?.belongsToControl(item.registrationID) == true {
+        alerts.cancelNotification(for: item)
+      }
       return (error as? BusNotificationSchedulingError)?.errorDescription ?? L10n.LiveActivity.startFailed
     }
   }

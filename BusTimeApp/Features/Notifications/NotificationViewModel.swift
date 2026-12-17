@@ -74,7 +74,7 @@ final class NotificationViewModel: ObservableObject {
                 from: now,
                 calendar: calendar,
                 serviceDate: bus.scheduledServiceDate
-            ) else {
+            ), scheduledDates.notificationDate > AppDate.now() else {
                 completion(.failure(.tooLate))
                 return
             }
@@ -91,7 +91,8 @@ final class NotificationViewModel: ObservableObject {
                 routeName: routeName,
                 departureDate: scheduledDates.departureDate,
                 notificationDate: scheduledDates.notificationDate,
-                minutesBefore: minutesBefore
+                minutesBefore: minutesBefore,
+                registrationID: UUID()
             )
 
             let content = UNMutableNotificationContent()

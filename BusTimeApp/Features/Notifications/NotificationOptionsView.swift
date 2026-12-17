@@ -38,7 +38,9 @@ struct NotificationOptionsView: View {
         VStack(alignment: .leading, spacing: SkyMetrics.sectionSpacing) {
           busSummary
           localNotificationSection
-          if isTrackingBus || bus.canStartActivity(at: AppDate.now()) { liveActivitySection }
+          TimelineView(.everyMinute) { _ in
+            if isTrackingBus || bus.canStartActivity(at: AppDate.now()) { liveActivitySection }
+          }
         }
         .padding(.horizontal, SkyMetrics.screenPadding)
         .padding(.top, 16)
@@ -277,10 +279,12 @@ struct NotificationOptionsView: View {
       }
       .buttonStyle(SkyPressStyle())
     } else if !hasLiveActivity {
+      let lead = bus.activityReminderLead(at: AppDate.now())
+      let available = isLiveActivityAvailable && (scheduledNotification != nil || lead != nil)
       Button(action: onStartLiveActivity) {
         Label(
           scheduledNotification == nil
-            ? L10n.Options.startWithAlert
+            ? (lead.map { L10n.Options.startWithAlert($0) } ?? L10n.Options.notificationTimePassed)
             : L10n.Options.startKeepingAlert,
           systemImage: "lock.rectangle.on.rectangle"
         )
@@ -293,8 +297,8 @@ struct NotificationOptionsView: View {
         )
       }
       .buttonStyle(SkyPressStyle())
-      .disabled(!isLiveActivityAvailable)
-      .opacity(isLiveActivityAvailable ? 1 : disabledContentOpacity)
+      .disabled(!available)
+      .opacity(available ? 1 : disabledContentOpacity)
     } else {
       SkyNoticeRow(message: L10n.Options.otherBusShowing)
     }
