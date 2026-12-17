@@ -25,9 +25,9 @@ case "$TASK" in
     ;;
   Unit) args+=(-only-testing:BusTimeAppTests) ;;
   Launch) args+=("-only-testing:$launch") ;;
-  Inquiry)
-    for test_id in "${inquiry[@]}"; do args+=("-only-testing:$test_id"); done
-    ;;
+  Report) args+=("-only-testing:${inquiry[0]}") ;;
+  Offline) args+=("-only-testing:${inquiry[1]}") ;;
+  LargeText) args+=("-only-testing:${inquiry[2]}") ;;
   UI)
     args+=(-only-testing:BusTimeAppUITests "-skip-testing:$launch")
     for test_id in "${inquiry[@]}"; do args+=("-skip-testing:$test_id"); done
@@ -38,4 +38,5 @@ esac
 xcodebuild test "${args[@]}" -testLanguage ja -testRegion JP \
   -resultBundlePath build/TestResults.xcresult -enableCodeCoverage YES \
   -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
-  | tee build/test.log | tail -30
+  -test-timeouts-enabled YES -default-test-execution-time-allowance 420 \
+  | tee build/test.log | awk '/^Test Case|^Test Suite|^Executed|error:|TEST (SUCCEEDED|FAILED)/ {print; fflush()}'
