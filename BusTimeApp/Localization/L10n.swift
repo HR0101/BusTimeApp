@@ -425,6 +425,45 @@ public enum L10n {
     }
   }
 
+  public enum BusControl {
+    /// 操作を処理しています。
+    public static var busy: String { String(localized: "busControl.busy") }
+    /// 乗るバスを選ぶ
+    public static var choose: String { String(localized: "busControl.choose") }
+    /// 指定した便を開始・終了
+    public static var quick: String { String(localized: "busControl.quick") }
+    /// 行き先
+    public static var direction: String { String(localized: "busControl.direction") }
+    /// 駅行き
+    public static var station: String { String(localized: "busControl.station") }
+    /// マンション行き
+    public static var mansion: String { String(localized: "busControl.mansion") }
+    /// 乗る便
+    public static var order: String { String(localized: "busControl.order") }
+    /// 次の便
+    public static var first: String { String(localized: "busControl.first") }
+    /// 次の次の便
+    public static var second: String { String(localized: "busControl.second") }
+    /// 行き先を設定し、タップするたびに乗る便を選べます。
+    public static var description: String { String(localized: "busControl.description") }
+    /// さらに先の便を見る
+    public static var more: String { String(localized: "busControl.more") }
+    /// 行き先と乗る便を設定し、タップでLive Activityと通知を開始します。
+    public static var quickHelp: String { String(localized: "busControl.quickHelp") }
+    /// 指定した便を開始できません。発車まで1分を超え、60分以内の便が対象です。
+    public static var presetUnavailable: String { String(localized: "busControl.presetUnavailable") }
+    /// 発車まで1分超・8時間未満の便がありません。
+    public static var empty: String { String(localized: "busControl.empty") }
+    /// この操作で追加した通知も取り消します。以前からの通知は残ります。
+    public static var stopHelp: String { String(localized: "busControl.stopHelp") }
+    /// 表示を終了
+    public static var stop: String { String(localized: "busControl.stop") }
+    /// Live Activityを終了しました。
+    public static var stopped: String { String(localized: "busControl.stopped") }
+    /// 便が変更されました。もう一度選んでください。
+    public static var changed: String { String(localized: "busControl.changed") }
+  }
+
   public enum LiveActivity {
     /// 別の便のLive Activityを表示中です。先に「設定した通知」から表示を終了してください。
     public static var otherBusShowing: String { String(localized: "liveActivity.otherBusShowing") }
@@ -546,12 +585,14 @@ public enum L10n {
     public static func existingAlertKept(_ arg0: Int) -> String {
       String.localizedStringWithFormat(String(localized: "options.existingAlertKept"), arg0)
     }
-    /// 通常の通知を設定すると、Live Activityも自動で開始します。下のボタンから始める場合は5分前通知も一緒に設定します。
+    /// 通常の通知を設定すると、Live Activityも自動で開始します。下のボタンでは出発5分前、残り5分以下なら1分前に通知します。
     public static var autoStartDescription: String { String(localized: "options.autoStartDescription") }
     /// この便の表示を終了
     public static var endThisDisplay: String { String(localized: "options.endThisDisplay") }
-    /// 5分前通知とLive Activityを開始
-    public static var startWithAlert: String { String(localized: "options.startWithAlert") }
+    /// %lld分前通知とLive Activityを開始
+    public static func startWithAlert(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "options.startWithAlert"), arg0)
+    }
     /// Live Activityを開始（通知は継続）
     public static var startKeepingAlert: String { String(localized: "options.startKeepingAlert") }
     /// 別の便をLive Activityで表示中です。先に管理画面から終了してください。

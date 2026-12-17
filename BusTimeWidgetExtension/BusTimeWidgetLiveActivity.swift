@@ -14,7 +14,8 @@ struct BusTimeWidgetLiveActivity: Widget {
                     Text(context.attributes.routeName)
                         .font(.caption.bold())
                         .foregroundColor(Color.gray)
-                        .lineLimit(1)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     
                     HStack(alignment: .lastTextBaseline, spacing: 6) {
                         Text(context.attributes.busDepartureTime)
@@ -31,6 +32,7 @@ struct BusTimeWidgetLiveActivity: Widget {
                     }
                 }
                 
+                .layoutPriority(1)
                 Spacer(minLength: 10)
                 
                 // 右側: 出発までの時間を、秒を含まない時間・分表記で表示
@@ -49,7 +51,8 @@ struct BusTimeWidgetLiveActivity: Widget {
                             .foregroundColor(Color.gray)
                         
                         RemainingDepartureTimeText(
-                            departureDate: context.attributes.departureDate
+                            departureDate: context.attributes.departureDate,
+                            showsSeconds: context.attributes.startedFromControl == true
                         )
                             .font(.headline.bold())
                             .foregroundColor(countdownColor)
@@ -57,7 +60,7 @@ struct BusTimeWidgetLiveActivity: Widget {
                     }
                 }
             }
-            .padding(.horizontal, 20)
+            .padding(.horizontal, 16)
             .padding(.vertical, 16)
             .activityBackgroundTint(Color.white.opacity(0.8))
             .activitySystemActionForegroundColor(Color.black)
@@ -71,7 +74,8 @@ struct BusTimeWidgetLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.trailing) {
                     if !context.showsDeparted {
                         RemainingDepartureTimeText(
-                            departureDate: context.attributes.departureDate
+                            departureDate: context.attributes.departureDate,
+                            showsSeconds: context.attributes.startedFromControl == true
                         )
                             .font(.title2.bold())
                             .foregroundColor(countdownColor)
@@ -87,16 +91,22 @@ struct BusTimeWidgetLiveActivity: Widget {
                 }
             } compactLeading: {
                 Image(systemName: "bus.fill")
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundColor(.blue)
             } compactTrailing: {
                 if !context.showsDeparted {
                     RemainingDepartureTimeText(
-                        departureDate: context.attributes.departureDate
+                        departureDate: context.attributes.departureDate,
+                        showsSeconds: context.attributes.startedFromControl == true
                     )
                         .foregroundColor(countdownColor)
-                        .bold()
+                        .font(.system(size: 13, weight: .semibold).width(.condensed))
+                        .monospacedDigit()
                         .lineLimit(1)
-                        .minimumScaleFactor(0.7)
+                        .minimumScaleFactor(0.75)
+                        // タイマーが提案幅いっぱいに広がらないよう、カメラ側に寄せる。
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: 36, alignment: .leading)
                 } else {
                     Text(verbatim: "--")
                 }
@@ -127,6 +137,7 @@ private extension ActivityViewContext where Attributes == BusActivityAttributes 
 /// アプリが停止していても減っていくよう、システムが時刻に合わせて数え進める表示を使います。
 private struct RemainingDepartureTimeText: View {
     let departureDate: Date
+    let showsSeconds: Bool
 
     /// 数え始める時刻です。描いた時点から出発時刻までを数えます。
     private var countdownStart: Date {
@@ -135,14 +146,14 @@ private struct RemainingDepartureTimeText: View {
 
     var body: some View {
         if #available(iOS 18.0, *) {
-            // 秒は出さず、時間・分の単位で減っていく表示にします。
+            // コントロールから開始した直近の便では、発車直前も残り秒数を確認できます。
             Text(
                 .currentDate,
                 format: .timer(
                     countingDownIn: countdownStart..<departureDate,
                     showsHours: true,
                     maxFieldCount: 2,
-                    maxPrecision: .seconds(60)
+                    maxPrecision: .seconds(showsSeconds ? 1 : 60)
                 )
             )
         } else {

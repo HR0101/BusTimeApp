@@ -53,6 +53,13 @@ struct ScheduledBusNotification: Identifiable, Codable, Equatable {
     let notificationDate: Date
     let minutesBefore: Int
 
+    // 同じ便・通知時刻を再登録しても以前のLive Activityと紐付けない。
+    var registrationID: UUID? = nil
+
+    func belongsToControl(_ id: UUID?) -> Bool {
+        id != nil && registrationID == id
+    }
+
     var busDescription: String {
         L10n.Notify.busDescription(departure, stopSummary ?? "\(originName) → \(destinationName)")
     }
@@ -221,6 +228,18 @@ extension ScheduledBusNotification {
 
 
 extension Bus {
+    func activityReminderLead(at now: Date) -> Int? {
+        guard let departure = BusNotificationTimeCalculator.nextDepartureDate(
+            for: departure, from: now, serviceDate: scheduledServiceDate
+        ) else { return nil }
+        return Self.activityReminderLead(seconds: departure.timeIntervalSince(now))
+    }
+
+    static func activityReminderLead(seconds: TimeInterval) -> Int? {
+        guard seconds > 60, seconds < 8 * 3600 else { return nil }
+        return seconds > 300 ? 5 : 1
+    }
+
     /// 先の日の予約で、乗車前にLive Activityが終了してしまうのを避ける。
     func canStartActivity(at now: Date) -> Bool {
         guard let departure = BusNotificationTimeCalculator.nextDepartureDate(

@@ -126,6 +126,28 @@ struct BusTimeAppTests {
         #expect(schedule == nil)
     }
 
+    @Test func controlOnlyOwnsTheOriginalRegistration() throws {
+        var item = makeFutureScheduledNotification()
+        let original = UUID()
+        #expect(!item.belongsToControl(nil))
+        item.registrationID = original
+        let restored = try JSONDecoder().decode(ScheduledBusNotification.self, from: JSONEncoder().encode(item))
+        #expect(restored.belongsToControl(original))
+        #expect(!restored.belongsToControl(nil))
+        item.registrationID = UUID()
+        #expect(!item.belongsToControl(original))
+    }
+
+    @Test func activityButtonUsesTheLastAvailableReminder() throws {
+        let departure = try #require(AppCalendar.japan.date(from: DateComponents(year: 2026, month: 12, day: 17, hour: 8)))
+        var bus = Bus(departure: "8:00", arrival: "8:08", originName: "A", destinationName: "B")
+        bus.scheduledServiceDate = departure
+        for (seconds, expected) in [(301, 5), (300, 1), (180, 1), (61, 1), (60, nil), (0, nil)] as [(Int, Int?)] {
+            let now = departure.addingTimeInterval(-Double(seconds))
+            #expect(bus.activityReminderLead(at: now) == expected)
+        }
+    }
+
     @Test @MainActor
     func legacyNotificationStorageMigratesToVersionedEnvelope() throws {
         let defaults = makeIsolatedDefaults()
