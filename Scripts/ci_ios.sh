@@ -7,6 +7,25 @@ inquiry=(
   BusTimeAppUITests/BusTimeAppUITests/testSettingsInquiryPreservesDraftWhenOffline
   BusTimeAppUITests/BusTimeAppUITests/testInquiryRemainsUsableAtLargestTextSize
 )
+# iOS 27.0 では通常UIが時間切れになるため、負荷の高いテストを分離する。
+suite=BusTimeAppUITests/BusTimeAppUITests
+accessibility=(
+  "$suite/testKeyControlsRemainUsableAtLargestTextSize"
+  "$suite/testTimetableCellsRemainTappableAtLargestTextSize"
+  "$suite/testPrimaryControlsHaveAccessibilityLabels"
+  "$suite/testAccessibilityAudit"
+)
+locales=(
+  "$suite/testSupportedLocalesAndCaptureSnapshots"
+  "$suite/testEnglishTimeHasASpaceAndOpensTheSystemPicker"
+  "$suite/testRightToLeftLayoutKeepsPrimaryControlsUsable"
+)
+trips=(
+  "$suite/testTripFilter"
+  "$suite/testDateAndArrivalRecommendation"
+  "$suite/testTimetableOpensNearTheNextBusAndPreservesManualScroll"
+  "$suite/testReminderExplainsWhenItsAlertTimeHasPassed"
+)
 launch=BusTimeAppUITests/BusTimeAppUITestsLaunchTests
 args=(
   -project BusTimeApp.xcodeproj -scheme BusTimeApp
@@ -14,6 +33,12 @@ args=(
   CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
   SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
 )
+
+select_tests() {
+  local flag=$1 test_id
+  shift
+  for test_id in "$@"; do args+=("-$flag-testing:$test_id"); done
+}
 
 mkdir -p build
 case "$TASK" in
@@ -27,9 +52,15 @@ case "$TASK" in
   Report) args+=("-only-testing:${inquiry[0]}") ;;
   Offline) args+=("-only-testing:${inquiry[1]}") ;;
   LargeText) args+=("-only-testing:${inquiry[2]}") ;;
+  UIAccessibility) select_tests only "${accessibility[@]}" ;;
+  UILocales) select_tests only "${locales[@]}" ;;
+  UITrips) select_tests only "${trips[@]}" ;;
   UI)
     args+=(-only-testing:BusTimeAppUITests "-skip-testing:$launch")
-    for test_id in "${inquiry[@]}"; do args+=("-skip-testing:$test_id"); done
+    select_tests skip "${inquiry[@]}"
+    if [[ $IOS_VERSION == 27.0 ]]; then
+      select_tests skip "${accessibility[@]}" "${locales[@]}" "${trips[@]}"
+    fi
     ;;
   *) echo "Unknown task: $TASK" >&2; exit 1 ;;
 esac

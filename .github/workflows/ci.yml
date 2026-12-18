@@ -36,6 +36,10 @@ jobs:
       matrix:
         version: ["27.0", "27.2"]
         task: [Debug, Release, Unit, UI, Report, Offline, LargeText, Launch]
+        include:
+          - { version: "27.0", task: UIAccessibility }
+          - { version: "27.0", task: UILocales }
+          - { version: "27.0", task: UITrips }
 
     env:
       TASK: ${{ matrix.task }}

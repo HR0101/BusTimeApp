@@ -403,23 +403,25 @@ final class BusTimeAppUITests: XCTestCase {
         let times = app.descendants(matching: .any)["next-bus-times"]
         XCTAssertTrue(times.label.contains("10:30"), times.label)
         let filter = app.buttons["trip-filter"]
-        XCTAssertTrue(filter.isHittable)
-        filter.tap()
-        app.buttons["直行"].tap()
+        func selectFilter(_ name: String) {
+            XCTAssertTrue(filter.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            filter.tap()
+            let option = app.buttons[name]
+            XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            option.tap()
+        }
+        selectFilter("直行")
         XCTAssertTrue(times.label.contains("11:00"), times.label)
         app.buttons["時刻表タブ"].tap()
         let shopping = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "10:30発")).firstMatch
         XCTAssertFalse(shopping.exists)
         for _ in 0..<5 where !filter.isHittable { app.scrollViews.firstMatch.swipeDown() }
-        XCTAssertTrue(filter.isHittable)
-        filter.tap()
-        app.buttons["お買い物便"].tap()
+        selectFilter("お買い物便")
         XCTAssertTrue(shopping.waitForExistence(timeout: 5))
         app.buttons["ホームタブ"].tap()
         XCTAssertTrue(times.label.contains("10:30"), times.label)
         XCTAssertEqual(filter.value as? String, "お買い物便")
-        filter.tap()
-        app.buttons["すべて"].tap()
+        selectFilter("すべて")
         XCTAssertEqual(filter.value as? String, "すべて")
     }
 
@@ -573,7 +575,7 @@ final class BusTimeAppUITests: XCTestCase {
             let app = launchApp(language: scenario.language, locale: scenario.locale)
             let tab = app.buttons[scenario.timetableTab]
             XCTAssertTrue(tab.waitForExistence(timeout: 5), "\(scenario.language)のタブが見つかりません")
-            XCTAssertTrue(tab.isHittable)
+            XCTAssertTrue(tab.wait(for: \.isHittable, toEqual: true, timeout: 10))
 
             let attachment = XCTAttachment(screenshot: app.screenshot())
             attachment.name = "Home-\(scenario.language)"
