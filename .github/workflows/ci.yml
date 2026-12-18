@@ -85,11 +85,12 @@ jobs:
           fi
 
       - name: ビルドログ
-        if: always() && hashFiles('build/*.log') != ''
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: build-logs-${{ matrix.version }}-${{ matrix.task }}
           path: build/*.log
+          if-no-files-found: warn
           retention-days: 7
 
       - name: テスト結果

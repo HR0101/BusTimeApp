@@ -60,6 +60,10 @@ run_tests() {
     2>&1 | tee build/test.log | awk '/^Test Case|^Test Suite|^Executed|error:|TEST (SUCCEEDED|FAILED)/ {print; fflush()}'
 }
 
+# GitHub の専用ランナーでは、集計・成果物保存前に端末のリソースを解放する。
+if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+  trap 'xcrun simctl shutdown "$udid" || echo "::warning::Simulator cleanup failed"' EXIT
+fi
 xcrun simctl bootstatus "$udid" -b
 run_tests || {
   status=$?
