@@ -10,7 +10,6 @@ inquiry=(
 launch=BusTimeAppUITests/BusTimeAppUITestsLaunchTests
 args=(
   -project BusTimeApp.xcodeproj -scheme BusTimeApp
-  -destination "platform=iOS Simulator,name=iPhone 18 Pro,OS=${IOS_VERSION}"
   -derivedDataPath "$DERIVED_DATA"
   CODE_SIGN_IDENTITY= CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
   SWIFT_TREAT_WARNINGS_AS_ERRORS=YES
@@ -19,7 +18,7 @@ args=(
 mkdir -p build
 case "$TASK" in
   Debug|Release)
-    xcodebuild build "${args[@]}" -configuration "$TASK" ONLY_ACTIVE_ARCH=YES \
+    xcodebuild build "${args[@]}" -destination "platform=iOS Simulator,name=iPhone 18 Pro,OS=${IOS_VERSION}" -configuration "$TASK" ONLY_ACTIVE_ARCH=YES \
       | tee "build/$TASK.log" | tail -20
     exit 0
     ;;
@@ -35,8 +34,47 @@ case "$TASK" in
   *) echo "Unknown task: $TASK" >&2; exit 1 ;;
 esac
 
-xcodebuild test "${args[@]}" -testLanguage ja -testRegion JP \
-  -resultBundlePath build/TestResults.xcresult -enableCodeCoverage YES \
-  -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
-  -test-timeouts-enabled YES -default-test-execution-time-allowance 420 \
-  | tee build/test.log | awk '/^Test Case|^Test Suite|^Executed|error:|TEST (SUCCEEDED|FAILED)/ {print; fflush()}'
+# bootstatus と xcodebuild は同一のシミュレーターを使う。
+udid=$(xcrun simctl list devices available -j | python3 -c '
+import json, sys
+runtime = "com.apple.CoreSimulator.SimRuntime.iOS-" + sys.argv[1].replace(".", "-")
+for device in json.load(sys.stdin)["devices"].get(runtime, []):
+    if device["name"] == "iPhone 18 Pro":
+        print(device["udid"])
+        break
+else:
+    sys.exit(f"No available iPhone 18 Pro for {runtime}")
+' "$IOS_VERSION")
+args+=(-destination "platform=iOS Simulator,id=$udid")
+
+run_tests() {
+  xcodebuild test "${args[@]}" -testLanguage ja -testRegion JP \
+    -resultBundlePath build/TestResults.xcresult -enableCodeCoverage YES \
+    -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
+    -test-timeouts-enabled YES -default-test-execution-time-allowance 420 \
+    2>&1 | tee build/test.log | awk '/^Test Case|^Test Suite|^Executed|error:|TEST (SUCCEEDED|FAILED)/ {print; fflush()}'
+}
+
+xcrun simctl bootstatus "$udid" -b
+run_tests || {
+  status=$?
+  # XCTest の起動タイムアウトだけなら、再起動後に一度だけ再試行する。
+  if [[ $status != 65 ]] || ! awk '
+    /error:/ {
+      if (/Failed to launch .*Timed out while launching application via Xcode/) launches++
+      else other++
+    }
+    /^Test Case .* failed / { failures++ }
+    END { exit !(launches > 0 && !other && launches == failures) }
+  ' build/test.log; then
+    exit "$status"
+  fi
+  echo "::warning::Xcode launch timed out; retrying $TASK once"
+  mv build/test.log build/launch-timeout.log
+  if [[ -d build/TestResults.xcresult ]]; then
+    mv build/TestResults.xcresult build/LaunchTimeout.xcresult
+  fi
+  xcrun simctl shutdown "$udid"
+  xcrun simctl bootstatus "$udid" -b
+  run_tests
+}

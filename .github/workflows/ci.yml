@@ -30,7 +30,7 @@ jobs:
   build:
     name: "${{ matrix.task }} (Xcode ${{ matrix.version }} / iOS ${{ matrix.version }})"
     runs-on: xcode-27
-    timeout-minutes: 40
+    timeout-minutes: 65
     strategy:
       fail-fast: false
       matrix:
@@ -68,7 +68,7 @@ jobs:
             ${{ runner.os }}-${{ runner.arch }}-derived-v2-${{ matrix.version }}-${{ matrix.task }}-${{ hashFiles('BusTimeApp.xcodeproj/project.pbxproj', '**/Package.resolved') }}-
 
       - name: "${{ matrix.task }} を実行"
-        timeout-minutes: 33
+        timeout-minutes: 58
         run: bash Scripts/ci_ios.sh
 
       - name: カバレッジを記録
@@ -97,7 +97,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: test-results-${{ matrix.version }}-${{ matrix.task }}
-          path: build/TestResults.xcresult
+          path: build/*.xcresult
           retention-days: 7
           if-no-files-found: warn
 
