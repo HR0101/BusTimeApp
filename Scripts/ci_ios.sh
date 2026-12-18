@@ -160,8 +160,12 @@ xcrun xcresulttool get test-results summary --path build/TestResults.xcresult |
   python3 -c '
 import json, sys
 result = json.load(sys.stdin)
+# testLaunch は1メソッドを複数のUI設定で実行する。集計の直下はメソッド数。
 passed = result["passedTests"]
-print(sys.argv[1], passed, "passed,", result.get("skippedTests", 0), "skipped")
-if passed == 0 or passed + result["skippedTests"] < int(sys.argv[2]) or result["failedTests"]:
+if sys.argv[1] == "Launch":
+    passed = sum(config["passedTests"] for config in result["devicesAndConfigurations"])
+skipped = result["skippedTests"]
+print(sys.argv[1], passed, "passed,", skipped, "skipped")
+if passed == 0 or passed + skipped < int(sys.argv[2]) or result["failedTests"]:
     sys.exit("Unexpected XCTest result or too few passing tests")
 ' "$TASK" "$minimum"
