@@ -59,7 +59,7 @@ xcrun simctl bootstatus "$udid" -b
 run_tests || {
   status=$?
   # XCTest の起動タイムアウトだけなら、再起動後に一度だけ再試行する。
-  if [[ $status != 65 ]] || ! awk '
+  if [[ $TASK == Unit || $status != 65 ]] || ! awk '
     /error:/ {
       if (/Failed to launch .*Timed out while launching application via Xcode/) launches++
       else other++
@@ -70,11 +70,15 @@ run_tests || {
     exit "$status"
   fi
   echo "::warning::Xcode launch timed out; retrying $TASK once"
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    echo "⚠️ $TASK (iOS $IOS_VERSION) で起動タイムアウト。初回ログは build-logs 内の launch-timeout.log に保存し、1回だけ再試行します。" >> "$GITHUB_STEP_SUMMARY"
+  fi
   mv build/test.log build/launch-timeout.log
   if [[ -d build/TestResults.xcresult ]]; then
     mv build/TestResults.xcresult build/LaunchTimeout.xcresult
   fi
-  xcrun simctl shutdown "$udid"
+  # 既に停止していれば shutdown は失敗する。次の bootstatus で起動を検証する。
+  xcrun simctl shutdown "$udid" || echo "::warning::simctl shutdown failed; checking boot status"
   xcrun simctl bootstatus "$udid" -b
   run_tests
 }
