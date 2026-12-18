@@ -7,18 +7,13 @@ inquiry=(
   BusTimeAppUITests/BusTimeAppUITests/testSettingsInquiryPreservesDraftWhenOffline
   BusTimeAppUITests/BusTimeAppUITests/testInquiryRemainsUsableAtLargestTextSize
 )
-# iOS 27.0 では通常UIが時間切れになるため、負荷の高いテストを分離する。
+# 両OSで同じテスト構成にする。未分類の新規テストは UI で実行する。
 suite=BusTimeAppUITests/BusTimeAppUITests
 accessibility=(
   "$suite/testKeyControlsRemainUsableAtLargestTextSize"
   "$suite/testTimetableCellsRemainTappableAtLargestTextSize"
   "$suite/testPrimaryControlsHaveAccessibilityLabels"
   "$suite/testAccessibilityAudit"
-)
-locales=(
-  "$suite/testSupportedLocalesAndCaptureSnapshots"
-  "$suite/testEnglishTimeHasASpaceAndOpensTheSystemPicker"
-  "$suite/testRightToLeftLayoutKeepsPrimaryControlsUsable"
 )
 trips=(
   "$suite/testTripFilter"
@@ -37,9 +32,11 @@ args=(
 select_tests() {
   local flag=$1 test_id
   shift
+  if [[ $flag == only ]]; then minimum=$#; fi
   for test_id in "$@"; do args+=("-$flag-testing:$test_id"); done
 }
 
+# 現在のxcresultの件数を下限にし、新規テストを自動的に含める。
 mkdir -p build
 case "$TASK" in
   Debug|Release)
@@ -47,20 +44,15 @@ case "$TASK" in
       | tee "build/$TASK.log" | tail -20
     exit 0
     ;;
-  Unit) args+=(-only-testing:BusTimeAppTests) ;;
-  Launch) args+=("-only-testing:$launch") ;;
-  Report) args+=("-only-testing:${inquiry[0]}") ;;
-  Offline) args+=("-only-testing:${inquiry[1]}") ;;
-  LargeText) args+=("-only-testing:${inquiry[2]}") ;;
+  Unit) minimum=176; args+=(-only-testing:BusTimeAppTests) ;;
+  Launch) minimum=6; args+=("-only-testing:$launch") ;;
+  Inquiry) select_tests only "${inquiry[@]}" ;;
   UIAccessibility) select_tests only "${accessibility[@]}" ;;
-  UILocales) select_tests only "${locales[@]}" ;;
   UITrips) select_tests only "${trips[@]}" ;;
   UI)
+    minimum=6
     args+=(-only-testing:BusTimeAppUITests "-skip-testing:$launch")
-    select_tests skip "${inquiry[@]}"
-    if [[ $IOS_VERSION == 27.0 ]]; then
-      select_tests skip "${accessibility[@]}" "${locales[@]}" "${trips[@]}"
-    fi
+    select_tests skip "${inquiry[@]}" "${accessibility[@]}" "${trips[@]}"
     ;;
   *) echo "Unknown task: $TASK" >&2; exit 1 ;;
 esac
@@ -80,26 +72,56 @@ args+=(-destination "platform=iOS Simulator,id=$udid" -destination-timeout 180
        -testLanguage ja -testRegion JP -enableCodeCoverage YES)
 
 # コンパイルとシミュレーター起動の負荷を重ねない。再試行でも同一バイナリを使う。
+echo "[$SECONDS s] build-for-testing: $TASK / iOS $IOS_VERSION"
 xcodebuild build-for-testing "${args[@]}" -jobs 2 COMPILER_INDEX_STORE_ENABLE=NO \
   2>&1 | tee build/build-for-testing.log | tail -20
 
 run_tests() {
+  echo "[$SECONDS s] test-without-building: $TASK"
   xcodebuild test-without-building "${args[@]}" \
     -resultBundlePath build/TestResults.xcresult \
     -parallel-testing-enabled NO -maximum-concurrent-test-simulator-destinations 1 \
     -test-timeouts-enabled YES -default-test-execution-time-allowance 420 \
-    2>&1 | tee build/test.log | awk '/^Test Case|^Test Suite|^Executed|error:|TEST (SUCCEEDED|FAILED)/ {print; fflush()}'
+    2>&1 | tee build/test.log | awk '/^Test Case|^Test Suite|^Executed|error:|TEST (EXECUTE )?(SUCCEEDED|FAILED)/ {print; fflush()}'
 }
 
 # GitHub の専用ランナーでは、集計・成果物保存前に端末のリソースを解放する。
-if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
-  trap 'xcrun simctl shutdown "$udid" || echo "::warning::Simulator cleanup failed"' EXIT
-fi
-xcrun simctl bootstatus "$udid" -b
+cleanup_simulator() {
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    xcrun simctl shutdown "$udid" || echo "::warning::Simulator cleanup failed"
+  fi
+}
+trap cleanup_simulator EXIT
+boot_device() {
+  echo "[$SECONDS s] bootstatus: $udid"
+  python3 - "$udid" <<'PYTHON'
+import subprocess, sys
+
+try:
+    result = subprocess.run(["xcrun", "simctl", "bootstatus", sys.argv[1], "-b"], timeout=360)
+except subprocess.TimeoutExpired:
+    print("::warning::Simulator boot timed out after 360 seconds", file=sys.stderr)
+    sys.exit(124)
+sys.exit(result.returncode)
+PYTHON
+}
+
+# 端末起動とテスト実行を合わせて再試行は1回まで。
+retried=false
+boot_device || {
+  status=$?
+  [[ $status == 124 ]] || exit "$status"
+  retried=true
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    echo "⚠️ $TASK (iOS $IOS_VERSION) の端末起動が6分を超えたため、1回だけ再起動します。" >> "$GITHUB_STEP_SUMMARY"
+  fi
+  xcrun simctl shutdown "$udid" || echo "::warning::simctl shutdown failed"
+  boot_device
+}
 run_tests || {
   status=$?
   # 起動タイムアウト、または起動確認済みの端末を Xcode が見失った場合だけ。
-  if [[ $TASK == Unit ]] || ! awk -v status="$status" '
+  if [[ $retried == true || $TASK == Unit ]] || ! awk -v status="$status" '
     /^[[:space:]]*\{ platform:macOS, .*name:My Mac, error:/ { next }
     /error:/ {
       if (/Failed to launch .*Timed out while launching application via Xcode/) launches++
@@ -126,6 +148,20 @@ run_tests || {
   fi
   # 既に停止していれば shutdown は失敗する。次の bootstatus で起動を検証する。
   xcrun simctl shutdown "$udid" || echo "::warning::simctl shutdown failed; checking boot status"
-  xcrun simctl bootstatus "$udid" -b
+  boot_device
   run_tests
 }
+
+# 端末を解放してから件数と結果を検証する。対象名の誤りで0件成功するのを防ぐ。
+trap - EXIT
+cleanup_simulator
+echo "[$SECONDS s] xcresult: $TASK"
+xcrun xcresulttool get test-results summary --path build/TestResults.xcresult |
+  python3 -c '
+import json, sys
+result = json.load(sys.stdin)
+passed = result["passedTests"]
+print(sys.argv[1], passed, "passed,", result.get("skippedTests", 0), "skipped")
+if passed == 0 or passed + result["skippedTests"] < int(sys.argv[2]) or result["failedTests"]:
+    sys.exit("Unexpected XCTest result or too few passing tests")
+' "$TASK" "$minimum"

@@ -28,22 +28,20 @@ jobs:
   # ビルドマトリクス
   # ---------------------------------------------------------------------------
   build:
-    name: "${{ matrix.task }} (Xcode ${{ matrix.version }} / iOS ${{ matrix.version }})"
+    name: "${{ matrix.task }} (iOS ${{ matrix.version }})"
     runs-on: xcode-27
-    timeout-minutes: 65
+    timeout-minutes: 52
     strategy:
       fail-fast: false
       matrix:
         version: ["27.0", "27.2"]
-        task: [Debug, Release, Unit, UI, Report, Offline, LargeText, Launch]
-        include:
-          - { version: "27.0", task: UIAccessibility }
-          - { version: "27.0", task: UILocales }
-          - { version: "27.0", task: UITrips }
+        task: [Debug, Release, Unit, UI, UIAccessibility, UITrips, Inquiry, Launch]
 
     env:
       TASK: ${{ matrix.task }}
       IOS_VERSION: ${{ matrix.version }}
+      # SDK・コンパイラの検証は両版で実施し、UI自動操作のドライバは揃える。
+      XCODE_VERSION: ${{ contains(fromJSON('["Debug","Release","Unit"]'), matrix.task) && matrix.version || '27.2' }}
       DERIVED_DATA: build/DerivedData
 
     steps:
@@ -51,33 +49,34 @@ jobs:
       - name: Xcodeを選択
         shell: bash
         run: |
-          developer="/Applications/Xcode_${IOS_VERSION}.app/Contents/Developer"
-          if [[ ! -d "$developer" ]]; then
-            developer=$(find /Applications -maxdepth 1 -name "Xcode_${IOS_VERSION%%.*}*.app" | sort -V | tail -1)
-            [[ -n "$developer" ]] || exit 1
-            developer="$developer/Contents/Developer"
-            echo "::warning::Xcode $IOS_VERSION がないため $developer を使用します"
+          developer="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          if [[ "$XCODE_VERSION" == 27.0 && ! -d "$developer" ]]; then
+            developer="/Applications/Xcode_27.app/Contents/Developer"
           fi
-          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
           export DEVELOPER_DIR="$developer"
-          xcodebuild -version
+          version=$(xcodebuild -version)
+          echo "$version"
+          [[ "${version%%$'\n'*}" == "Xcode $XCODE_VERSION" ]] || exit 1
+          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
+          echo "XCODE_BUILD=$(echo "$version" | awk '/Build version/ {print $3}')" >> "$GITHUB_ENV"
           xcrun simctl list runtimes
 
       - name: DerivedData キャッシュ
         uses: actions/cache@v4
         with:
           path: ${{ env.DERIVED_DATA }}
-          key: ${{ runner.os }}-${{ runner.arch }}-derived-v2-${{ matrix.version }}-${{ matrix.task }}-${{ hashFiles('BusTimeApp.xcodeproj/project.pbxproj', '**/Package.resolved') }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ runner.arch }}-derived-v3-${{ env.XCODE_BUILD }}-${{ matrix.version }}-${{ matrix.task }}-${{ hashFiles('BusTimeApp.xcodeproj/project.pbxproj', '**/Package.resolved') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-derived-v2-${{ matrix.version }}-${{ matrix.task }}-${{ hashFiles('BusTimeApp.xcodeproj/project.pbxproj', '**/Package.resolved') }}-
+            ${{ runner.os }}-${{ runner.arch }}-derived-v3-${{ env.XCODE_BUILD }}-${{ matrix.version }}-${{ matrix.task }}-${{ hashFiles('BusTimeApp.xcodeproj/project.pbxproj', '**/Package.resolved') }}-
 
       - name: "${{ matrix.task }} を実行"
-        timeout-minutes: 58
+        timeout-minutes: 43
         run: bash Scripts/ci_ios.sh
 
       - name: カバレッジを記録
         if: matrix.task != 'Debug' && matrix.task != 'Release'
-        run: xcrun xccov view --report build/TestResults.xcresult
+        timeout-minutes: 4
+        run: xcrun xccov view --report build/TestResults.xcresult > build/coverage.log
 
       - name: コンパイラ警告を集計
         if: always() && matrix.task == 'Debug'
