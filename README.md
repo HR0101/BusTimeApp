@@ -978,7 +978,7 @@ Canvas生成によりアセット数を抑え、条件の組み合わせを表�
 - UIテストでは`-UITestNow`で時刻、`-forceWeather clear`で天気、`-SkyBackgroundStill`で背景、`-UITestResetState`で保存状態を固定します。
 - 単体テストは80件あり、運行日、経路推薦、状態遷移、通知、天気、配色、月相、Widget Deep Link、多言語日付を対象にしています。
 - UIテストは8件あり、主要導線、最大文字サイズ、アクセシビリティ監査、3言語、RTL、起動を対象にしています。
-- CIはXcode 27.0と27.2の2環境でDebug／Releaseをビルドし、両方でテストとcoverageを記録します。
+- CIはXcode 27.0と27.2の2環境でDebug／Releaseをビルドし、両方で単体テストを実行します。UIテストはXcode 27.2で両OSに対して実行し、各テストのcoverageを記録します。
 - Widget Extensionは別Schemeでビルドし、本体だけ通って拡張が壊れる状態を検出します。
 - `SWIFT_TREAT_WARNINGS_AS_ERRORS=YES`をプロジェクトとCIの両方で指定し、ローカル設定差で警告が見逃されないようにしています。
 - 静的解析、翻訳生成物、TODO／FIXME、警告件数、失敗ログ、xcresultを別々の証拠として残します。
@@ -1358,26 +1358,19 @@ CIの目的は、単に一つの環境で`xcodebuild`を成功させることで
 
 同じブランチへ短時間に複数回pushした場合は、`concurrency`のgroupをworkflow名とGit refで作り、古い実行を`cancel-in-progress`で中止します。すでに古くなったcommitへmacOS Runnerを使い続けず、最新commitへ結果を早く返すためです。別ブランチのCIは異なるgroupなので互いに中断しません。
 
-#### 2種類のXcodeマトリクス
+#### XcodeとSimulatorの組み合わせ
 
-| 環境 | この環境で確認したいこと | テスト方針 |
+| Xcode | iOS Simulator | 検証内容 |
 | --- | --- | --- |
-| Xcode 27.0／iOS 27.0 | 最低対応OSのSDKとSimulatorでコンパイル・実行できること | Debug／Release、単体・UIテスト |
-| Xcode 27.2／iOS 27.2 | Xcode 27系の最新コンパイラとSDKでも警告や挙動が変わらないこと | Debug／Release、単体・UIテスト |
+| 27.0 | 27.0 | Debug／Releaseビルド、単体テスト |
+| 27.2 | 27.2 | Debug／Releaseビルド、単体テスト |
+| 27.2 | 27.0と27.2 | UI、UIAccessibility、UITrips、Inquiry、Launch |
 
-Deployment TargetをiOS 27.0にしているため、iOS 27 SDKを持たないXcode 16・26系ではビルドできません。どちらの環境も、Xcode 27系を載せたGitHub-hosted Runner（`xcode-27`、現在はPreview）で実行します。
+両方のSDKでビルドと単体テストを行い、UIテストではXcodeを固定してOS間の違いを確認します。選択したXcodeの実バージョンと指定したSimulatorランタイムを確認し、見つからない場合は失敗にします。実機固有の動作は別途実機で確認します。
 
-1環境だけでは、ローカルで選ばれているXcodeには通るが別コンパイラでは警告がエラーになる、といった問題を見逃します。最低対応OSと同じXcode 27.0と、最新のXcode 27.2を両方残し、最低対応OSでの動作と最新環境での互換性を別々に見ています。
+各OSで問い合わせの送信、オフライン、最大文字サイズをInquiryにまとめ、端末の起動を共有します。UIAccessibility、UITrips、Inquiryの対象は同じリストから通常UIの除外指定を生成します。新規テストは既定で通常UIに入ります。Launchは起動テスト専用です。
 
-`strategy.fail-fast`は`false`です。例えばXcode 27.0だけが失敗しても27.2を最後まで実行し、特定バージョンの問題か全環境の問題かを1回のCIで判別するためです。所要時間を最短にするより、失敗分布を一度に得ることを優先しています。
-
-Xcode 27.0の行はiOS 27.0のSimulatorで実行するため、最低対応OSでの振る舞いまで確認できます。実機固有の動作（Live Activityの開始、位置情報など）は実機で確認します。
-
-#### Xcode選択にフォールバックを持たせる理由
-
-Xcode 27.0／27.2は`xcode-select`で明示的に選びます。GitHub-hosted Runnerのイメージ更新で指定minor版が一時的に消えた場合は、同じmajor版の最新Xcodeを探すフォールバックを持たせています。
-
-これはRunner更新だけでCI全体が止まることを避けるためですが、厳密なminor版再現性は弱くなります。ログへ実際の`xcodebuild -version`、macOS、Swift、Simulator Runtimeを出すことで、「指定版ではなくフォールバックで動いた」事実を追えるようにしています。リリース認証のように完全な再現性を優先する段階では、フォールバックせず指定Xcode不在を失敗にする判断も必要です。
+テスト用ビルドを先に作成し、対象端末の起動完了を最大6分待ってから同じ端末で実行します。端末の起動タイムアウト、UIテストの起動タイムアウト、またはテスト開始前の端末認識失敗だけは、端末を再起動して同じビルドで一度再試行します。初回のログと結果も保存します。テスト失敗やその他のエラーはそのまま失敗として扱います。
 
 #### DebugとReleaseを別々にビルドする理由
 
@@ -1385,7 +1378,7 @@ Xcode 27.0／27.2は`xcode-select`で明示的に選びます。GitHub-hosted Ru
 - Releaseだけでは、UIテスト用起動引数、Debug Weather Stub、保存状態リセットなどの開発支援コードを確認できません。
 - 同じマトリクス内で両方をビルドし、構成差による欠落を検出します。
 - `ONLY_ACTIVE_ARCH=YES`で、CIが選んだSimulatorに必要なArchitectureだけをビルドします。Simulator CIでは全Architectureの成果物を作ることより、各Xcodeでのコンパイル結果を早く返すことを優先しています。
-- 1つのmatrix job内ではDebug、Release、Testが同じ`build/DerivedData`を使い、同じ実行中の中間生成物を再利用します。
+- ジョブごとに独立した`build/DerivedData`を使います。
 - `set -o pipefail`を指定し、`xcodebuild | tee | tail`の途中でビルドが失敗しても、末尾の`tail`成功によってStepが成功扱いにならないようにしています。
 - 画面へは末尾だけを出しつつ、`tee`で完全なログを保存します。通常のログを読みやすくしながら、失敗時の調査情報を失わないためです。
 
@@ -1430,20 +1423,9 @@ TODO類は検出してもCIを失敗させません。計画的なTODOまで禁�
 - 最後の`summary`ジョブは`if: always()`で実行し、先行ジョブが失敗してもBuild、Widget、Lintの状態を一つの表へまとめます。
 - Summary作成にはXcodeが不要なので、macOS RunnerではなくUbuntu Runnerを使います。
 
-#### DerivedDataキャッシュの意図と現在の課題
+#### DerivedDataキャッシュ
 
-`actions/cache`はRunner OS、Xcode版、`project.pbxproj`のhashをkeyにしています。Xcodeやプロジェクト設定が変わったときは別cacheにし、同じ構成の再ビルドだけを再利用する意図です。
-
-ただし現在は、cache対象が標準の`~/Library/Developer/Xcode/DerivedData`なのに対し、`xcodebuild`へ`-derivedDataPath build/DerivedData`を指定しています。そのため、主なビルド生成物はcache対象外で、このStepは意図した高速化へ十分寄与していません。
-
-同一job内では`build/DerivedData`を共有しているためDebug／Release／Test間の再利用はありますが、別のCI実行へ持ち越すcacheとしてはパスを揃える必要があります。
-
-改善する場合は、次のどちらかへ統一します。
-
-1. cache対象をリポジトリ内の`build/DerivedData`へ変更する
-2. `-derivedDataPath`をやめ、標準DerivedDataを使う
-
-CIの説明では「cacheがあるから高速」と断定せず、設定先が一致して初めて効果を測れるものとして扱っています。
+`actions/cache`と`xcodebuild -derivedDataPath`は同じ`build/DerivedData`を使います。ランナーOS、CPU、Xcodeのビルド番号、iOS、タスク、プロジェクト・依存設定のハッシュで分離し、同じ構成の過去のコミットから復元します。
 
 #### 現在のCIが意図的に扱っていない範囲
 

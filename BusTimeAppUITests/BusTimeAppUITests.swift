@@ -202,6 +202,18 @@ final class BusTimeAppUITests: XCTestCase {
     }
 
     @MainActor
+    private func focusEditor(_ editor: XCUIElement, in app: XCUIApplication) {
+        // このボタンは本文にフォーカスがある間だけ表示される。
+        let dismiss = app.buttons["キーボードを閉じる"]
+        editor.tap()
+        if !dismiss.waitForExistence(timeout: 5) {
+            editor.tap()
+        }
+        XCTAssertTrue(dismiss.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10))
+    }
+
+    @MainActor
     func testTimetableReportSubmitsInAppAndShowsReceipt() {
         let app = launchApp(now: "1786496400", extraArguments: ["-UITestInquiryMode", "success"])
         app.buttons["時刻表タブ"].tap()
@@ -222,7 +234,7 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(sendButton.exists)
         XCTAssertFalse(sendButton.isEnabled)
 
-        editor.tap()
+        focusEditor(editor, in: app)
         editor.typeText("10:35 departure")
 
         app.buttons["キーボードを閉じる"].tap()
@@ -257,7 +269,7 @@ final class BusTimeAppUITests: XCTestCase {
 
         let editor = app.textViews["inquiry-message-editor"]
         XCTAssertTrue(editor.waitForExistence(timeout: 5))
-        editor.tap()
+        focusEditor(editor, in: app)
         editor.typeText("offline test draft")
 
         let sendButton = app.buttons["送信する"]
@@ -300,19 +312,10 @@ final class BusTimeAppUITests: XCTestCase {
         let keyboard = app.keyboards.firstMatch
         let dismissKeyboard = app.buttons["キーボードを閉じる"]
 
-        func focusEditor() {
-            editor.tap()
-            if !dismissKeyboard.waitForExistence(timeout: 3) {
-                editor.tap()
-            }
-            XCTAssertTrue(dismissKeyboard.waitForExistence(timeout: 5))
-            XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
-        }
-
-        focusEditor()
         // 負荷の高いシミュレーターでは、入力イベント送信後も読み上げ用の値が
         // 先頭の数文字だけのことがある。全文の反映を待ってから送信を検証する。
         let message = "large text"
+        focusEditor(editor, in: app)
         editor.typeText(message)
         let entered = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == %@", message),
@@ -324,7 +327,7 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(sendButton.isHittable)
         dismissKeyboard.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
-        focusEditor()
+        focusEditor(editor, in: app)
         XCTAssertTrue(sendButton.isHittable)
         sendButton.tap()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5))
@@ -400,23 +403,25 @@ final class BusTimeAppUITests: XCTestCase {
         let times = app.descendants(matching: .any)["next-bus-times"]
         XCTAssertTrue(times.label.contains("10:30"), times.label)
         let filter = app.buttons["trip-filter"]
-        XCTAssertTrue(filter.isHittable)
-        filter.tap()
-        app.buttons["直行"].tap()
+        func selectFilter(_ name: String) {
+            XCTAssertTrue(filter.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            filter.tap()
+            let option = app.buttons[name]
+            XCTAssertTrue(option.wait(for: \.isHittable, toEqual: true, timeout: 10))
+            option.tap()
+        }
+        selectFilter("直行")
         XCTAssertTrue(times.label.contains("11:00"), times.label)
         app.buttons["時刻表タブ"].tap()
         let shopping = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "10:30発")).firstMatch
         XCTAssertFalse(shopping.exists)
         for _ in 0..<5 where !filter.isHittable { app.scrollViews.firstMatch.swipeDown() }
-        XCTAssertTrue(filter.isHittable)
-        filter.tap()
-        app.buttons["お買い物便"].tap()
+        selectFilter("お買い物便")
         XCTAssertTrue(shopping.waitForExistence(timeout: 5))
         app.buttons["ホームタブ"].tap()
         XCTAssertTrue(times.label.contains("10:30"), times.label)
         XCTAssertEqual(filter.value as? String, "お買い物便")
-        filter.tap()
-        app.buttons["すべて"].tap()
+        selectFilter("すべて")
         XCTAssertEqual(filter.value as? String, "すべて")
     }
 
@@ -570,7 +575,7 @@ final class BusTimeAppUITests: XCTestCase {
             let app = launchApp(language: scenario.language, locale: scenario.locale)
             let tab = app.buttons[scenario.timetableTab]
             XCTAssertTrue(tab.waitForExistence(timeout: 5), "\(scenario.language)のタブが見つかりません")
-            XCTAssertTrue(tab.isHittable)
+            XCTAssertTrue(tab.wait(for: \.isHittable, toEqual: true, timeout: 10))
 
             let attachment = XCTAttachment(screenshot: app.screenshot())
             attachment.name = "Home-\(scenario.language)"
