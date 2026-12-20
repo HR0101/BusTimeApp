@@ -44,6 +44,16 @@ case "$TASK" in
       | tee "build/$TASK.log" | tail -20
     exit 0
     ;;
+  Smoke)
+    minimum=178
+    args+=(-only-testing:BusTimeAppTests
+           "-only-testing:$suite/testMainTabsSwitchBetweenHomeAndTimetable"
+           "-only-testing:$suite/testNextBusTimeAndNotificationAreVisibleWithoutScrolling")
+    if grep -q 'func testTimetableShowsNextServiceOnClosedDay' BusTimeAppUITests/BusTimeAppUITests.swift; then
+      args+=("-only-testing:$suite/testTimetableShowsNextServiceOnClosedDay")
+      minimum=179
+    fi
+    ;;
   Unit) minimum=176; args+=(-only-testing:BusTimeAppTests) ;;
   Launch) minimum=6; args+=("-only-testing:$launch") ;;
   Inquiry) select_tests only "${inquiry[@]}" ;;
@@ -166,6 +176,14 @@ if sys.argv[1] == "Launch":
     passed = sum(config["passedTests"] for config in result["devicesAndConfigurations"])
 skipped = result["skippedTests"]
 print(sys.argv[1], passed, "passed,", skipped, "skipped")
-if passed == 0 or passed + skipped < int(sys.argv[2]) or result["failedTests"]:
+if result["result"] != "Passed" or passed == 0 or passed + skipped < int(sys.argv[2]) or result["failedTests"]:
     sys.exit("Unexpected XCTest result or too few passing tests")
 ' "$TASK" "$minimum"
+
+if [[ $TASK == Smoke ]]; then
+  for selection in "${args[@]}"; do
+    if [[ $selection == -only-testing:BusTimeAppUITests/* ]]; then
+      grep -F " ${selection##*/}]' passed" build/test.log >/dev/null || exit 1
+    fi
+  done
+fi
