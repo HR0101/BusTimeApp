@@ -82,6 +82,86 @@ def source_revision_dates(routes):
     return dates
 
 
+def calendar_sql(closures, *, initial_rules=None):
+    """One row per calendar revision. Dates are inclusive service dates in Japan."""
+    if not isinstance(closures, list):
+        raise ValueError('Expected an array of closure periods')
+    previous = None
+    normalized = []
+    days = 0
+    for period in closures:
+        if not isinstance(period, dict) or set(period) != {'from', 'to'}:
+            raise ValueError('Each closure needs from and to')
+        start, end = period['from'], period['to']
+        for value in (start, end):
+            if not isinstance(value, str) or date.fromisoformat(value).isoformat() != value:
+                raise ValueError('Expected YYYY-MM-DD')
+        if start > end or (previous and start <= previous):
+            raise ValueError('Use ordered, non-overlapping periods')
+        days += (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
+        if previous and (date.fromisoformat(start) - date.fromisoformat(previous)).days == 1:
+            normalized[-1]['to'] = end
+        else:
+            normalized.append(dict(period))
+        previous = end
+    if days > 366:
+        raise ValueError('Too many closure days for v1')
+    data = sql_value(json_value(normalized))
+    condition = f'(SELECT closures FROM service_calendar ORDER BY version DESC LIMIT 1) IS NOT {data}'
+    if initial_rules:
+        # A regular timetable import must never erase or silently ignore closures.
+        # The named CHECK rejects mismatches before any trip or stop writes.
+        return f"""WITH expected(route_id, schedules) AS (VALUES {values_sql(initial_rules)})
+INSERT INTO service_calendar(version, updated_at, closures)
+SELECT CASE WHEN EXISTS (SELECT 1 FROM service_calendar) THEN 0
+            WHEN NOT EXISTS (SELECT 1 FROM route_revisions) THEN 1
+            WHEN (SELECT count(DISTINCT version) FROM current_timetables) = 1
+             AND NOT EXISTS (SELECT route_id, schedules FROM current_timetables EXCEPT SELECT * FROM expected)
+             AND NOT EXISTS (SELECT * FROM expected EXCEPT SELECT route_id, schedules FROM current_timetables)
+            THEN (SELECT max(version) FROM route_revisions)
+            ELSE 0 END,
+       strftime('%Y-%m-%dT%H:%M:%f000+00:00', 'now'), {data}
+WHERE {condition};
+"""
+    return f"""INSERT INTO service_calendar(version, updated_at, closures)
+SELECT max(coalesce((SELECT max(version) FROM route_revisions), 0),
+           coalesce((SELECT max(version) FROM service_calendar), 0)) + 1,
+       strftime('%Y-%m-%dT%H:%M:%f000+00:00', 'now'), {data}
+WHERE {condition};
+"""
+
+
+def shared_closures(snapshot):
+    """Reject route-specific rules rather than silently losing them on import."""
+    route = snapshot['route_id']
+    days = []
+    normal = set()
+    for rule in snapshot['schedules']:
+        kind = rule['kind']
+        day = rule['service_date']
+        special = kind == 'special'
+        suffix = f'special-{day}' if special else kind
+        if (rule['id'] != f'{route}-{suffix}' or rule['is_suspended'] != (kind != 'weekday')
+                or rule['valid_from'] or rule['valid_until'] or rule['priority'] != (10 if special else 0)):
+            raise ValueError(f'{route}: incompatible shared calendar rule')
+        if special:
+            days.append(date.fromisoformat(day))
+        else:
+            normal.add(kind)
+    if normal != {'weekday', 'weekend', 'holiday'} or any(
+            bus['schedule_id'] != f'{route}-weekday' for bus in snapshot['buses']):
+        raise ValueError(f'{route}: expected weekday trips and three standard rules')
+    periods = []
+    previous = None
+    for day in sorted(days):
+        if previous and (day - previous).days == 1:
+            periods[-1]['to'] = day.isoformat()
+        else:
+            periods.append({'from': day.isoformat(), 'to': day.isoformat()})
+        previous = day
+    return periods
+
+
 def import_sql(seed, versions):
     expected_routes = {route['id'] for route in json.loads(DEFAULT_SEED.read_text())['routes']}
     if {route['id'] for route in seed['routes']} != expected_routes:
@@ -100,15 +180,23 @@ def import_sql(seed, versions):
             (s['id'], s['name'], s['latitude'], s['longitude']) for s in db.stops()
         )
         route_rows = []
+        initial_rules = []
+        closures = None
         for route in db.routes():
             snapshot = db.snapshot(route['id'])
+            initial_rules.append((route['id'], json_value(snapshot['schedules'])))
+            periods = shared_closures(snapshot)
+            if closures is not None and periods != closures:
+                raise ValueError('All routes must share the same calendar')
+            closures = periods
             route_rows.append((
                 route['id'], versions.get(route['id'], 1), route['name'], route['origin_stop_id'],
-                route['destination_stop_id'], snapshot['updated_at'], json_value(snapshot['schedules']),
+                route['destination_stop_id'], snapshot['updated_at'], '[]',
                 json_value(snapshot['buses']), source_dates.get(route['id']), int(route['id'] in source_dates),
             ))
 
-    return f"""INSERT INTO stops (id, name, latitude, longitude) VALUES
+    return f"""{calendar_sql(closures, initial_rules=initial_rules)}
+INSERT INTO stops (id, name, latitude, longitude) VALUES
 {stops}
 ON CONFLICT(id) DO UPDATE SET
     name = excluded.name, latitude = excluded.latitude, longitude = excluded.longitude;
@@ -117,7 +205,7 @@ WITH imported(route_id, version, route_name, origin_stop_id, destination_stop_id
               source_revised_on, supplies_source_date) AS (
     VALUES {values_sql(route_rows)}
 )
-INSERT INTO timetable_revisions
+INSERT INTO route_revisions
     (route_id, version, route_name, origin_stop_id, destination_stop_id, updated_at, schedules, buses, source_revised_on)
 SELECT imported.route_id, MAX(imported.version, COALESCE(current.version, 0) + 1),
        imported.route_name, imported.origin_stop_id, imported.destination_stop_id,
@@ -128,7 +216,7 @@ LEFT JOIN current_timetables AS current ON current.route_id = imported.route_id
 WHERE current.route_id IS NULL OR imported.route_name != current.route_name
    OR imported.origin_stop_id != current.origin_stop_id
    OR imported.destination_stop_id != current.destination_stop_id
-   OR imported.schedules != current.schedules OR imported.buses != current.buses
+   OR imported.buses != current.buses
    OR (imported.supplies_source_date AND imported.source_revised_on IS NOT current.source_revised_on);
 """
 
@@ -138,8 +226,12 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--seed', type=Path, default=DEFAULT_SEED)
     source.add_argument('--from-api', metavar='BASE_URL')
+    source.add_argument('--calendar', type=Path, help='Replace shared closures only (JSON array)')
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args()
+    if args.calendar:
+        args.output.write_text(calendar_sql(json.loads(args.calendar.read_text())))
+        return
     if args.from_api:
         seed, versions = download_seed(args.from_api)
     else:

@@ -290,7 +290,7 @@ Workers でも公開 API の完全な応答をエッジごとに10分間キャ�
 
 ### データの管理先と検証
 
-本番の公開済みダイヤは D1 の `timetable_revisions`、現行版は `current_timetables` ビューで確認できます。`Backend/seed.json` は初期データとテスト用の原本です。運用中の D1 に対して更新するときは、本番の最新データを読み出し、編集対象以外のダイヤも保持します。
+D1 の `route_revisions` に経路別の便、`service_calendar` に全経路共通の臨時運休期間を保存します。公開履歴は `timetable_revisions`、現行版は `current_timetables` ビューで確認できます。`Backend/seed.json` は初期データとテスト用の原本です。運用中の D1 に対して更新するときは、本番の最新データを読み出し、編集対象以外のダイヤも保持します。
 
 Release アプリには時刻表のテスト fixture を含めず、初回に API から取得します。Debug のテストで使う fixture は `python3 -m Backend.generate_test_fixture` でサーバーの seed から生成します。Swift 内に便の一覧を再追加すると、配信済みダイヤと別の管理元が生まれるため、この構成を保守の基準にします。
 
