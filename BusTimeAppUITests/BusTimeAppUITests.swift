@@ -35,6 +35,7 @@ final class BusTimeAppUITests: XCTestCase {
         language: String = "ja",
         locale: String = "ja_JP",
         now: String = "1786496400",
+        weather: String = "clear",
         showTutorial: Bool = false,
         extraArguments: [String] = []
     ) -> XCUIApplication {
@@ -46,7 +47,7 @@ final class BusTimeAppUITests: XCTestCase {
             "-SkyBackgroundStill",
             "-UITestNow", now,
             "-UITestResetState",
-            "-forceWeather", "clear",
+            "-forceWeather", weather,
             "-hasSeenTutorial", showTutorial ? "NO" : "YES"
         ] + extraArguments
         app.launch()
@@ -643,4 +644,24 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(upcoming.isEnabled)
     }
 
+    @MainActor
+    func testNotificationCaptionsOnSnowyNight() {
+        let app = launchApp(now: "1797847800", weather: "snow") // 2026-12-21 19:10 JST
+        app.buttons["設定した通知を確認"].tap()
+        XCTAssertTrue(app.staticTexts["設定されている通知はありません。"].waitForExistence(timeout: 5))
+        let empty = XCTAttachment(screenshot: app.screenshot())
+        empty.name = "SnowEmpty"
+        empty.lifetime = .keepAlways
+        add(empty)
+        app.buttons["閉じる"].firstMatch.tap()
+        app.buttons["この便を通知する"].tap()
+        XCTAssertTrue(app.staticTexts["通常の通知"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        let caveat = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "この通知は時刻表")).firstMatch
+        XCTAssertTrue(caveat.isHittable)
+        let options = XCTAttachment(screenshot: app.screenshot())
+        options.name = "SnowOptions"
+        options.lifetime = .keepAlways
+        add(options)
+    }
 }

@@ -132,18 +132,22 @@ struct NotificationOptionsView: View {
 
   private var localNotificationSection: some View {
     VStack(alignment: .leading, spacing: 12) {
-      SkySectionLabel(text: L10n.Options.standardSection)
+      VStack(alignment: .leading, spacing: 8) {
+        SkySectionLabel(text: L10n.Options.standardSection)
 
-      if let scheduledNotification {
-        Text(L10n.Options.currentSetting(scheduledNotification.notificationDescription))
-          .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium)
-          .foregroundStyle(sky.accentReadable)
-          .fixedSize(horizontal: false, vertical: true)
-        Text(L10n.Options.onlyOnePerBus)
-          .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
-          .foregroundStyle(sky.inkSecondary)
-          .fixedSize(horizontal: false, vertical: true)
+        if let scheduledNotification {
+          Text(L10n.Options.currentSetting(scheduledNotification.notificationDescription))
+            .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium)
+            .foregroundStyle(sky.accentReadable)
+            .fixedSize(horizontal: false, vertical: true)
+          Text(L10n.Options.onlyOnePerBus)
+            .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
+            .foregroundStyle(sky.inkSecondary)
+            .fixedSize(horizontal: false, vertical: true)
+        }
       }
+      .frame(maxWidth: .infinity, alignment: .leading)
+      .skyCaptionSurface(sky)
 
       ForEach(reminderMinutes, id: \.self) { minutes in
         reminderButton(minutes: minutes)
@@ -156,16 +160,19 @@ struct NotificationOptionsView: View {
             systemImage: "exclamationmark.circle.fill",
             isWarning: true
           )
-          Button(L10n.Options.allowInSettings, action: onOpenNotificationSettings)
-            .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
-            .foregroundStyle(sky.accentReadable)
-            .frame(minHeight: SkyMetrics.minimumTapSize, alignment: .leading)
+          Button(action: onOpenNotificationSettings) {
+            Text(L10n.Options.allowInSettings)
+              .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
+              .foregroundStyle(sky.accentReadable)
+              .frame(maxWidth: .infinity, minHeight: SkyMetrics.minimumTapSize, alignment: .leading)
+              .contentShape(Rectangle())
+          }
         }
+        .skyCaptionSurface(sky)
       }
 
-      SkyNoticeRow(
-        message: L10n.Options.timetableCaveat
-      )
+      SkyNoticeRow(message: L10n.Options.timetableCaveat)
+        .skyCaptionSurface(sky)
     }
   }
 

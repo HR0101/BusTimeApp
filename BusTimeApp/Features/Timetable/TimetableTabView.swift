@@ -347,6 +347,7 @@ struct TimetableTabView: View {
         SkyNoticeRow(message: L10n.Timetable.legendNote, systemImage: "smallcircle.filled.circle")
       }
     }
+    .skyCaptionSurface(sky)
   }
 
   /// マスの枠線の色です。
