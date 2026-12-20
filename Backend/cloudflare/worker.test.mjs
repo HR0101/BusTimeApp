@@ -70,7 +70,8 @@ function runtime({
         async all() {
           reads++;
           return { results: sql.includes("FROM stops") ? [] : routes.map(route => ({
-            ...route, source_revised_on: sourceRevisionDate(route.id),
+            ...route, trip_version: version, calendar_version: 1, closures: '[{"from":"2026-12-30","to":"2027-01-03"}]',
+            source_revised_on: sourceRevisionDate(route.id),
           })) };
         },
         async first() {
@@ -543,5 +544,20 @@ test("global rolling quotas cap new rows while preserving replays and timetable 
     assert.deepEqual(await replay.json(), await last.json());
     assert.equal(api.writes.length, 1);
     assert.equal((await api.fetch("/api/v1/routes")).status, 200);
+  }
+});
+
+test("calendar is sent once and compact responses preserve full and incremental trips", async () => {
+  const api = runtime({ version: 2 });
+  const catalog = await (await api.fetch("/api/v1/routes")).json();
+  assert.equal(catalog.calendar_version, 1);
+  assert.deepEqual(catalog.closures, [{ from: "2026-12-30", to: "2027-01-03" }]);
+  assert.ok(catalog.routes.every(route => route.trip_version === 2 && !("closures" in route)));
+  for (const suffix of ["", "/changes?since_version=1"]) {
+    const path = "mansion-station" + suffix;
+    const compact = await (await api.fetch("/api/v1/trips/" + path)).json();
+    const original = await (await api.fetch("/api/v1/timetables/" + path)).json();
+    assert.ok(original.schedules.length > 0);
+    assert.deepEqual(compact, { ...original, schedules: [] });
   }
 });
