@@ -167,7 +167,8 @@ final class BusTimeAppUITests: XCTestCase {
     func testTimetableShowsNextServiceOnClosedDay() {
         let app = launchApp(now: "1784336400") // Saturday before Marine Day
         app.buttons["時刻表タブ"].tap()
-        let today = app.buttons["今日に戻る"]
+        let today = app.buttons["今日"]
+        XCTAssertTrue(app.buttons["明日"].waitForExistence(timeout: 8))
         XCTAssertTrue(today.waitForExistence(timeout: 8))
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "NextServiceTimetable"
@@ -175,7 +176,10 @@ final class BusTimeAppUITests: XCTestCase {
         add(shot)
         let cell = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "発、")).firstMatch
         XCTAssertTrue(cell.waitForExistence(timeout: 5))
+        app.buttons["明日"].tap()
+        XCTAssertTrue(app.buttons["明日"].isSelected)
         today.tap()
+        XCTAssertTrue(today.isSelected)
         let next = app.buttons["次の運行日を表示"]
         XCTAssertTrue(next.waitForExistence(timeout: 5))
         XCTAssertFalse(cell.exists)

@@ -281,35 +281,69 @@ struct RouteHeaderCard: View {
 
 // MARK: - いつのバスか
 
-/// 運行日と時刻を選ぶカードです。
-///
-/// 経路は自動で決まる「状態」なので上に置き、人が触る条件はここへまとめます。
-/// 並びは依存の順、つまり運行日を決めてから時刻を決める順にしています。
-/// 結果より上に置くことで、変えた場所と変わる場所が同じ視界に入ります。
-struct ServiceDayTimeCard: View {
-  @Binding var search: HomeTripSearch
-  let tripFilter: Binding<TripFilter>?
+/// 日付表示と選択操作を共有し、時刻や運休日の扱いは各タブに任せる。
+struct ServiceDayPicker: View {
+  @State private var showCalendar = false
   let now: Date
-  @State private var showsTimePicker = false
+  let selected: Date
+  let tripFilter: Binding<TripFilter>?
+  let resetTitle: String
+  let reset: () -> Void
+  let select: (Date) -> Void
   @Environment(\.locale) private var locale
   @Environment(\.sky) private var sky
   private let calendar = AppCalendar.japan
-  private var selected: Date { search.target(at: now) }
   private var dates: [Date] {
     let today = calendar.startOfDay(for: now)
-    return (0..<28).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+    let day = calendar.startOfDay(for: selected)
+    let offset = calendar.dateComponents([.day], from: today, to: day).day ?? 0
+    // 深夜の前日ダイヤと、カレンダーから選んだ4週間以上先の日も表示する。
+    let first = offset < 0 ? offset : max(0, offset - 27)
+    return (first..<(first + 28)).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
   }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 8) {
       DynamicTypeStack(spacing: 6) {
-        Text(selected, format: .dateTime.month().day().weekday(.wide))
-          .font(.headline).frame(maxWidth: .infinity, alignment: .leading)
+        Button { showCalendar = true } label: {
+          HStack(spacing: 4) {
+            Text(selected, format: .dateTime.month().day().weekday(.wide))
+              .font(.headline)
+            Image(systemName: "chevron.down").font(.caption)
+          }
+          .frame(minHeight: 44)
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityIdentifier("timetable.date")
+        .sheet(isPresented: $showCalendar) {
+          NavigationStack {
+            ScrollView {
+              DatePicker(
+                L10n.Timetable.title,
+                selection: Binding(get: { selected }, set: { date in
+                  select(calendar.startOfDay(for: date))
+                  showCalendar = false
+                }),
+                in: min(calendar.startOfDay(for: now), calendar.startOfDay(for: selected))...,
+                displayedComponents: .date
+              )
+              .datePickerStyle(.graphical)
+              .padding()
+            }
+            .toolbar {
+              ToolbarItem(placement: .confirmationAction) {
+                Button(L10n.Common.done) { showCalendar = false }
+              }
+            }
+          }
+          .presentationDetents([.medium, .large])
+        }
         if BusServiceCalendar.isPublicHoliday(selected) {
           Text(L10n.When.holiday).font(.caption.bold()).foregroundStyle(sky.ink)
         }
-        Button(L10n.When.reset, systemImage: "clock.arrow.circlepath") {
-          search = HomeTripSearch()
+        Button(resetTitle, systemImage: "clock.arrow.circlepath") {
+          reset()
         }.font(.subheadline).foregroundStyle(sky.accentReadable).frame(minHeight: 44)
         if let tripFilter { TripFilterControl(filter: tripFilter) }
       }
@@ -326,10 +360,10 @@ struct ServiceDayTimeCard: View {
           proxy.scrollTo(date, anchor: .center)
         }
       }
-      timePicker
     }
     .foregroundStyle(sky.ink)
-    .skyCard(padding: 12)
+    .environment(\.timeZone, AppCalendar.timeZone)
+    .environment(\.calendar, calendar)
   }
 
   private func weekdayName(_ weekday: Int) -> String {
@@ -347,11 +381,7 @@ struct ServiceDayTimeCard: View {
       offset == 1 ? L10n.When.tomorrow :
       weekdayName(weekday)
     return Button {
-      search.day = date
-      if offset == 0 && search.type == .departure { search.time = nil }
-      if search.time == nil && offset != 0 {
-        search.time = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: date)
-      }
+      select(date)
     } label: {
       VStack(spacing: 3) {
         Text(title).font(.caption.bold())
@@ -375,6 +405,33 @@ struct ServiceDayTimeCard: View {
     .accessibilityLabel(title)
     .accessibilityValue(Text("\(date, format: .dateTime.month().day().weekday(.wide)) \(holiday ? L10n.When.holiday : "")"))
     .accessibilityAddTraits(active ? .isSelected : [])
+  }
+}
+
+struct ServiceDayTimeCard: View {
+  @Binding var search: HomeTripSearch
+  let tripFilter: Binding<TripFilter>?
+  let now: Date
+  @State private var showsTimePicker = false
+  @Environment(\.locale) private var locale
+  @Environment(\.sky) private var sky
+  private let calendar = AppCalendar.japan
+  private var selected: Date { search.target(at: now) }
+  var body: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      ServiceDayPicker(now: now, selected: selected, tripFilter: tripFilter,
+                       resetTitle: L10n.When.reset, reset: { search = HomeTripSearch() }) { date in
+        let isToday = calendar.isDate(date, inSameDayAs: now)
+        search.day = date
+        if isToday && search.type == .departure { search.time = nil }
+        if search.time == nil && !isToday {
+          search.time = calendar.date(bySettingHour: 8, minute: 0, second: 0, of: date)
+        }
+      }
+      timePicker
+    }
+    .foregroundStyle(sky.ink)
+    .skyCard(padding: 12)
   }
 
   private var timePicker: some View {
