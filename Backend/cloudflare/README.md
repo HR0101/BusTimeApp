@@ -13,14 +13,28 @@
 | database ID | `e1f20b66-a8b4-4fe2-916d-4ed4084b0e78` |
 | 配備設定 | `Backend/cloudflare/wrangler.jsonc` |
 | Worker の原本 | `Backend/cloudflare/worker.mjs` |
-| スキーマ | `Backend/cloudflare/migrations/0001_timetable.sql` から `0004_inquiry_idempotency.sql` |
+| スキーマ | `Backend/cloudflare/migrations/0001_timetable.sql` から `0005_service_calendar.sql` |
 | 取込ツール | `Backend/cloudflare/publish.py` |
 
 Workers Free と D1 を使う構成です。初期移行では3停留所・5経路・15件の運行日設定・115便を確認しました。現行の内容と版は D1 または公開 API で確認します。
 
 ## データと版番号の扱い
 
-`stops` が停留所、`timetable_revisions` が経路ごとのダイヤ履歴を保持します。`current_timetables` は各経路の最大の `version` を選ぶビューです。各履歴は経路名、端点、更新日時、運行日設定、便を持ちます。
+`stops` が停留所、`route_revisions` が経路別の便と掲示改定日の履歴、`service_calendar` が全経路共通の臨時運休期間の履歴です。移行前の行はそのまま保持し、新しい便の行の schedules は空配列です。`timetable_revisions` はv1の差分用に各版の便を解決するビューです。運行設定の取得には最新の共通カレンダーを展開する `current_timetables` を使います。
+
+### 臨時運休の登録と取り消し
+
+平日は通常運行、土日祝は運休です。日本時間午前4時区切りの運行日を使います。臨時運休は下記のように開始日・終了日を含む期間で登録します。日付順、重複なし、全期間の合計366日以内とします。臨時運行や経路固有の変更は対象外です。
+
+```json
+[{"from":"2026-12-30","to":"2027-01-03"}]
+```
+
+1. `SELECT * FROM service_calendar ORDER BY version DESC LIMIT 1` と現行APIの全経路を照合し、closuresの**全期間**をJSONに書き出して編集します。1日だけなら両端を同じ日付にします。取り消しは該当期間を除外し、全解除は空配列にします。
+2. `python3 -m Backend.cloudflare.publish --calendar /tmp/closures.json --output /tmp/bustime-change.sql` で生成します。通常の更新と同様にローカルで現行データと変更後を確認し、本番バックアップ後に版の競合がないことを確認して適用します。
+3. 全経路の公開版が進みます。便の複製は発生しません。全件と旧版からの差分のschedulesが一致し、カレンダー単独更新ではupserts、deleted_idsが空であることを確認します。
+
+`--seed` と `--from-api` は共通カレンダーがない場合のみ初期化します。0005適用直後は旧設定を返します。全経路が同じ版の状態で、現行の公開APIから `--from-api` でSQLを生成し、初期化してください。全経路の運行設定が一致すれば版を維持します。初期化後に運行設定の異なる通常取込は失敗します。臨時運休の変更には必ず `--calendar` を使ってください。
 
 `publish.py` は既存の `Backend.database.Database` による入力検証を経て SQL を生成します。現在のダイヤと内容が違う経路に新しい履歴を追加し、同一内容の再取込では版を進めません。停留所は ID による upsert です。全対応経路を含む入力が必要で、入力から取り除いた便は、その経路の新しい履歴にも含まれなくなります。
 
@@ -155,7 +169,7 @@ DB 全体をバックアップから復元するときは、復元先と影響�
 
 ### 問い合わせ受付と通知設定
 
-アプリ内の「時刻表の誤りを報告」および設定画面の「ご意見・お問い合わせ」は、`POST /api/v1/inquiries` へ送信され D1 の `inquiries` テーブルに保存されます。改修版を配備するときは、事前バックアップを取得し、マイグレーション `0004_inquiry_idempotency.sql` を先に適用してください。
+アプリ内の「時刻表の誤りを報告」および設定画面の「ご意見・お問い合わせ」は、`POST /api/v1/inquiries` へ送信され D1 の `inquiries` テーブルに保存されます。改修版を配備するときは、事前バックアップを取得し、マイグレーション `0005_service_calendar.sql` を先に適用してください。
 
 アプリは同じ下書きを再送するときに同じ `Idempotency-Key`（UUID v4）を送ります。保存済みの内容と一致する再送は HTTP 200 と元の受付番号を返し、再保存・再通知は行いません。同じキーで内容が異なる場合は HTTP 409 です。旧クライアントとの互換のためキーを省略できます。省略した送信はそれぞれ新規受付になります。
 
