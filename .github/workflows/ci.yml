@@ -1,229 +1,95 @@
-# =============================================================================
-# BusTimeApp CI - 幅広いバージョンでのビルド＆テスト
-# =============================================================================
-# iOS 27.0 と最新の iOS 27.x でビルド・テストし、互換性を担保する
-#
-# マトリクス構成:
-#   - xcode-27 Runner + Xcode 27.0 (iOS 27.0 SDK)
-#   - xcode-27 Runner + Xcode 27.2 (iOS 27.2 SDK / 最新)
-#
-# Deployment Target は iOS 18.0。CI の実行環境は iOS 27 系です。
-# =============================================================================
-
 name: CI
-
 on:
-  push:
-    branches: [ main, develop, 'feature/**', 'release/**' ]
   pull_request:
+  push:
+    branches: [main, develop, 'release/**']
   workflow_dispatch:
 
+permissions:
+  contents: read
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  # ---------------------------------------------------------------------------
-  # ビルドマトリクス
-  # ---------------------------------------------------------------------------
-  build:
-    name: "${{ matrix.task }} (iOS ${{ matrix.version }})"
-    runs-on: xcode-27
-    timeout-minutes: 52
+  scope:
+    name: Change scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tasks: ${{ steps.scope.outputs.tasks }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: scope
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 Scripts/ci_scope.py >> "$GITHUB_OUTPUT"
+          python3 Scripts/test_ci_scope.py
+          bash -n Scripts/ci_ios.sh
+          bash -n Scripts/ci_mac.sh
+          python3 Scripts/generate_l10n.py --check
+
+  checks:
+    needs: scope
     strategy:
       fail-fast: false
       matrix:
-        version: ["27.0", "27.2"]
-        task: [Debug, Release, Unit, UI, UIAccessibility, UITrips, Inquiry, Launch]
-
+        task: ${{ fromJSON(needs.scope.outputs.tasks) }}
+    name: ${{ matrix.task }}
+    runs-on: ${{ matrix.task == 'Source' && 'ubuntu-latest' || 'xcode-27' }}
+    timeout-minutes: 32
     env:
       TASK: ${{ matrix.task }}
-      IOS_VERSION: ${{ matrix.version }}
-      # SDK・コンパイラの検証は両版で実施し、UI自動操作のドライバは揃える。
-      XCODE_VERSION: ${{ contains(fromJSON('["Debug","Release","Unit"]'), matrix.task) && matrix.version || '27.2' }}
       DERIVED_DATA: build/DerivedData
-
+      IOS_VERSION: '27.2'
     steps:
       - uses: actions/checkout@v4
-      - name: Xcodeを選択
-        shell: bash
-        run: |
-          developer="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
-          if [[ "$XCODE_VERSION" == 27.0 && ! -d "$developer" ]]; then
-            developer="/Applications/Xcode_27.app/Contents/Developer"
-          fi
-          export DEVELOPER_DIR="$developer"
-          version=$(xcodebuild -version)
-          echo "$version"
-          [[ "${version%%$'\n'*}" == "Xcode $XCODE_VERSION" ]] || exit 1
-          echo "DEVELOPER_DIR=$developer" >> "$GITHUB_ENV"
-          echo "XCODE_BUILD=$(echo "$version" | awk '/Build version/ {print $3}')" >> "$GITHUB_ENV"
-          xcrun simctl list runtimes
-
-      - name: DerivedData キャッシュ
-        uses: actions/cache@v4
         with:
-          path: ${{ env.DERIVED_DATA }}
-          key: ${{ runner.os }}-${{ runner.arch }}-derived-v3-${{ env.XCODE_BUILD }}-${{ matrix.version }}-${{ matrix.task }}-${{ hashFiles('BusTimeApp.xcodeproj/project.pbxproj', '**/Package.resolved') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-${{ runner.arch }}-derived-v3-${{ env.XCODE_BUILD }}-${{ matrix.version }}-${{ matrix.task }}-${{ hashFiles('BusTimeApp.xcodeproj/project.pbxproj', '**/Package.resolved') }}-
-
-      - name: "${{ matrix.task }} を実行"
-        timeout-minutes: 43
-        run: bash Scripts/ci_ios.sh
-
-      - name: カバレッジを記録
-        if: matrix.task != 'Debug' && matrix.task != 'Release'
-        timeout-minutes: 4
-        run: xcrun xccov view --report build/TestResults.xcresult > build/coverage.log
-
-      - name: コンパイラ警告を集計
-        if: always() && matrix.task == 'Debug'
+          persist-credentials: false
+      - name: Source checks
+        if: matrix.task == 'Source'
+        run: python3 -m compileall -q Backend Scripts
+      - name: Select Xcode
+        if: matrix.task != 'Source'
         run: |
-          if [ -f build/Debug.log ]; then
-            count=$(grep -c 'warning:' build/Debug.log || true)
-            echo "Debug コンパイラ警告 ${count}件" >> "$GITHUB_STEP_SUMMARY"
-            grep 'warning:' build/Debug.log | sort -u | head -20 || true
-          fi
-
-      - name: ビルドログ
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-logs-${{ matrix.version }}-${{ matrix.task }}
-          path: build/*.log
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: テスト結果
-        if: always() && matrix.task != 'Debug' && matrix.task != 'Release'
-        uses: actions/upload-artifact@v4
-        with:
-          name: test-results-${{ matrix.version }}-${{ matrix.task }}
-          path: build/*.xcresult
-          retention-days: 7
-          if-no-files-found: warn
-
-  build-widget:
-    name: "Build Widget Extension"
-    # iOS 27 SDK が必要なため、Xcode 27 系を持つ Runner を使います。
-    runs-on: xcode-27
-    timeout-minutes: 15
-
-    steps:
-      - name: チェックアウト
-        uses: actions/checkout@v4
-
-      - name: 環境情報を表示
-        run: |
+          export DEVELOPER_DIR=/Applications/Xcode_27.2.app/Contents/Developer
           xcodebuild -version
-          swift --version
-
-      - name: シミュレータを事前起動
-        run: xcrun simctl list > /dev/null 2>&1
-
-      - name: "🔨 BusTimeWidgetExtension をビルド"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+      - name: Build, widget and static analysis
+        if: matrix.task == 'Build'
         run: |
+          set -eo pipefail
           mkdir -p build
-          set -o pipefail
-          xcodebuild build \
-            -project BusTimeApp.xcodeproj \
-            -scheme BusTimeWidgetExtension \
-            -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build/DerivedData \
-            CODE_SIGN_IDENTITY="" \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGNING_ALLOWED=NO \
-            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES \
-            | tee build/widget_build.log | tail -20
-          echo "✅ Widget Extension ビルド成功"
-
-      - name: ビルドログをアップロード
-        if: failure()
-        uses: actions/upload-artifact@v4
+          flags=(-project BusTimeApp.xcodeproj -destination 'generic/platform=iOS Simulator'
+                 -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=NO SWIFT_TREAT_WARNINGS_AS_ERRORS=YES)
+          xcodebuild build -scheme BusTimeApp -configuration Release "${flags[@]}" | tee build/release.log | tail -15
+          xcodebuild build -scheme BusTimeWidgetExtension -configuration Debug "${flags[@]}" | tee build/widget.log | tail -15
+          xcodebuild analyze -scheme BusTimeApp -configuration Debug "${flags[@]}" | tee build/analyze.log | tail -15
+      - name: Unit tests and core UI
+        if: matrix.task == 'Smoke' || matrix.task == 'Unit'
+        run: bash Scripts/ci_ios.sh
+        timeout-minutes: 27
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.task != 'Source'
         with:
-          name: widget-build-logs
-          path: build/*.log
+          name: ci-${{ matrix.task }}-${{ github.run_attempt }}
+          path: |
+            build/*.log
+            build/*.xcresult
           retention-days: 7
+          if-no-files-found: warn
 
-  # ---------------------------------------------------------------------------
-  # 静的解析
-  # ---------------------------------------------------------------------------
-  lint:
-    name: "Lint & Static Analysis"
-    # iOS 27 SDK が必要なため、Xcode 27 系を持つ Runner を使います。
-    runs-on: xcode-27
-    timeout-minutes: 15
-
-    steps:
-      - name: チェックアウト
-        uses: actions/checkout@v4
-
-      # ── Swift ファイルの構文チェック ──
-      - name: "📝 Swift ファイル一覧"
-        run: |
-          {
-            echo "## Swift ソースファイル"
-            echo '```'
-            find BusTimeApp BusTimeWidgetExtension -name '*.swift' | sort
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: "🌐 翻訳生成物を検証"
-        run: python3 Scripts/generate_l10n.py --check
-
-      - name: "🔬 Xcode静的解析"
-        run: |
-          set -o pipefail
-          xcodebuild analyze \
-            -project BusTimeApp.xcodeproj \
-            -scheme BusTimeApp \
-            -configuration Debug \
-            -destination 'generic/platform=iOS Simulator' \
-            CODE_SIGNING_ALLOWED=NO \
-            SWIFT_TREAT_WARNINGS_AS_ERRORS=YES \
-            | tee build_analyze.log | tail -30
-
-      # ── TODO / FIXME の検出 ──
-      - name: "📌 TODO / FIXME を検出"
-        run: |
-          {
-            echo "## TODO / FIXME 一覧"
-            FOUND=$(grep -rn "TODO\|FIXME\|HACK\|XXX" --include='*.swift' BusTimeApp BusTimeWidgetExtension 2>/dev/null || true)
-            if [ -n "$FOUND" ]; then
-              echo '```'
-              echo "$FOUND"
-              echo '```'
-            else
-              echo "✅ TODO / FIXME は見つかりませんでした"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # ---------------------------------------------------------------------------
-  # 結果サマリー
-  # ---------------------------------------------------------------------------
   summary:
-    name: "CI Summary"
+    name: CI Summary
     runs-on: ubuntu-latest
-    needs: [build, build-widget, lint]
+    needs: [scope, checks]
     if: always()
-
     steps:
-      - name: "📊 CI 結果サマリー"
-        run: |
-          {
-            echo "# 🚌 BusTimeApp CI 結果"
-            echo ""
-            echo "| ジョブ | ステータス |"
-            echo "|--------|-----------|"
-            echo "| ビルド・テスト | ${{ needs.build.result == 'success' && '✅ 成功' || '❌ 失敗' }} |"
-            echo "| Widget Extension | ${{ needs.build-widget.result == 'success' && '✅ 成功' || '❌ 失敗' }} |"
-            echo "| Lint & 静的解析 | ${{ needs.lint.result == 'success' && '✅ 成功' || '❌ 失敗' }} |"
-            echo ""
-            echo "⏰ 実行時刻: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: CI 失敗時にエラーを返す
-        if: always() && (needs.build.result != 'success' || needs.build-widget.result != 'success' || needs.lint.result != 'success')
-        run: exit 1
+      - run: |
+          test "${{ needs.scope.result }}" = success
+          test "${{ needs.checks.result }}" = success

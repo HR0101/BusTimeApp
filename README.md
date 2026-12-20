@@ -976,12 +976,8 @@ Canvas生成によりアセット数を抑え、条件の組み合わせを表�
 - `HomeViewModel`、`WeatherViewModel`、`SkyClock`へ`nowProvider`を注入します。
 - 暦は`Calendar`、保存先は分離した`UserDefaults` suite、天気は`WeatherFetching`として差し替えます。
 - UIテストでは`-UITestNow`で時刻、`-forceWeather clear`で天気、`-SkyBackgroundStill`で背景、`-UITestResetState`で保存状態を固定します。
-- 単体テストは80件あり、運行日、経路推薦、状態遷移、通知、天気、配色、月相、Widget Deep Link、多言語日付を対象にしています。
-- UIテストは8件あり、主要導線、最大文字サイズ、アクセシビリティ監査、3言語、RTL、起動を対象にしています。
-- CIはXcode 27.0と27.2の2環境でDebug／Releaseをビルドし、両方で単体テストを実行します。UIテストはXcode 27.2で両OSに対して実行し、各テストのcoverageを記録します。
-- Widget Extensionは別Schemeでビルドし、本体だけ通って拡張が壊れる状態を検出します。
-- `SWIFT_TREAT_WARNINGS_AS_ERRORS=YES`をプロジェクトとCIの両方で指定し、ローカル設定差で警告が見逃されないようにしています。
-- 静的解析、翻訳生成物、TODO／FIXME、警告件数、失敗ログ、xcresultを別々の証拠として残します。
+- アプリ変更時は全単体テストと主要UIを確認し、全OSのUI検証とカバレッジ取得は夜間に実行します。
+- Widgetの独立ビルド、警告のエラー化、静的解析、翻訳生成物の検証を実施します。
 
 #### トレードオフ
 
@@ -1324,148 +1320,24 @@ UIテストでは、ホーム／時刻表の遷移、最大Dynamic Typeでの主
 
 テストSchemeでは単体テストTargetだけ`parallelizable = NO`です。CIではさらに全体へ`-parallel-testing-enabled NO`と同時Simulator数1を指定し、UIテストが使う時刻固定、保存Reset、位置情報、通知状態を競合させません。
 
-GitHub Actionsでは次を実行します。
-
-- Xcode 27.0／iOS 27.0、Xcode 27.2／iOS 27.2のビルドマトリクス
-- Debug／Releaseビルド
-- 安定版2環境での単体・UIテストとコードカバレッジ記録
-- Widget Extensionの独立ビルド
-- 翻訳生成物の整合性確認
-- Xcode静的解析
-- 警告のエラー化と警告レポート
-- 失敗時のビルドログ、常時のテスト結果Artifact保存
-
 ### CIをこの構成にした理由
 
-主な設定: [`.github/workflows/ci.yml`](.github/workflows/ci.yml)
+#### PRとmainの検証
 
-CIの目的は、単に一つの環境で`xcodebuild`を成功させることではありません。次の4点を分けて確認できる構成にしています。
+[CI](.github/workflows/ci.yml) は変更ファイルをマージ元との共通祖先から調べます。API・文書だけならMacを使いません。未知のパスやCI本体はアプリ変更として扱います。APIとセキュリティは別のWorkflowで、マージ前にCI Summaryを含む全チェックを確認します。
 
-1. 普段使うXcodeでDebug／Releaseの両方が成立すること
-2. 新旧のSwiftコンパイラとSDKで、条件付きAPIやConcurrency警告が壊れていないこと
-3. アプリ本体、Widget Extension、翻訳生成物、静的解析のどこで失敗したかを切り分けられること
-4. UIテストが失敗したとき、ログや`xcresult`から再現条件を追えること
+- Source はPython構文を確認します。翻訳生成物と分類テストは常に確認します。
+- Build はRelease、Widget、静的解析を担当します。テスト用のDebugビルドはUnitまたはSmokeが担当します。
+- iOS 27.2で単体テストをすべて実行します。アプリ変更時のSmokeは同じビルドでタブ、ルート変更、次便、通知画面も確認します。運休日の時刻表テストがある版ではこの導線も含めます。ログとxcresultは7日保持します。
+- Timetable API はBackendと共通時刻表変更時にWorker、Pythonとfixtureを検証します。Security checksは全PRで履歴中の秘密情報と依存関係を確認します。
 
-#### 実行トリガー
+#### 夜間とリリース前のMac検証
 
-| 設定 | 採用理由 |
-| --- | --- |
-| `push`の`main`／`develop` | 統合後のブランチが常にビルド可能か確認するため |
-| `push`の`feature/**` | PRを作る前の機能ブランチでも早期に問題を発見するため |
-| `push`の`release/**` | TestFlightやリリース候補の変更を統合ブランチと同じ基準で確認するため |
-| `pull_request`の`main`／`develop` | 取り込み前の必須確認として使うため |
-| `workflow_dispatch` | ブランチ更新がなくても、RunnerやXcode更新後に手動で再検証できるようにするため |
+[ci_mac.sh](Scripts/ci_mac.sh) は公開リポジトリのmainだけを一時ディレクトリに取得します。PRのコードを開発用Macで自動実行しません。ユーザーのLaunchAgentで毎日午前3時にnightlyを実行します。ログイン中のMacとXcode、iOS 18.0、26.0、27.2、27.3の各ランタイムが必要です。スクリプトを更新したらインストール済みのコピーも更新します。
 
-同じブランチへ短時間に複数回pushした場合は、`concurrency`のgroupをworkflow名とGit refで作り、古い実行を`cancel-in-progress`で中止します。すでに古くなったcommitへmacOS Runnerを使い続けず、最新commitへ結果を早く返すためです。別ブランチのCIは異なるgroupなので互いに中断しません。
+ビルドを共有し、一時的なiPhone 16 ProをOSごとに作成して全テストを直列実行します。失敗時はMacの通知と `~/Library/Caches/BusTimeApp-CI/last-status` を確認してください。ログ、coverageとxcresultは同ディレクトリのnightlyまたはreleaseに保存します。前回成功したmainと同一なら夜間だけ省略します。
 
-#### XcodeとSimulatorの組み合わせ
-
-| Xcode | iOS Simulator | 検証内容 |
-| --- | --- | --- |
-| 27.0 | 27.0 | Debug／Releaseビルド、単体テスト |
-| 27.2 | 27.2 | Debug／Releaseビルド、単体テスト |
-| 27.2 | 27.0と27.2 | UI、UIAccessibility、UITrips、Inquiry、Launch |
-
-両方のSDKでビルドと単体テストを行い、UIテストではXcodeを固定してOS間の違いを確認します。選択したXcodeの実バージョンと指定したSimulatorランタイムを確認し、見つからない場合は失敗にします。実機固有の動作は別途実機で確認します。
-
-各OSで問い合わせの送信、オフライン、最大文字サイズをInquiryにまとめ、端末の起動を共有します。UIAccessibility、UITrips、Inquiryの対象は同じリストから通常UIの除外指定を生成します。新規テストは既定で通常UIに入ります。Launchは起動テスト専用です。
-
-テスト用ビルドを先に作成し、対象端末の起動完了を最大6分待ってから同じ端末で実行します。端末の起動タイムアウト、UIテストの起動タイムアウト、またはテスト開始前の端末認識失敗だけは、端末を再起動して同じビルドで一度再試行します。初回のログと結果も保存します。テスト失敗やその他のエラーはそのまま失敗として扱います。
-
-#### DebugとReleaseを別々にビルドする理由
-
-- Debugだけでは、最適化や`#if DEBUG`の有無が異なるRelease固有のコンパイル問題を検出できません。
-- Releaseだけでは、UIテスト用起動引数、Debug Weather Stub、保存状態リセットなどの開発支援コードを確認できません。
-- 同じマトリクス内で両方をビルドし、構成差による欠落を検出します。
-- `ONLY_ACTIVE_ARCH=YES`で、CIが選んだSimulatorに必要なArchitectureだけをビルドします。Simulator CIでは全Architectureの成果物を作ることより、各Xcodeでのコンパイル結果を早く返すことを優先しています。
-- ジョブごとに独立した`build/DerivedData`を使います。
-- `set -o pipefail`を指定し、`xcodebuild | tee | tail`の途中でビルドが失敗しても、末尾の`tail`成功によってStepが成功扱いにならないようにしています。
-- 画面へは末尾だけを出しつつ、`tee`で完全なログを保存します。通常のログを読みやすくしながら、失敗時の調査情報を失わないためです。
-
-Simulator向けCIなので、`CODE_SIGN_IDENTITY=""`、`CODE_SIGNING_REQUIRED=NO`、`CODE_SIGNING_ALLOWED=NO`を指定します。Apple Developer証明書やProvisioning ProfileをGitHubへ置かず、コンパイル・テストと配布署名を分離するためです。このCIはArchiveやTestFlight Uploadを行うRelease Pipelineではありません。
-
-`SWIFT_TREAT_WARNINGS_AS_ERRORS=YES`はプロジェクト設定だけでなくコマンドラインからも指定します。SchemeやRunner側の設定差に依存せず、Concurrencyやavailabilityを含む警告を新しい技術的負債として取り込まないためです。その上でDebugログ中の警告件数もSummaryへ出し、失敗理由を一覧で確認できるようにしています。
-
-#### テストを安定版2環境で直列実行する理由
-
-- 単体テストだけでなくUIテストも`BusTimeApp` Schemeから実行します。
-- `-testLanguage ja`と`-testRegion JP`を固定し、通常シナリオの時刻・日付・日本語ラベルをRunnerの地域設定へ依存させません。
-- 多言語テスト自身は起動引数で日本語・英語・簡体字中国語へ切り替えるため、基準言語の固定と多言語検証を両立します。
-- `-parallel-testing-enabled NO`とSimulator同時実行数1を指定し、位置情報、通知許可、永続状態、アニメーションを扱うUIテスト同士が同時にSimulatorを奪い合うことを避けます。
-- 並列化による速度より、時刻依存UIの再現性を優先しています。
-- `-resultBundlePath`で`xcresult`を明示保存し、失敗、スクリーンショット、Accessibility Audit、coverageを後からXcodeで開けるようにしています。
-- coverageは`xccov`で記録しますが、現状は最低率によるGateにしていません。重要な運行日境界を振る舞いテストで守ることを先に優先したためです。
-
-#### Widget Extensionを別ジョブにする理由
-
-アプリ本体のSchemeが成功しても、Extension固有の`Info.plist`、Entitlements、WidgetKit／ActivityKitコード、Target Membershipが壊れている可能性があります。そのため`BusTimeWidgetExtension` Schemeを独立した`build-widget`ジョブでビルドします。
-
-本体マトリクスとは分離してmacOS 15上で1回確認することで、同じWidgetビルドを3回繰り返す実行コストを抑えながら、「アプリ本体は成功したがウィジェットだけ失敗した」という結果を明確にします。失敗ログのArtifact名も本体と分けています。
-
-#### 静的解析をビルド・テストから分ける理由
-
-`lint`ジョブは次の役割を持ちます。
-
-- `generate_l10n.py --check`で、272件の対訳原本とString Catalog／`L10n.swift`の生成結果が一致するか確認する
-- `xcodebuild analyze`で、通常ビルドだけでは検出しにくい問題を静的解析する
-- Swiftファイル一覧をSummaryへ出し、どのコードが解析対象か確認できるようにする
-- TODO、FIXME、HACK、XXXを一覧化し、未完事項を見えないままにしない
-
-TODO類は検出してもCIを失敗させません。計画的なTODOまで禁止すると、コメントを消して問題を隠す動機になるためです。コンパイル、翻訳不整合、静的解析エラーはGate、TODO一覧は可視化という役割に分けています。
-
-ビルド・テストと静的解析を別ジョブにすると並列実行でき、失敗画面でも「実行時テストの問題」「コンパイラ互換性」「静的解析・生成物」のどれかをすぐ判別できます。
-
-#### timeout、Artifact、Summaryの理由
-
-- build matrixは30分、Widgetとlintは15分でtimeoutします。Simulator起動や`xcodebuild`がハングした場合にRunnerを消費し続けないためです。
-- ビルドログは失敗時だけ、テストの`xcresult`は成功・失敗を問わず保存します。通常時のArtifact量を抑えつつ、テスト結果とcoverageは履歴として確認できるようにしています。
-- 保持期間は7日です。直近のPR調査には十分な期間を残し、個人プロジェクトで古い大容量`xcresult`を長期保存しない判断です。
-- 最後の`summary`ジョブは`if: always()`で実行し、先行ジョブが失敗してもBuild、Widget、Lintの状態を一つの表へまとめます。
-- Summary作成にはXcodeが不要なので、macOS RunnerではなくUbuntu Runnerを使います。
-
-#### DerivedDataキャッシュ
-
-`actions/cache`と`xcodebuild -derivedDataPath`は同じ`build/DerivedData`を使います。ランナーOS、CPU、Xcodeのビルド番号、iOS、タスク、プロジェクト・依存設定のハッシュで分離し、同じ構成の過去のコミットから復元します。
-
-#### 現在のCIが意図的に扱っていない範囲
-
-| 未実施の項目 | 現在の判断 | 追加するなら |
-| --- | --- | --- |
-| coverage下限 | 境界条件の振る舞いテストを優先 | モジュール別・差分coverage Gate |
-| Release Archive／署名 | 証明書を持たないSimulator CIと分離 | 保護EnvironmentとApp Store Connect APIを使うRelease Workflow |
-| TestFlight自動配布 | 手動Archiveで配布判断を残す | tagまたは`release/**`から承認付きUpload |
-| Privacy Manifestの意味検査 | 現在はTargetへの同梱とBuildで確認 | ArchiveからManifestを抽出して期待値と比較 |
-| 性能回帰テスト | MetricKitの端末内観測を優先 | `XCTMetric`と基準値を専用Jobで実行 |
-| Snapshot差分テスト | Dynamic Typeと多言語の操作性を優先 | 固定OS／固定端末の画像差分Jobを追加 |
-
-このように、現在のCIは「署名不要で再現できるコンパイル・振る舞い・静的整合性」を中心にしています。配布、実機、性能の責務まで一つのWorkflowへ詰め込まず、必要になった段階でRelease／Performance Pipelineとして分離できる構成を前提にしています。
-
-#### CI結果の読み方
-
-| 失敗した場所 | 最初に確認するArtifact／出力 | 疑う範囲 |
-| --- | --- | --- |
-| Xcode 27.0だけ | `build-logs-27.0` | CIの旧版SDK・Simulatorとの互換性、availability、警告差 |
-| Xcode 27.2だけ | `build-logs-27.2` | Xcode 27後期で変わった警告・Simulator挙動 |
-| 2環境のTest | 各`test-results-...`の`xcresult` | 単体・UIのAssertion、Screenshot、Accessibility Audit、時刻固定 |
-| Widgetだけ | `widget-build-logs` | Extension Info.plist、Entitlements、Target Membership、WidgetKit／ActivityKit |
-| 翻訳検査 | `Lint & Static Analysis` log | 対訳原本変更後の生成忘れ、生成物の直接編集 |
-| Analyzeだけ | `Lint & Static Analysis` log | 静的解析、Concurrency、未使用・到達不能などのCompiler診断 |
-| 複数Xcodeすべて | 各Build logの最初の共通Error | SourceまたはProject設定そのもの |
-
-`CI Summary`は各jobの結果を集約する表示用です。最後の明示的な`exit 1`はBuild MatrixまたはWidget失敗に対してだけ実行しますが、`lint`自体が失敗した場合もそのjobは失敗状態としてWorkflow全体へ残ります。Branch Protectionを設定する場合は、集約jobだけでなくBuild、Widget、Lintの必要なCheckをRequiredにすることで、表示用Summaryの条件に依存しないGateにできます。
-
-#### CI構成を変更するときの判断基準
-
-- Xcode Matrixを増やすのは、サポート中Compiler、最新Compiler、最低OS Runtimeなど、既存行と異なる保証を追加できる場合に限ります。
-- 同じ保証を持つ環境を増やす前に、macOS Runner時間と失敗率を計測します。Matrix追加はすべてのpush／PRの待ち時間と消費時間へ掛かります。
-- 新しいJobは「失敗したとき担当範囲を即座に言える」単位に分けます。アプリ、Extension、生成物、配布署名を同じ長いScriptへ混ぜません。
-- Testを並列化する場合は、まず時計、`UserDefaults`、通知、Simulator権限をTestごとに完全分離します。単純に並列Flagだけを有効化しません。
-- Cacheを変更したら、保存Pathと`-derivedDataPath`を一致させ、Cache hit前後の時間を比較します。効果が測れないCacheは保守対象だけを増やします。
-- Release／TestFlight自動化を追加する場合は、署名Secret、App Store Connect API Key、保護Environment、手動承認、Build番号の一意性を通常CIから分離します。
-- Coverage Gateを追加する場合は全体率だけでなく、`ServiceCalendar`、通知日時、経路推薦など事故影響の大きいDomainごとに下限または差分基準を検討します。
-- UI Snapshot差分をGateにする場合は、OS、端末、言語、文字サイズ、時刻、天気、Reduce Motionを固定し、意図した変更のBaseline更新手順も同時に文書化します。
-- GitHub-hosted RunnerのImage変更へ追従するときは、実際に選ばれたXcodeとSimulator RuntimeをLogで確認し、READMEのMatrix表も同じPRで更新します。
-- Workflow変更後は`workflow_dispatch`で対象Branchを実行し、成功時だけでなく、意図的な失敗でArtifactとSummaryが残ることも確認します。
+公開前は `bash Scripts/ci_mac.sh release` を実行し、全OSに加えて小型・大型端末と署名なしArchiveを検証します。失敗やスキップがあれば公開を止めます。release-passedのSHAが配布対象と一致し、最新の実行が成功したことを確認します。署名、実機の通知・Live Activity・コントロールセンター、本番APIの互換性は別途確認します。自動提出は行いません。
 
 ## データの保守
 
