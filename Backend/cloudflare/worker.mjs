@@ -453,13 +453,17 @@ async function reply(payload) {
   });
 }
 
+function cacheKeyRequest(url) {
+  const cacheURL = new URL(url);
+  // Versioned cache entries prevent catalog and route snapshots from drifting across updates.
+  cacheURL.pathname = "/__timetable_cache/v5" + cacheURL.pathname;
+  return new Request(cacheURL, { method: "GET" });
+}
+
 // The key excludes caller headers and unvalidated parameters. Store a complete
 // response so conditional requests and HEAD cannot poison the cached body.
 async function cached(url, ctx, load) {
-  const cacheURL = new URL(url);
-  // Entries from before source_revised_on omit the new response field.
-  cacheURL.pathname = "/__timetable_cache/v4" + cacheURL.pathname;
-  const key = new Request(cacheURL, { method: "GET" });
+  const key = cacheKeyRequest(url);
   let response = await caches.default.match(key).catch(() => undefined);
   const hit = response !== undefined;
   if (!response) {
@@ -473,30 +477,105 @@ async function cached(url, ctx, load) {
   return result;
 }
 
-async function currentTimetable(url, env, ctx, routeId) {
-  const fullURL = new URL(`/api/v1/timetables/${routeId}`, url);
-  return cached(fullURL, ctx, async () => {
+async function routeCatalog(url, env, ctx) {
+  const catalogURL = new URL("/api/v1/routes", url);
+  return cached(catalogURL, ctx, async () => {
     await allowDatabaseRead(env);
-    const route = await env.DB.prepare("SELECT * FROM current_timetables WHERE route_id = ?")
-      .bind(routeId).first();
-    if (!route) return error(404, "Unknown route");
-    return reply({
-      schema_version: schemaVersion,
-      route_id: route.route_id,
-      route_name: route.route_name,
-      version: route.version,
-      updated_at: route.updated_at,
-      source_revised_on: route.source_revised_on ?? null,
-      schedules: JSON.parse(route.schedules),
-      buses: JSON.parse(route.buses),
-    });
+    const { results: routes } = await env.DB.prepare(
+      "SELECT route_id AS id, route_name AS name, origin_stop_id, destination_stop_id, version, updated_at, source_revised_on, " +
+      "(SELECT max(r.version) FROM route_revisions r WHERE r.route_id = t.route_id) AS trip_version, " +
+      "(SELECT max(version) FROM service_calendar) AS calendar_version, " +
+      "(SELECT closures FROM service_calendar ORDER BY version DESC LIMIT 1) AS closures " +
+      "FROM current_timetables t ORDER BY route_id",
+    ).all();
+    if (routes.length === 0) return error(503, "Timetable data has not been published");
+    const closures = routes[0].closures;
+    const calendarVersion = routes[0].calendar_version;
+    for (const route of routes) {
+      delete route.closures;
+      delete route.calendar_version;
+    }
+    return reply({ schema_version: schemaVersion, routes,
+      ...(closures ? { calendar_version: calendarVersion, closures: JSON.parse(closures) } : {}) });
   });
 }
 
-async function timetableChanges(url, env, ctx, routeId, since) {
-  const current = await currentTimetable(url, env, ctx, routeId);
-  if (current.status !== 200) return current;
-  const { buses, ...snapshot } = await current.json();
+function parseRoutePayload(route) {
+  return {
+    schema_version: schemaVersion,
+    route_id: route.route_id,
+    route_name: route.route_name,
+    version: route.version,
+    updated_at: route.updated_at,
+    source_revised_on: route.source_revised_on ?? null,
+    schedules: JSON.parse(route.schedules),
+    buses: JSON.parse(route.buses),
+  };
+}
+
+async function queryTimetablePayload(env, routeId, targetVersion = null) {
+  await allowDatabaseRead(env);
+  const route = targetVersion === null
+    ? await env.DB.prepare("SELECT * FROM current_timetables WHERE route_id = ?").bind(routeId).first()
+    : await env.DB.prepare("SELECT * FROM timetable_revisions WHERE route_id = ? AND version = ?")
+        .bind(routeId, targetVersion).first();
+  return route ? parseRoutePayload(route) : null;
+}
+
+function versionedCacheURL(url, targetVersion) {
+  const cacheURL = new URL(url);
+  cacheURL.searchParams.set("target_version", String(targetVersion));
+  return cacheURL;
+}
+
+async function cachedRouteVersion(url, routeId) {
+  const catalogURL = new URL("/api/v1/routes", url);
+  const cachedCatalog = await caches.default.match(cacheKeyRequest(catalogURL)).catch(() => undefined);
+  if (!cachedCatalog) return null;
+  const catalog = await cachedCatalog.json().catch(() => null);
+  const route = catalog?.routes?.find(entry => entry.id === routeId);
+  return Number.isSafeInteger(route?.version) && route.version > 0 ? route.version : null;
+}
+
+async function currentTimetable(url, env, ctx, routeId, targetVersion = null) {
+  const baseFullURL = new URL(`/api/v1/timetables/${routeId}`, url);
+  if (targetVersion !== null) {
+    return cached(versionedCacheURL(baseFullURL, targetVersion), ctx, async () => {
+      const payload = await queryTimetablePayload(env, routeId, targetVersion);
+      return payload ? reply(payload) : error(404, "Unknown route");
+    });
+  }
+  const catalogVersion = await cachedRouteVersion(url, routeId);
+  if (catalogVersion !== null) {
+    return currentTimetable(url, env, ctx, routeId, catalogVersion);
+  }
+  return cached(baseFullURL, ctx, async () => {
+    const payload = await queryTimetablePayload(env, routeId);
+    if (!payload) return error(404, "Unknown route");
+    const response = await reply(payload);
+    const versionKey = cacheKeyRequest(versionedCacheURL(baseFullURL, payload.version));
+    ctx.waitUntil(caches.default.put(versionKey, response.clone()).catch(() => {}));
+    return response;
+  });
+}
+
+async function cachedDelta(url, env, ctx, routeId, since, currentResponse) {
+  if (currentResponse.status !== 200) return currentResponse;
+  const { version } = await currentResponse.clone().json();
+  if (since > version) return error(422, "Version unavailable. Fetch the full timetable.");
+  const deltaResponse = await cached(versionedCacheURL(url, version), ctx,
+    () => timetableChanges(env, routeId, since, currentResponse));
+  if (deltaResponse.headers.get("X-Timetable-Cache") !== "HIT" &&
+      currentResponse.headers.get("X-Timetable-Cache") === "HIT" &&
+      (since === 0 || since === version)) {
+    deltaResponse.headers.set("X-Timetable-Cache", "HIT");
+  }
+  return deltaResponse;
+}
+
+async function timetableChanges(env, routeId, since, currentResponse) {
+  if (currentResponse.status !== 200) return currentResponse;
+  const { buses, ...snapshot } = await currentResponse.json();
   if (since > snapshot.version) return error(422, "Version unavailable. Fetch the full timetable.");
   if (since === 0) return reply({ ...snapshot, upserts: buses, deleted_ids: [] });
   if (since === snapshot.version) return reply({ ...snapshot, upserts: [], deleted_ids: [] });
@@ -514,7 +593,7 @@ async function timetableChanges(url, env, ctx, routeId, since) {
   });
 }
 
-async function serve(url, env, ctx, match, since) {
+async function serve(url, env, ctx, match, since, targetVersion = null) {
   switch (url.pathname) {
     case "/health":
       // Liveness only. Timetable readiness can be checked through /api/v1/routes.
@@ -522,25 +601,7 @@ async function serve(url, env, ctx, match, since) {
         headers: { ...securityHeaders, "Cache-Control": "no-store" },
       });
     case "/api/v1/routes":
-      return cached(url, ctx, async () => {
-        await allowDatabaseRead(env);
-        const { results: routes } = await env.DB.prepare(
-          "SELECT route_id AS id, route_name AS name, origin_stop_id, destination_stop_id, version, updated_at, source_revised_on, " +
-          "(SELECT max(r.version) FROM route_revisions r WHERE r.route_id = t.route_id) AS trip_version, " +
-          "(SELECT max(version) FROM service_calendar) AS calendar_version, " +
-          "(SELECT closures FROM service_calendar ORDER BY version DESC LIMIT 1) AS closures " +
-          "FROM current_timetables t ORDER BY route_id",
-        ).all();
-        if (routes.length === 0) return error(503, "Timetable data has not been published");
-        const closures = routes[0].closures;
-        const calendarVersion = routes[0].calendar_version;
-        for (const route of routes) {
-          delete route.closures;
-          delete route.calendar_version;
-        }
-        return reply({ schema_version: schemaVersion, routes,
-          ...(closures ? { calendar_version: calendarVersion, closures: JSON.parse(closures) } : {}) });
-      });
+      return routeCatalog(url, env, ctx);
     case "/api/v1/stops":
       return cached(url, ctx, async () => {
         await allowDatabaseRead(env);
@@ -549,21 +610,35 @@ async function serve(url, env, ctx, match, since) {
         ).all();
         return reply({ stops });
       });
-    default:
+    default: {
+      if (targetVersion === null) {
+        targetVersion = await cachedRouteVersion(url, match[1]);
+      }
       if (url.pathname.startsWith("/api/v1/trips/")) {
         // Use the same cache entry and expiry as the corresponding v1 snapshot.
         const original = new URL(url);
         original.pathname = original.pathname.replace("/trips/", "/timetables/");
-        const response = await serve(original, env, ctx, match, since);
+        const response = await serve(original, env, ctx, match, since, targetVersion);
         if (response.status !== 200) return response;
         const compact = await reply({ ...await response.json(), schedules: [] });
         compact.headers.set("X-Timetable-Cache", response.headers.get("X-Timetable-Cache"));
         return compact;
       }
       if (match[2]) {
-        return cached(url, ctx, () => timetableChanges(url, env, ctx, match[1], since));
+        if (targetVersion !== null) {
+          const preCached = await caches.default.match(cacheKeyRequest(versionedCacheURL(url, targetVersion)))
+            .catch(() => undefined);
+          if (preCached) {
+            const hit = new Response(preCached.body, preCached);
+            hit.headers.set("X-Timetable-Cache", "HIT");
+            return hit;
+          }
+        }
+        const current = await currentTimetable(url, env, ctx, match[1], targetVersion);
+        return cachedDelta(url, env, ctx, match[1], since, current);
       }
-      return currentTimetable(url, env, ctx, match[1]);
+      return currentTimetable(url, env, ctx, match[1], targetVersion);
+    }
   }
 }
 

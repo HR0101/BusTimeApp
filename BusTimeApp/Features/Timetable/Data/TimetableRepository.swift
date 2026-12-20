@@ -92,8 +92,9 @@ struct TimetableSnapshot: Codable, Sendable {
         return (parts[0] + (parts[0] < 4 ? 24 : 0)) * 60 + parts[1]
     }
 
-    func validate(expectedRoute: String) throws {
+    func validate(expectedRoute: String, expectedVersion: Int? = nil) throws {
         guard schemaVersion == 1, version > 0, routeId == expectedRoute,
+              expectedVersion == nil || version == expectedVersion,
               Set(buses.map(\.id)).count == buses.count,
               Set(schedules.map(\.id)).count == schedules.count else { throw TimetableAPIError.invalidData }
         for schedule in schedules {
@@ -349,7 +350,11 @@ actor TimetableRepository {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let catalog = try decoder.decode(Catalog.self, from: data)
         let knownRoutes = BusRoute.allCases.map(\.timetableID)
-        guard catalog.schemaVersion == 1, Set(catalog.routes.map(\.id)).isSuperset(of: knownRoutes) else {
+        let catalogRoutes = catalog.routes.filter { knownRoutes.contains($0.id) }
+        guard catalog.schemaVersion == 1,
+              catalogRoutes.count == knownRoutes.count,
+              Set(catalogRoutes.map(\.id)) == Set(knownRoutes),
+              catalogRoutes.allSatisfy({ $0.version > 0 }) else {
             throw TimetableAPIError.invalidData
         }
         // Publish the complete new set only after every changed route has passed validation.
@@ -363,7 +368,7 @@ actor TimetableRepository {
             throw TimetableAPIError.invalidData
         }
         var updated = snapshots
-        for route in catalog.routes where knownRoutes.contains(route.id) {
+        for route in catalogRoutes {
             let previous = snapshots[route.id]
             if var cached = previous, cached.version == route.version {
                 if cached.sourceRevisedOn == nil, let date = route.sourceRevisedOn {
@@ -379,7 +384,7 @@ actor TimetableRepository {
                     let refreshed = TimetableSnapshot(schemaVersion: 1, routeId: route.id, version: route.version,
                         updatedAt: timestamp, schedules: ClosurePeriod.schedules(route: route.id, days: days),
                         buses: previous.buses, routeName: previous.routeName, sourceRevisedOn: route.sourceRevisedOn)
-                    try refreshed.validate(expectedRoute: route.id)
+                    try refreshed.validate(expectedRoute: route.id, expectedVersion: route.version)
                     updated[route.id] = refreshed
                     continue
                 }
@@ -405,11 +410,14 @@ actor TimetableRepository {
                 guard status == 200 else { throw TimetableAPIError.status(status) }
                 snapshot = try decoder.decode(TimetableSnapshot.self, from: body)
             }
-            // Catalog and timetable responses can expire at different times in the edge cache.
-            guard snapshot.version == route.version else { throw TimetableAPIError.invalidData }
             if let days { snapshot.schedules = ClosurePeriod.schedules(route: route.id, days: days) }
-            try snapshot.validate(expectedRoute: route.id)
+            // Catalog and timetable responses can expire at different times in the edge cache.
+            try snapshot.validate(expectedRoute: route.id, expectedVersion: route.version)
             updated[route.id] = snapshot
+        }
+        guard Set(knownRoutes).isSubset(of: updated.keys),
+              catalogRoutes.allSatisfy({ updated[$0.id]?.version == $0.version }) else {
+            throw TimetableAPIError.invalidData
         }
         let outcome: TimetableRefreshOutcome
         if snapshots.isEmpty {

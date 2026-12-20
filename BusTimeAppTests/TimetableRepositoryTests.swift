@@ -9,15 +9,17 @@ private final class APIStubState: @unchecked Sendable {
     private var _changed = false
     private var _offline = false
     private var _invalid = false
+    private var _staleRouteVersion: Int?
     private var _sourceRevisedOn: String?
     private var _requests: [URLRequest] = []
     var changed: Bool { get { lock.withLock { _changed } } set { lock.withLock { _changed = newValue } } }
     var offline: Bool { get { lock.withLock { _offline } } set { lock.withLock { _offline = newValue } } }
     var invalid: Bool { get { lock.withLock { _invalid } } set { lock.withLock { _invalid = newValue } } }
+    var staleRouteVersion: Int? { get { lock.withLock { _staleRouteVersion } } set { lock.withLock { _staleRouteVersion = newValue } } }
     var sourceRevisedOn: String? { get { lock.withLock { _sourceRevisedOn } } set { lock.withLock { _sourceRevisedOn = newValue } } }
     var requests: [URLRequest] { lock.withLock { _requests } }
     func record(_ request: URLRequest) { lock.withLock { _requests.append(request) } }
-    func reset() { lock.withLock { _requests = []; _shared = false; _changed = false; _offline = false; _invalid = false; _sourceRevisedOn = nil } }
+    func reset() { lock.withLock { _requests = []; _shared = false; _changed = false; _offline = false; _invalid = false; _staleRouteVersion = nil; _sourceRevisedOn = nil } }
 }
 
 private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
@@ -58,11 +60,14 @@ private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
             } else {
                 let route = path.components(separatedBy: "/")[4]
                 result = snapshots.first { $0["route_id"] as? String == route }!
+                let isUpdatedRoute = route == "mansion-station"
+                let responseVersion = isUpdatedRoute ? (Self.state.staleRouteVersion ?? version) : 1
+                result["version"] = responseVersion
                 if path.contains("/trips/") { result["schedules"] = [] }
                 if path.hasSuffix("/changes") {
                     let trips = result.removeValue(forKey: "buses") as! [[String: Any]]
-                    result["version"] = version
-                    if changed {
+                    result["version"] = responseVersion
+                    if changed && responseVersion == version {
                         let deleted = trips[0]["id"]!
                         var updated = trips[1]
                         updated["note"] = "API updated"
@@ -80,6 +85,11 @@ private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
                         result["upserts"] = []
                         result["deleted_ids"] = []
                     }
+                } else if changed && isUpdatedRoute && responseVersion == version {
+                    var trips = result["buses"] as! [[String: Any]]
+                    trips.removeFirst()
+                    trips[0]["note"] = "API updated"
+                    result["buses"] = trips
                 }
             }
             let response = HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: ["ETag": etag])!
@@ -510,6 +520,79 @@ struct TimetableRepositoryTests {
         #expect(await restored.info().verifiedAt == after)
         #expect(await restored.info().isStale(at: after) == false)
         #expect(store.load(endpoint: URL(string: "https://timetable.test/api/v1")!)?.verifiedAt == after)
+    }
+
+    @Test func mismatchedSnapshotVersionDoesNotAdvanceETagOrVerifiedAtAndRecoversOnRetry() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let initialTime = Date(timeIntervalSince1970: 1786496400)
+        final class LockedClock: @unchecked Sendable {
+            private let lock = NSLock()
+            private var value: Date
+            init(_ value: Date) { self.value = value }
+            func now() -> Date { lock.withLock { value } }
+            func set(_ newValue: Date) { lock.withLock { value = newValue } }
+        }
+        let clock = LockedClock(initialTime)
+        TimetableURLProtocol.state.reset()
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [TimetableURLProtocol.self]
+        let repo = TimetableRepository(
+            baseURL: URL(string: "https://timetable.test/api/v1")!,
+            session: URLSession(configuration: config),
+            cacheStore: store,
+            nowProvider: { clock.now() }
+        )
+
+        _ = try await repo.refresh()
+        let savedV1 = try #require(store.load())
+        #expect(savedV1.catalogETag == "\"catalog-1\"")
+        #expect(savedV1.verifiedAt == initialTime)
+
+        // Advance past the 6-hour cooldown; catalog reports v2 while delta/full returns stale v1.
+        let retryTime = initialTime.addingTimeInterval(6 * 60 * 60 + 60)
+        clock.set(retryTime)
+        TimetableURLProtocol.state.changed = true
+        TimetableURLProtocol.state.staleRouteVersion = 1
+
+        await #expect(throws: TimetableAPIError.self) {
+            _ = try await repo.refresh(force: false)
+        }
+        #expect(await repo.info().connection == .unavailable)
+        #expect(await repo.info().verifiedAt == initialTime)
+        let afterMismatch = try #require(store.load())
+        #expect(afterMismatch.catalogETag == "\"catalog-1\"")
+        #expect(afterMismatch.verifiedAt == initialTime)
+        #expect(afterMismatch.snapshots["mansion-station"]?.version == 1)
+
+        // Because verifiedAt and catalogETag were not advanced, the next automatic refresh retries immediately without getting stuck on 304.
+        let recoveredTime = retryTime.addingTimeInterval(30)
+        clock.set(recoveredTime)
+        TimetableURLProtocol.state.staleRouteVersion = nil
+        let recovered = try await repo.refresh(force: false)
+        #expect(recovered["mansion-station"]?.version == 2)
+        #expect(recovered["mansion-station"]?.buses.contains { $0.note == "API updated" } == true)
+        #expect(await repo.info().connection == .current)
+        #expect(await repo.info().verifiedAt == recoveredTime)
+        let savedV2 = try #require(store.load())
+        #expect(savedV2.catalogETag == "\"catalog-2\"")
+        #expect(savedV2.verifiedAt == recoveredTime)
+
+        // Initial cold download with a mismatched full timetable version also rejects without persisting ETag or verifiedAt.
+        let coldStore = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: coldStore.url.deletingLastPathComponent()) }
+        let coldRepo = TimetableRepository(
+            baseURL: URL(string: "https://timetable.test/api/v1")!,
+            session: URLSession(configuration: config),
+            cacheStore: coldStore,
+            nowProvider: { recoveredTime }
+        )
+        TimetableURLProtocol.state.staleRouteVersion = 1
+        await #expect(throws: TimetableAPIError.self) {
+            _ = try await coldRepo.refresh(force: false)
+        }
+        #expect(coldStore.load() == nil)
+        #expect(await coldRepo.info().verifiedAt == nil)
     }
 
     @Test @MainActor func networkReturnAutomaticallySynchronizesViewModel() async throws {
