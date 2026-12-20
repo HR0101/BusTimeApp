@@ -180,7 +180,7 @@ test("all supported routes remain available with the existing schema", async () 
     assert.equal(data.route_id, route.id);
     assert.deepEqual(data.buses, fixture.snapshots.find(item => item.route_id === route.id).buses);
   }
-  assert.equal(api.reads, 5);
+  assert.equal(api.reads, 6);
 });
 
 test("health remains available without querying D1", async () => {
@@ -194,7 +194,7 @@ test("unknown and injection-shaped routes never reach D1", async () => {
   const api = runtime();
   for (const path of ["/api/v1/timetables/fake", "/api/v1/timetables/unknown/changes?since_version=1",
     "/api/v1/timetables/mansion-station%27%20OR%201=1--", "/__timetable_cache/v4/api/v1/routes",
-    "/__timetable_cache/v5/api/v1/routes", "/admin"]) {
+    "/__timetable_cache/v6/api/v1/routes", "/admin"]) {
     assert.equal((await api.fetch(path)).status, 404);
   }
   assert.equal(api.reads, 0);
@@ -256,7 +256,7 @@ test("future-version cache bypass attempts reuse the current timetable", async (
   for (let version = 2; version < 42; version++) {
     assert.equal((await api.fetch(`/api/v1/timetables/mansion-station/changes?since_version=${version}`)).status, 422);
   }
-  assert.equal(api.reads, 1);
+  assert.equal(api.reads, 2);
 });
 
 test("equivalent version strings share one cache entry", async () => {
@@ -264,7 +264,7 @@ test("equivalent version strings share one cache entry", async () => {
   assert.equal((await api.fetch("/api/v1/timetables/mansion-station/changes?since_version=01")).status, 200);
   const response = await api.fetch("/api/v1/timetables/mansion-station/changes?since_version=1");
   assert.equal(response.headers.get("X-Timetable-Cache"), "HIT");
-  assert.equal(api.reads, 1);
+  assert.equal(api.reads, 2);
 });
 
 test("changed trips and deleted IDs retain the existing delta contract", async () => {
@@ -275,7 +275,7 @@ test("changed trips and deleted IDs retain the existing delta contract", async (
   assert.deepEqual(body.deleted_ids, [fixture.snapshots[0].buses[0].id]);
   assert.equal(body.upserts.length, 1);
   assert.equal(body.upserts[0].note, "updated");
-  assert.equal(api.reads, 2);
+  assert.equal(api.reads, 3);
 });
 
 test("request limits include cache hits and cannot be bypassed with X-Forwarded-For", async () => {
@@ -595,7 +595,7 @@ test("catalog refresh never serves stale cached route snapshots or deltas from a
 
   // Simulate catalog cache expiring after D1 updates to version 2, while v1 route/delta entries remain in edge cache.
   currentVersion = 2;
-  cacheEntries.delete("https://api.test/__timetable_cache/v5/api/v1/routes");
+  cacheEntries.delete("https://api.test/__timetable_cache/v6/api/v1/routes");
 
   const catalogResponse = await proxy.fetch("/api/v1/routes");
   assert.equal(catalogResponse.headers.get("X-Timetable-Cache"), "MISS");
@@ -631,4 +631,31 @@ test("stale cached catalog pins route responses to the catalog version until cat
   const deltaAtPinnedV1 = await (await v2Api.fetch("/api/v1/timetables/mansion-station/changes?since_version=1")).json();
   assert.equal(deltaAtPinnedV1.version, 1);
   assert.deepEqual(deltaAtPinnedV1.upserts, []);
+});
+
+test("response ETags use a rotated namespace so legacy validators get a full 200", async () => {
+  const api = runtime();
+  const response = await api.fetch("/api/v1/timetables/mansion-station");
+  assert.match(response.headers.get("ETag"), /^"r2-[0-9a-f]{64}"$/);
+  const legacy = '"' + "0".repeat(64) + '"';
+  const stale = await api.fetch("/api/v1/timetables/mansion-station", { headers: { "If-None-Match": legacy } });
+  assert.equal(stale.status, 200);
+  const fresh = await api.fetch("/api/v1/timetables/mansion-station", {
+    headers: { "If-None-Match": response.headers.get("ETag") },
+  });
+  assert.equal(fresh.status, 304);
+});
+
+test("catalog eviction rebuilds the catalog once and never uses unversioned route entries", async () => {
+  const api = runtime({ version: 2 });
+  await api.fetch("/api/v1/routes");
+  cacheEntries.delete("https://api.test/__timetable_cache/v6/api/v1/routes");
+  const before = api.reads;
+  const full = await api.fetch("/api/v1/timetables/mansion-station");
+  assert.equal((await full.json()).version, 2);
+  const other = await api.fetch("/api/v1/timetables/" + (await (await api.fetch("/api/v1/routes")).json()).routes[1].id);
+  assert.equal(other.status, 200);
+  assert.ok(api.reads - before <= 3);
+  assert.ok([...cacheEntries.keys()].every(key => !/timetables\/[a-z0-9-]+$/.test(key)));
+  assert.equal((await api.fetch("/api/v1/timetables/unknown-route")).status, 404);
 });

@@ -445,9 +445,13 @@ async function sha256(value) {
   return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("");
 }
 
+const etagNamespace = "r2";
+
 async function reply(payload) {
   const body = JSON.stringify(payload);
-  const etag = '"' + await sha256(body) + '"';
+  // The namespace prefix rotates validators: snapshots stored by clients under earlier
+  // ETags (which could pair a newer catalog ETag with stale data) no longer match and get a 200.
+  const etag = '"' + etagNamespace + "-" + await sha256(body) + '"';
   return new Response(body, {
     headers: { ...securityHeaders, "Cache-Control": "public, max-age=600", ETag: etag },
   });
@@ -456,7 +460,7 @@ async function reply(payload) {
 function cacheKeyRequest(url) {
   const cacheURL = new URL(url);
   // Versioned cache entries prevent catalog and route snapshots from drifting across updates.
-  cacheURL.pathname = "/__timetable_cache/v5" + cacheURL.pathname;
+  cacheURL.pathname = "/__timetable_cache/v6" + cacheURL.pathname;
   return new Request(cacheURL, { method: "GET" });
 }
 
@@ -545,18 +549,17 @@ async function currentTimetable(url, env, ctx, routeId, targetVersion = null) {
       return payload ? reply(payload) : error(404, "Unknown route");
     });
   }
-  const catalogVersion = await cachedRouteVersion(url, routeId);
-  if (catalogVersion !== null) {
-    return currentTimetable(url, env, ctx, routeId, catalogVersion);
+  // Never serve or store an unversioned entry. If the catalog was evicted, rebuild it
+  // (one shared D1 read, cached for all routes) and pin the route to its catalog version.
+  let catalogVersion = await cachedRouteVersion(url, routeId);
+  if (catalogVersion === null) {
+    const catalogResponse = await routeCatalog(url, env, ctx);
+    if (catalogResponse.status !== 200) return catalogResponse;
+    const route = (await catalogResponse.json()).routes.find(entry => entry.id === routeId);
+    if (!route) return error(404, "Unknown route");
+    catalogVersion = route.version;
   }
-  return cached(baseFullURL, ctx, async () => {
-    const payload = await queryTimetablePayload(env, routeId);
-    if (!payload) return error(404, "Unknown route");
-    const response = await reply(payload);
-    const versionKey = cacheKeyRequest(versionedCacheURL(baseFullURL, payload.version));
-    ctx.waitUntil(caches.default.put(versionKey, response.clone()).catch(() => {}));
-    return response;
-  });
+  return currentTimetable(url, env, ctx, routeId, catalogVersion);
 }
 
 async function cachedDelta(url, env, ctx, routeId, since, currentResponse) {
