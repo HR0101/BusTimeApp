@@ -423,6 +423,93 @@ struct TimetableRepositoryTests {
             calendar: calendar, serviceDate: bus.scheduledServiceDate) == nil)
     }
 
+    @Test func routeRecommendationUsesSnapshotsAndReportsTheSelectionSource() {
+        let calendar = AppCalendar.japan
+        let weekdayMorning = calendar.date(from: DateComponents(year: 2026, month: 8, day: 12, hour: 10))!
+        let saturdayMorning = calendar.date(from: DateComponents(year: 2026, month: 8, day: 15, hour: 8))!
+        let trip = RemoteTrip(id: "special-bus", routeId: "station-mansion", scheduleId: "special", stops: [
+            RemoteStopTime(stopId: "station", name: "海浜幕張駅", time: "9:00"),
+            RemoteStopTime(stopId: "mansion", name: "コロンブスシティ", time: "9:08")
+        ], note: nil)
+        let schedule = RemoteSchedule(id: "special", routeId: "station-mansion", kind: "special", serviceDate: "2026-08-15", validFrom: nil, validUntil: nil, isSuspended: false, priority: 10)
+        let snapshot = TimetableSnapshot(schemaVersion: 1, routeId: "station-mansion", version: 1, updatedAt: "2026-08-12T01:00:00Z", schedules: [schedule], buses: [trip])
+        let atStation = BusStop.station.location
+
+        let fromLocation = BusSchedule.recommendation(
+            at: saturdayMorning, location: atStation, preferredPartner: .mansion,
+            calendar: calendar, snapshots: ["station-mansion": snapshot])
+        #expect(fromLocation.route == .stationToMansion)
+        #expect(fromLocation.source == .location)
+
+        let manual = BusSchedule.recommendation(
+            at: saturdayMorning, location: atStation, preferredPartner: .mansion,
+            manualRoute: .mansionToYokado, calendar: calendar, snapshots: ["station-mansion": snapshot])
+        #expect(manual.route == .mansionToYokado)
+        #expect(manual.source == .manual)
+
+        let noLocation = BusSchedule.recommendation(
+            at: saturdayMorning, location: nil, preferredPartner: .mansion, calendar: calendar,
+            snapshots: ["station-mansion": snapshot])
+        #expect(noLocation.route == .mansionToStation)
+        #expect(noLocation.source == .timeOfDay)
+
+        // 明示的に渡されたキャッシュに該当経路の snapshot がない場合は、DEBUG fixture へフォールバックせず時間帯へ落ちる
+        let missingSnapshot = BusSchedule.recommendation(
+            at: weekdayMorning, location: atStation, preferredPartner: .station,
+            calendar: calendar, snapshots: [:])
+        #expect(missingSnapshot.route == .mansionToStation)
+        #expect(missingSnapshot.source == .timeOfDay)
+
+        // snapshot の便・スケジュールが空の場合も現在地選択にならず時間帯へ落ちる
+        let emptyStationMansion = TimetableSnapshot(
+            schemaVersion: 1, routeId: "station-mansion", version: 1,
+            updatedAt: "2026-08-12T01:00:00Z", schedules: [], buses: [])
+        let emptyStationYokado = TimetableSnapshot(
+            schemaVersion: 1, routeId: "station-yokado", version: 1,
+            updatedAt: "2026-08-12T01:00:00Z", schedules: [], buses: [])
+        let emptySnapshot = BusSchedule.recommendation(
+            at: weekdayMorning, location: atStation, preferredPartner: .station,
+            calendar: calendar, snapshots: [
+                "station-mansion": emptyStationMansion,
+                "station-yokado": emptyStationYokado
+            ])
+        #expect(emptySnapshot.route == .mansionToStation)
+        #expect(emptySnapshot.source == .timeOfDay)
+
+        // 運休や適用期間外で有効な運行がない場合も現在地選択にならず時間帯へ落ちる
+        let suspendedSchedule = RemoteSchedule(
+            id: "suspended", routeId: "station-mansion", kind: "special",
+            serviceDate: "2026-08-12", validFrom: nil, validUntil: nil,
+            isSuspended: true, priority: 10)
+        let expiredSchedule = RemoteSchedule(
+            id: "expired", routeId: "station-yokado", kind: "special",
+            serviceDate: "2026-08-01", validFrom: nil, validUntil: nil,
+            isSuspended: false, priority: 10)
+        let yokadoTrip = RemoteTrip(id: "yokado-bus", routeId: "station-yokado", scheduleId: "expired", stops: [
+            RemoteStopTime(stopId: "station", name: "海浜幕張駅", time: "10:38"),
+            RemoteStopTime(stopId: "yokado", name: "ヨーカドー前", time: "10:42")
+        ], note: nil)
+        let inactiveStationMansion = TimetableSnapshot(
+            schemaVersion: 1, routeId: "station-mansion", version: 1,
+            updatedAt: "2026-08-12T01:00:00Z", schedules: [suspendedSchedule], buses: [
+                RemoteTrip(id: "suspended-bus", routeId: "station-mansion", scheduleId: "suspended", stops: [
+                    RemoteStopTime(stopId: "station", name: "海浜幕張駅", time: "11:00"),
+                    RemoteStopTime(stopId: "mansion", name: "コロンブスシティ", time: "11:08")
+                ], note: nil)
+            ])
+        let inactiveStationYokado = TimetableSnapshot(
+            schemaVersion: 1, routeId: "station-yokado", version: 1,
+            updatedAt: "2026-08-12T01:00:00Z", schedules: [expiredSchedule], buses: [yokadoTrip])
+        let inactiveService = BusSchedule.recommendation(
+            at: weekdayMorning, location: atStation, preferredPartner: .station,
+            calendar: calendar, snapshots: [
+                "station-mansion": inactiveStationMansion,
+                "station-yokado": inactiveStationYokado
+            ])
+        #expect(inactiveService.route == .mansionToStation)
+        #expect(inactiveService.source == .timeOfDay)
+    }
+
     private func temporaryCache() -> TimetableCacheStore {
         TimetableCacheStore(url: FileManager.default.temporaryDirectory
             .appendingPathComponent("TimetableTests-" + UUID().uuidString).appendingPathComponent("cache.json"))

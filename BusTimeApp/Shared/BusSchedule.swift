@@ -224,37 +224,99 @@ enum BusSchedule {
     at date: Date,
     location: CLLocation?,
     preferredPartner: BusStop,
-    calendar: Calendar = AppCalendar.japan
+    calendar: Calendar = AppCalendar.japan,
+    snapshots: [String: TimetableSnapshot]? = nil
   ) -> BusRoute {
-    if let location, let origin = nearestStop(to: location) {
-      if let route = routeFrom(origin: origin, at: date, preferredPartner: preferredPartner) {
-        return route
-      }
+    recommendation(
+      at: date,
+      location: location,
+      preferredPartner: preferredPartner,
+      calendar: calendar,
+      snapshots: snapshots
+    ).route
+  }
+
+  /// 経路がどの根拠で選ばれたかです。
+  enum RouteSelectionSource: Equatable {
+    case manual
+    case location
+    case timeOfDay
+  }
+
+  struct RouteRecommendation: Equatable {
+    let route: BusRoute
+    let source: RouteSelectionSource
+  }
+
+  /// 経路と、その選択元（手動・現在地・時間帯）を返します。
+  /// 時刻表の保存データ（snapshots、キーは timetableID）を渡すと、Release でも現在地から選べます。
+  static func recommendation(
+    at date: Date,
+    location: CLLocation?,
+    preferredPartner: BusStop,
+    manualRoute: BusRoute? = nil,
+    calendar: Calendar = AppCalendar.japan,
+    snapshots: [String: TimetableSnapshot]? = nil
+  ) -> RouteRecommendation {
+    if let manualRoute {
+      return RouteRecommendation(route: manualRoute, source: .manual)
     }
-    return routeFromTimeOfDay(at: date, preferredPartner: preferredPartner, calendar: calendar)
+    if let location, let origin = nearestStop(to: location),
+       let route = routeFrom(
+         origin: origin,
+         at: date,
+         preferredPartner: preferredPartner,
+         calendar: calendar,
+         snapshots: snapshots
+       ) {
+      return RouteRecommendation(route: route, source: .location)
+    }
+    return RouteRecommendation(
+      route: routeFromTimeOfDay(at: date, preferredPartner: preferredPartner, calendar: calendar),
+      source: .timeOfDay
+    )
   }
 
   /// その停留所から出る経路のうち、次の便が最も早いものです。
   private static func routeFrom(
     origin: BusStop,
     at date: Date,
-    preferredPartner: BusStop
+    preferredPartner: BusStop,
+    calendar: Calendar,
+    snapshots: [String: TimetableSnapshot]?
   ) -> BusRoute? {
     let candidates = BusRoute.allCases.filter { $0.origin == origin }
     guard !candidates.isEmpty else { return nil }
 
+    func next(_ route: BusRoute) -> UpcomingBus? {
+      if let snapshots {
+        guard let snapshot = snapshots[route.timetableID] else { return nil }
+        return upcomingDepartures(
+          on: route,
+          from: date,
+          limit: 1,
+          calendar: calendar,
+          snapshot: snapshot
+        ).first
+      }
+      return upcomingDepartures(
+        on: route,
+        from: date,
+        limit: 1,
+        calendar: calendar
+      ).first
+    }
+
     // 前回と同じ行き先が使えるなら、それを優先します。
     if let preferred = candidates.first(where: { $0.destination == preferredPartner }),
-       !upcomingDepartures(on: preferred, from: date, limit: 1).isEmpty {
+       next(preferred) != nil {
       return preferred
     }
 
     return candidates
       .compactMap { route -> (route: BusRoute, date: Date)? in
-        guard let next = upcomingDepartures(on: route, from: date, limit: 1).first else {
-          return nil
-        }
-        return (route, next.departureDate)
+        guard let found = next(route) else { return nil }
+        return (route, found.departureDate)
       }
       .min { $0.date < $1.date }?
       .route
