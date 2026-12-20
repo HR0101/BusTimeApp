@@ -81,6 +81,7 @@ struct ContentView: View {
   @StateObject private var coordinator = AppCoordinator()
   @StateObject private var settingsViewModel = SettingsViewModel()
   @StateObject private var notificationViewModel = NotificationViewModel.shared
+  @State private var selectedTimetableDay: Date?
   @State private var tripFilter: TripFilter = .all
   @State private var homeSearch = HomeTripSearch.restored(at: AppDate.now())
   @StateObject private var skyClock = SkyClock()
@@ -105,9 +106,9 @@ struct ContentView: View {
     )
   }
 
-  private var scheduledBusIDs: Set<String> {
+  private func scheduledBusIDs(on date: Date) -> Set<String> {
     Set(notificationViewModel.scheduledNotifications.filter {
-      $0.isOnServiceDay(viewModel.timetableServiceDate)
+      $0.isOnServiceDay(date)
     }.map(\.busID))
   }
 
@@ -393,11 +394,16 @@ struct ContentView: View {
 #endif
 
   private var timetableTab: some View {
-    TimetableTabView(
+    let base = AppCalendar.japan.startOfDay(for: viewModel.timetableServiceDate)
+    let day = viewModel.displayedTimetableDay(from: base, selection: selectedTimetableDay)
+    return TimetableTabView(
       filter: $tripFilter,
       viewModel: viewModel,
-      scheduledBusIDs: scheduledBusIDs,
-      onSelectBus: { selectBus($0, fallbackServiceDate: viewModel.timetableServiceDate) }
+      scheduledBusIDs: scheduledBusIDs(on: day),
+      onSelectBus: { selectBus($0, fallbackServiceDate: day) },
+      selectedDay: $selectedTimetableDay,
+      baseDay: base,
+      displayDay: day
     )
   }
 

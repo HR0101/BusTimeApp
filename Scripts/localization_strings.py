@@ -323,6 +323,10 @@ ENTRIES = [
     ('options.otherBusShowing', '別の便をLive Activityで表示中です。先に管理画面から終了してください。', 'A Live Activity for another service is showing. Please end it from the management screen first.', '正在显示其他班次的实时活动。请先在管理界面结束。', []),
 
     # ---- 時刻表タブ ----
+    ('timetable.nextService', '次の運行日を表示', 'Show next service day', '查看下一个运行日', []),
+    ('timetable.backToToday', '今日に戻る', 'Back to today', '回到今天', []),
+    ('timetable.closed', 'この日は運休です', 'No service on this day', '当天停运', []),
+    ('timetable.showingNext', '運休のため次の運行日を表示中', 'No service. Showing the next service day.', '当天停运，显示下一个运行日', []),
     ('timetable.title', '時刻表', 'Timetable', '时刻表', []),
     ('timetable.serviceNoticeTitle', '本日の運行', "Today's service", '今日运行', []),
     ('timetable.emptyTitle', '時刻表がありません', 'No timetable', '没有时刻表', []),

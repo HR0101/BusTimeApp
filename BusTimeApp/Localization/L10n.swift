@@ -600,6 +600,14 @@ public enum L10n {
   }
 
   public enum Timetable {
+    /// 次の運行日を表示
+    public static var nextService: String { String(localized: "timetable.nextService") }
+    /// 今日に戻る
+    public static var backToToday: String { String(localized: "timetable.backToToday") }
+    /// この日は運休です
+    public static var closed: String { String(localized: "timetable.closed") }
+    /// 運休のため次の運行日を表示中
+    public static var showingNext: String { String(localized: "timetable.showingNext") }
     /// 時刻表
     public static var title: String { String(localized: "timetable.title") }
     /// 本日の運行

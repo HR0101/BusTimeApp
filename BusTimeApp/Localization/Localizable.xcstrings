@@ -6669,6 +6669,29 @@
         }
       }
     },
+    "timetable.backToToday": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back to today"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "今日に戻る"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回到今天"
+          }
+        }
+      }
+    },
     "timetable.cannotNotifyHint": {
       "extractionState": "manual",
       "localizations": {
@@ -6757,6 +6780,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "，已设置提醒"
+          }
+        }
+      }
+    },
+    "timetable.closed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No service on this day"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "この日は運休です"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当天停运"
           }
         }
       }
@@ -6922,6 +6968,29 @@
         }
       }
     },
+    "timetable.nextService": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show next service day"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "次の運行日を表示"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "查看下一个运行日"
+          }
+        }
+      }
+    },
     "timetable.notificationHintTitle": {
       "extractionState": "manual",
       "localizations": {
@@ -6999,6 +7068,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "今日运行"
+          }
+        }
+      }
+    },
+    "timetable.showingNext": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No service. Showing the next service day."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運休のため次の運行日を表示中"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当天停运，显示下一个运行日"
           }
         }
       }

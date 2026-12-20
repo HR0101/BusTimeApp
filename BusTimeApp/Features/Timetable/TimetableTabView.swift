@@ -35,6 +35,16 @@ struct TimetableTabView: View {
   @ObservedObject var viewModel: HomeViewModel
   let scheduledBusIDs: Set<String>
   let onSelectBus: (Bus) -> Void
+  @Binding var selectedDay: Date?
+  let baseDay: Date
+  let displayDay: Date
+
+  private var isCurrentDay: Bool {
+    guard let start = BusNotificationTimeCalculator.serviceDayStart(for: viewModel.availabilityReferenceDate)
+    else { return false }
+    return AppCalendar.japan.isDate(displayDay, inSameDayAs: start)
+  }
+  private var closed: Bool { viewModel.isClosed(on: displayDay) }
 
   /// 分のマス1つの高さです。指で押せる大きさを確保します。
   /// 横幅は画面いっぱいに広げるため、列数から割り出します。
@@ -63,7 +73,7 @@ struct TimetableTabView: View {
   }
 
   private var visibleBuses: [Bus] {
-    let buses = viewModel.currentFullTimetable
+    let buses = viewModel.timetableForDisplay(on: displayDay)
     return viewModel.selectedRoute.offersTripFilter ? buses.filter(filter.includes) : buses
   }
 
@@ -102,20 +112,18 @@ struct TimetableTabView: View {
             header
           }
           TimetableSyncBanner(viewModel: viewModel)
-          // 運休日でも時刻表そのものは見たい情報なので、案内を出したうえで表示します。
-          if let holidayMessage = viewModel.holidayMessage {
-            NoticeCard(
-              title: L10n.Timetable.serviceNoticeTitle,
-              message: holidayMessage,
-              systemImage: "calendar.badge.exclamationmark",
-              isWarning: true
-            )
-          }
           if viewModel.hasTimetableData {
-            if visibleBuses.isEmpty {
+            if closed {
+              NoticeCard(title: L10n.Timetable.serviceNoticeTitle, message: L10n.Timetable.closed,
+                         systemImage: "calendar.badge.exclamationmark", isWarning: true)
+              if let next = viewModel.nextTimetableDay(after: displayDay) {
+                Button(L10n.Timetable.nextService) { selectedDay = next }
+                  .buttonStyle(.borderedProminent)
+              }
+            } else if visibleBuses.isEmpty {
               NoticeCard(
                 title: L10n.Timetable.emptyTitle,
-                message: filter == .all || viewModel.currentFullTimetable.isEmpty ? L10n.Timetable.emptyMessage : L10n.TripKind.empty,
+                message: filter == .all || viewModel.timetableForDisplay(on: displayDay).isEmpty ? L10n.Timetable.emptyMessage : L10n.TripKind.empty,
                 systemImage: "bus",
                 isWarning: false
               )
@@ -131,6 +139,10 @@ struct TimetableTabView: View {
         // 横に広い画面では、1行が長くなりすぎないところで幅を止めて中央に置きます。
         .frame(maxWidth: SkyMetrics.contentMaxWidth)
         .frame(maxWidth: .infinity)
+      }
+      .onChange(of: baseDay) { _, _ in selectedDay = nil }
+      .onChange(of: displayDay) { _, _ in
+        if let first = hourGroups.first, pinsRoute { proxy.scrollTo(first.hour, anchor: .top) }
       }
       .onAppear {
         guard !didScrollInitially, let hour = initialScrollHour else { return }
@@ -153,7 +165,28 @@ struct TimetableTabView: View {
           .foregroundStyle(sky.inkSecondary)
         if viewModel.selectedRoute.offersTripFilter { TripFilterControl(filter: $filter) }
       }
-      if showsNotificationHint {
+      DynamicTypeStack(spacing: 8) {
+        DatePicker(L10n.Timetable.title, selection: Binding(
+          get: { displayDay },
+          set: { selectedDay = AppCalendar.japan.startOfDay(for: $0) }
+        ), in: baseDay..., displayedComponents: .date)
+        .labelsHidden()
+        .environment(\.timeZone, AppCalendar.timeZone)
+        .environment(\.calendar, AppCalendar.japan)
+        .accessibilityIdentifier("timetable.date")
+        Text(displayDay, format: Date.FormatStyle(timeZone: AppCalendar.timeZone).weekday(.wide))
+          .environment(\.timeZone, AppCalendar.timeZone)
+          .font(.subheadline)
+        if displayDay != baseDay {
+          Button(L10n.Timetable.backToToday) { selectedDay = baseDay }
+            .font(.subheadline.weight(.medium))
+            .buttonStyle(.bordered)
+            .frame(minHeight: 44)
+        }
+      }
+      if selectedDay == nil && displayDay != baseDay {
+        SkyNoticeRow(message: L10n.Timetable.showingNext, systemImage: "calendar")
+      } else if showsNotificationHint {
         SkyNoticeRow(message: L10n.Timetable.notificationHintTitle, systemImage: "bell")
       }
     }
@@ -166,18 +199,19 @@ struct TimetableTabView: View {
   private var showsNotificationHint: Bool {
     !visibleBuses.isEmpty
       && scheduledBusIDs.isEmpty
-      && !viewModel.isServiceSuspended
+      && !closed
   }
 
   // MARK: - 時刻表
 
   private var timetableGrid: some View {
-    VStack(spacing: 0) {
-      ForEach(Array(hourGroups.enumerated()), id: \.element.id) { index, group in
+    let groups = hourGroups
+    return VStack(spacing: 0) {
+      ForEach(Array(groups.enumerated()), id: \.element.id) { index, group in
         hourRow(group)
           .id(group.hour)
 
-        if index < hourGroups.count - 1 {
+        if index < groups.count - 1 {
           SkyDivider()
         }
       }
@@ -188,7 +222,7 @@ struct TimetableTabView: View {
 
   /// 1つの時台を、時のラベルと分のマスで表します。
   private func hourRow(_ group: TimetableHour) -> some View {
-    let isCurrentHour = group.hour == currentHour
+    let isCurrentHour = isCurrentDay && group.hour == currentHour
 
     return HStack(alignment: .top, spacing: hourLabelSpacing) {
       // 時刻の数字そのものです。翻訳の対象ではないので verbatim で渡します。
@@ -228,7 +262,7 @@ struct TimetableTabView: View {
   private func minuteCell(_ bus: Bus) -> some View {
     let showKind = viewModel.selectedRoute.offersTripFilter
     let isScheduled = scheduledBusIDs.contains(bus.id)
-    let isRecommended = viewModel.searchResults.contains { $0.id == bus.id }
+    let isRecommended = isCurrentDay && viewModel.searchResults.contains { $0.id == bus.id }
     let hasDeparted = hasDeparted(bus)
 
     return Button {
@@ -278,10 +312,10 @@ struct TimetableTabView: View {
     }
     .buttonStyle(SkyPressStyle())
     // 運休日は今日その便が走らないため、通知の設定を受け付けません。
-    .disabled(viewModel.isServiceSuspended)
+    .disabled(closed)
     .accessibilityLabel(accessibilityLabel(for: bus, isScheduled: isScheduled))
     .accessibilityHint(
-      viewModel.isServiceSuspended
+      closed
         ? L10n.Timetable.cannotNotifyHint
         : L10n.Result.notifyHint
     )
@@ -362,6 +396,7 @@ struct TimetableTabView: View {
 
   /// 初回表示時だけ、検索の先頭候補がある時台へ移動します。
   private var initialScrollHour: Int? {
+    guard isCurrentDay else { return nil }
     if viewModel.selectedRoute.offersTripFilter, filter != .all {
       let next = visibleBuses.first { !hasDeparted($0) } ?? visibleBuses.first
       return next.flatMap { Self.timeComponents(from: $0.departure)?.hour }
@@ -380,7 +415,7 @@ struct TimetableTabView: View {
 
   /// その便がすでに出発したかどうかです。
   private func hasDeparted(_ bus: Bus) -> Bool {
-    guard let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
+    guard isCurrentDay, let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
       for: bus.departure,
       from: viewModel.availabilityReferenceDate
     ) else {
