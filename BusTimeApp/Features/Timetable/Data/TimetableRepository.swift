@@ -77,9 +77,10 @@ struct TimetableSnapshot: Codable, Sendable {
 
     func timetable(on date: Date, calendar: Calendar = AppCalendar.japan) -> [Bus] {
         guard let schedule = schedule(on: date, calendar: calendar), !schedule.isSuspended else { return [] }
+        let serviceDay = BusNotificationTimeCalculator.serviceDayBoundary(on: date, calendar: calendar) ?? date
         return buses.filter { $0.scheduleId == schedule.id }.map {
             var bus = $0.bus
-            bus.scheduledServiceDate = date
+            bus.scheduledServiceDate = serviceDay
             return bus
         }.sorted {
             Self.minutes($0.departure) < Self.minutes($1.departure)
