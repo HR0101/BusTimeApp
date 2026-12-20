@@ -30,30 +30,12 @@ struct TimetableSyncBanner: View {
     private var info: TimetableSyncInfo { viewModel.timetableSyncInfo }
 
     var body: some View {
+        let updatedAt = viewModel.timetableLastUpdatedAt
         let sourceRevisionDate = viewModel.timetableSourceRevisionDate
         if viewModel.hasTimetableAPI {
             DynamicTypeStack(horizontalAlignment: .trailing, verticalAlignment: .top, spacing: 12) {
               VStack(alignment: .leading, spacing: 8) {
-                switch info.connection {
-                case .offline:
-                    Label(info.failureMessage ?? info.fallbackText, systemImage: "wifi.slash")
-                        .accessibilityIdentifier("timetable-offline-status")
-                case .unavailable:
-                    Label(info.failureMessage ?? info.fallbackText, systemImage: "exclamationmark.triangle.fill")
-                        .accessibilityIdentifier("timetable-sync-error")
-                case .syncing:
-                    Label(L10n.Sync.updating, systemImage: "arrow.triangle.2.circlepath")
-                case .current, .cached:
-                    if let outcome = viewModel.manualTimetableRefreshNotice {
-                        Label(outcome.localizedMessage, systemImage: "checkmark.circle.fill")
-                            .accessibilityIdentifier("timetable-manual-refresh-result")
-                    } else if info.didUpdate {
-                        Label(L10n.Sync.updated, systemImage: "checkmark.circle.fill")
-                            .accessibilityIdentifier("timetable-update-notice")
-                    }
-                }
-
-                if let date = viewModel.timetableLastUpdatedAt {
+                if let date = updatedAt {
                     let displayDate = date.formatted(date: .abbreviated, time: .shortened)
                     let labels = if sourceRevisionDate == nil {
                         (L10n.Sync.lastUpdated(displayDate), L10n.Sync.lastUpdatedWrapped(displayDate))
@@ -81,6 +63,20 @@ struct TimetableSyncBanner: View {
                     )
                 }
 
+                // 日付を先頭に置き、通常の同期状態が変わってもカードの高さを保つ。
+                ZStack(alignment: .topLeading) {
+                    if updatedAt != nil {
+                        ForEach([L10n.Sync.updating, L10n.Sync.downloaded, L10n.Sync.updated,
+                                 L10n.Sync.unchanged], id: \.self) { text in
+                            Label(text, systemImage: "checkmark.circle.fill")
+                                .hidden()
+                                .accessibilityHidden(true)
+                        }
+                    }
+                    statusLabel
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
                 if info.isStale(at: AppDate.now()) {
                     Label(L10n.Sync.stale, systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(sky.warning)
@@ -102,6 +98,28 @@ struct TimetableSyncBanner: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .skyCard(padding: 16)
+        }
+    }
+
+    @ViewBuilder
+    private var statusLabel: some View {
+        switch info.connection {
+        case .offline:
+            Label(info.failureMessage ?? info.fallbackText, systemImage: "wifi.slash")
+                .accessibilityIdentifier("timetable-offline-status")
+        case .unavailable:
+            Label(info.failureMessage ?? info.fallbackText, systemImage: "exclamationmark.triangle.fill")
+                .accessibilityIdentifier("timetable-sync-error")
+        case .syncing:
+            Label(L10n.Sync.updating, systemImage: "arrow.triangle.2.circlepath")
+        case .current, .cached:
+            if let outcome = viewModel.manualTimetableRefreshNotice {
+                Label(outcome.localizedMessage, systemImage: "checkmark.circle.fill")
+                    .accessibilityIdentifier("timetable-manual-refresh-result")
+            } else if info.didUpdate {
+                Label(L10n.Sync.updated, systemImage: "checkmark.circle.fill")
+                    .accessibilityIdentifier("timetable-update-notice")
+            }
         }
     }
 
