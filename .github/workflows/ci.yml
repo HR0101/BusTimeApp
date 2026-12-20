@@ -30,6 +30,8 @@ jobs:
         run: |
           python3 Scripts/ci_scope.py >> "$GITHUB_OUTPUT"
           python3 Scripts/test_ci_scope.py
+          python3 Scripts/check_deployment_target.py
+          python3 Scripts/test_check_deployment_target.py
           bash -n Scripts/ci_ios.sh
           bash -n Scripts/ci_mac.sh
           python3 Scripts/generate_l10n.py --check
