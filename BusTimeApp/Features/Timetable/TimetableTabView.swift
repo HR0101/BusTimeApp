@@ -163,27 +163,15 @@ struct TimetableTabView: View {
         Text(L10n.Timetable.serviceCount(visibleBuses.count))
           .font(.footnote.monospacedDigit())
           .foregroundStyle(sky.inkSecondary)
-        if viewModel.selectedRoute.offersTripFilter { TripFilterControl(filter: $filter) }
       }
-      DynamicTypeStack(spacing: 8) {
-        DatePicker(L10n.Timetable.title, selection: Binding(
-          get: { displayDay },
-          set: { selectedDay = AppCalendar.japan.startOfDay(for: $0) }
-        ), in: baseDay..., displayedComponents: .date)
-        .labelsHidden()
-        .environment(\.timeZone, AppCalendar.timeZone)
-        .environment(\.calendar, AppCalendar.japan)
-        .accessibilityIdentifier("timetable.date")
-        Text(displayDay, format: Date.FormatStyle(timeZone: AppCalendar.timeZone).weekday(.wide))
-          .environment(\.timeZone, AppCalendar.timeZone)
-          .font(.subheadline)
-        if displayDay != baseDay {
-          Button(L10n.Timetable.backToToday) { selectedDay = baseDay }
-            .font(.subheadline.weight(.medium))
-            .buttonStyle(.bordered)
-            .frame(minHeight: 44)
-        }
-      }
+      ServiceDayPicker(
+        now: viewModel.availabilityReferenceDate,
+        selected: displayDay,
+        tripFilter: viewModel.selectedRoute.offersTripFilter ? $filter : nil,
+        resetTitle: L10n.Timetable.backToToday,
+        reset: { selectedDay = AppCalendar.japan.startOfDay(for: viewModel.availabilityReferenceDate) },
+        select: { selectedDay = $0 }
+      )
       if selectedDay == nil && displayDay != baseDay {
         SkyNoticeRow(message: L10n.Timetable.showingNext, systemImage: "calendar")
       } else if showsNotificationHint {
