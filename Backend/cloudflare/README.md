@@ -115,13 +115,13 @@ Debug の Launch Arguments に `TimetableAPIBaseURL` と `http://127.0.0.1:8787/
 
 7. D1 の現行版と件数を確認し、10分のキャッシュ反映を踏まえて API の全件・差分・ETag を確認します。失敗した場合も実際の現行版と停留所を読み返し、途中の状態を把握してから再試行します。変更経路の版と `updated_at`、未変更経路の維持、削除便の反映を作業記録に残します。
 
-旧 Lightsail は2026-12-05に停止し、公開ポートを全閉鎖しました。通常運用は本 README の D1 更新手順だけを使用します。以下は過去の FastAPI データ移行用の参考であり、移行のために旧サーバーを自動で再起動しないでください。
+旧 Lightsail（`bus-api.hr0101.dev`）は2026-12-05に停止し、公開ポートを全閉鎖しました。通常運用は本 README の D1 更新手順だけを使用し、移行や確認のために旧サーバーを再起動しないでください。退役状況と課金停止手順は [Backend/deploy/README.md](../deploy/README.md#旧サーバーの運用停止退役管理2026-12-05) を参照してください。
 
-FastAPI 管理画面で編集した運用データを移す場合は、手順3の SQL 生成を次に置き換えます。FastAPI と D1 のデータの差を確認してから取り込みます。
+ローカルで起動した FastAPI 管理画面（`http://127.0.0.1:8000`）で試作・編集したデータを D1 用 SQL に変換する場合は、手順3の SQL 生成でローカル API を指定し、D1 現行データとの差を確認してから取り込みます。
 
 ```sh
 python3 -m Backend.cloudflare.publish \
-  --from-api https://bus-api.hr0101.dev/api/v1 --output /tmp/bustime-change.sql
+  --from-api http://127.0.0.1:8000/api/v1 --output /tmp/bustime-change.sql
 ```
 
 運用上の変更をテストにも反映する場合は `Backend/seed.json` を更新し、`python3 -m Backend.generate_test_fixture` で iOS テストの fixture を再生成します。fixture は生成物として管理します。

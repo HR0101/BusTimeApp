@@ -7,6 +7,6 @@
 - ダイヤの変更は本番の現行データを確認してから、`publish.py` による検証・SQL 生成、ローカル確認、本番バックアップ、取込、公開検証の順に進めます。既存の版履歴を保ち、修正・取り消しも新しい版で公開します。
 - アプリは端末保存を優先します。自動確認は最終確認成功から6時間以上経過した起動・復帰・回線復帰時に行い、ETag と経路の版番号で変更された経路だけを取得します。手動更新は6時間の待機を省略し、Worker の10分間のエッジキャッシュを利用します。
 - 画面の「データ更新」は保存済み API ダイヤの `updated_at` の最大値です。「掲示の改定日」は選択中の経路の `source_revised_on` に日本の日付で保存します。端末の `verifiedAt` は更新確認の間隔と古さの判定に使います。
-- Release の便データは API と App Group の保存データから扱います。`Backend/seed.json` は初期値・テストの原本で、iOS の fixture は `python3 -m Backend.generate_test_fixture` で生成します。既存の FastAPI 管理画面の変更は、取込を行った後に D1 へ反映されます。
+- Release の便データは API と App Group の保存データから扱います。`Backend/seed.json` は初期値・テストの原本で、iOS の fixture は `python3 -m Backend.generate_test_fixture` で生成します。ローカルの旧 FastAPI 管理画面はローカル SQLite にのみ保存されるため、本番 D1 への反映は `publish.py` による正規の取込手順で行います（旧 Lightsail サーバーは退役停止済みのため再起動しません）。
 
 <!-- END TIMETABLE MAINTENANCE -->
