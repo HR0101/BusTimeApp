@@ -461,6 +461,7 @@ struct ContentView: View {
     } else if !trips.isEmpty {
       if homeSearch.day == nil && homeSearch.time == nil && viewModel.isClosed(on: now) {
         SkyNoticeRow(message: L10n.When.closed, systemImage: "calendar.badge.exclamationmark", isWarning: true)
+          .skyCaptionSurface(palette)
       }
       RecommendedTrips(showsServiceKind: viewModel.selectedRoute.offersTripFilter,
                        trips: trips, search: homeSearch, now: now,
@@ -486,6 +487,7 @@ struct ContentView: View {
         .foregroundStyle(palette.inkSecondary)
         .fixedSize(horizontal: false, vertical: true)
     }
+    .skyCaptionSurface(palette)
     .padding(.top, 2)
   }
 

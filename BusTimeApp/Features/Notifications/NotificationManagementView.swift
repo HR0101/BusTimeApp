@@ -94,27 +94,34 @@ struct NotificationManagementView: View {
 
   private var localNotifications: some View {
     VStack(alignment: .leading, spacing: 12) {
-      HStack {
-        SkySectionLabel(text: L10n.Options.standardSection)
-        Spacer()
-        if !viewModel.scheduledNotifications.isEmpty {
-          Button(L10n.Manage.clearAll) {
-            viewModel.cancelAllNotifications()
+      VStack(alignment: .leading, spacing: 8) {
+        DynamicTypeStack(spacing: 8) {
+          SkySectionLabel(text: L10n.Options.standardSection)
+            .frame(maxWidth: .infinity, alignment: .leading)
+          if !viewModel.scheduledNotifications.isEmpty {
+            Button {
+              viewModel.cancelAllNotifications()
+            } label: {
+              Text(L10n.Manage.clearAll)
+                .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
+                .foregroundStyle(sky.ink)
+                .frame(minHeight: SkyMetrics.minimumTapSize)
+                .contentShape(Rectangle())
+            }
           }
-          .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
-          .foregroundStyle(sky.ink)
+        }
+
+        if viewModel.scheduledNotifications.isEmpty {
+          Text(L10n.Manage.empty)
+            .dynamicFont(size: 14, relativeTo: .subheadline, weight: .regular)
+            .foregroundStyle(sky.inkSecondary)
+            .fixedSize(horizontal: false, vertical: true)
         }
       }
+      .skyCaptionSurface(sky)
 
-      if viewModel.scheduledNotifications.isEmpty {
-        Text(L10n.Manage.empty)
-          .dynamicFont(size: 14, relativeTo: .subheadline, weight: .regular)
-          .foregroundStyle(sky.inkSecondary)
-          .padding(.vertical, 8)
-      } else {
-        ForEach(viewModel.scheduledNotifications) { item in
-          notificationRow(for: item)
-        }
+      ForEach(viewModel.scheduledNotifications) { item in
+        notificationRow(for: item)
       }
     }
   }

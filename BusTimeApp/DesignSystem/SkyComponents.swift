@@ -441,3 +441,12 @@ struct SkyNoticeRow: View {
     }
   }
 }
+
+extension View {
+  /// 雪や街灯に重なる注記は、カードの透明度にかかわらず背景を遮ります。
+  func skyCaptionSurface(_ sky: SkyPalette) -> some View {
+    padding(.horizontal, 12)
+      .padding(.vertical, 8)
+      .background(sky.surfaceOpaque, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+  }
+}

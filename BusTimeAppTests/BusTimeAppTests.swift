@@ -1543,6 +1543,22 @@ struct BusTimeAppTests {
     // MARK: - 文字の読みやすさ
 
     @Test
+    func captionSurfaceBlocksSceneryAndKeepsTextReadable() {
+        for season in Season.allCases {
+            for step in 0..<(24 * 4) {
+                for scheme in [nil, ColorScheme.light, .dark] {
+                    let sky = SkyPalette.at(hour: Double(step) / 4, season: season, colorScheme: scheme)
+                    let background = components(of: sky.surfaceOpaque)
+                    #expect(background.a == 1)
+                    for ink in [sky.ink, sky.inkSecondary, sky.accentReadable] {
+                        #expect(contrastRatio(blend(components(of: ink), over: background), background) >= 4.5)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
     func cardTextStaysReadableAtEveryHourAndSeason() {
         // カードは「空 → 半透明の白 → 不透明の地」を重ねた上に文字を置きます。
         // 季節で空の色を変えたことで、どこかの時刻で文字とカードが近づいていないかを確かめます。
