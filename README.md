@@ -39,7 +39,7 @@
 - アプリ本体、単体テスト、UIテスト、Widget Extensionの4ターゲット
 - 外部パッケージ依存なし
 
-ホーム画面ウィジェットとLive Activityを同梱しています。アプリ本体、ウィジェット拡張、テストのDeployment TargetはすべてiOS 18.0です。
+ホーム画面ウィジェットとLive Activityを同梱しています。アプリ本体、ウィジェット拡張、テストのDeployment TargetはすべてiOS 18.0です。[check_deployment_target.py](Scripts/check_deployment_target.py)がCIで、全ターゲットの値と上記の最低対応iOSが一致しているか確認します。最低対応を変えるときは、`project.pbxproj`とこの文書を同時に更新してください。
 
 ## 対応する停留所と経路
 
