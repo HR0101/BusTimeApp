@@ -225,7 +225,7 @@ enum BusSchedule {
     location: CLLocation?,
     preferredPartner: BusStop,
     calendar: Calendar = AppCalendar.japan,
-    snapshots: [String: TimetableSnapshot] = [:]
+    snapshots: [String: TimetableSnapshot]? = nil
   ) -> BusRoute {
     recommendation(
       at: date,
@@ -256,7 +256,7 @@ enum BusSchedule {
     preferredPartner: BusStop,
     manualRoute: BusRoute? = nil,
     calendar: Calendar = AppCalendar.japan,
-    snapshots: [String: TimetableSnapshot] = [:]
+    snapshots: [String: TimetableSnapshot]? = nil
   ) -> RouteRecommendation {
     if let manualRoute {
       return RouteRecommendation(route: manualRoute, source: .manual)
@@ -283,18 +283,27 @@ enum BusSchedule {
     at date: Date,
     preferredPartner: BusStop,
     calendar: Calendar,
-    snapshots: [String: TimetableSnapshot]
+    snapshots: [String: TimetableSnapshot]?
   ) -> BusRoute? {
     let candidates = BusRoute.allCases.filter { $0.origin == origin }
     guard !candidates.isEmpty else { return nil }
 
     func next(_ route: BusRoute) -> UpcomingBus? {
-      upcomingDepartures(
+      if let snapshots {
+        guard let snapshot = snapshots[route.timetableID] else { return nil }
+        return upcomingDepartures(
+          on: route,
+          from: date,
+          limit: 1,
+          calendar: calendar,
+          snapshot: snapshot
+        ).first
+      }
+      return upcomingDepartures(
         on: route,
         from: date,
         limit: 1,
-        calendar: calendar,
-        snapshot: snapshots[route.timetableID]
+        calendar: calendar
       ).first
     }
 
