@@ -143,14 +143,16 @@ struct NextBusProvider: TimelineProvider {
     let location = await locationProvider.currentLocation()
 
     // 自分で選んだ経路があるときは、アプリと食い違わないようそれを使います。
-    let manualRoute = SharedAppData.manualRoute
-    let route = manualRoute ?? BusSchedule.recommendedRoute(
+    let cached = TimetableCacheStore.shared?.load()?.snapshots ?? [:]
+    let recommendation = BusSchedule.recommendation(
       at: date,
       location: location,
-      preferredPartner: SharedAppData.preferredPartnerStop
+      preferredPartner: SharedAppData.preferredPartnerStop,
+      manualRoute: SharedAppData.manualRoute,
+      snapshots: cached
     )
-
-    let snapshot = TimetableCacheStore.shared?.load()?.snapshots[route.timetableID]
+    let route = recommendation.route
+    let snapshot = cached[route.timetableID]
     let departures = BusSchedule.upcomingDepartures(
       on: route,
       from: date,
@@ -161,7 +163,7 @@ struct NextBusProvider: TimelineProvider {
     let entry = NextBusEntry(
       date: date,
       route: route,
-      isFromLocation: manualRoute == nil && location != nil,
+      isFromLocation: recommendation.source == .location,
       departures: Array(departures.prefix(2)),
       needsTimetable: snapshot == nil
     )

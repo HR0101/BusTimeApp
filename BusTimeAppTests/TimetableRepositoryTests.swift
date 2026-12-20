@@ -413,6 +413,35 @@ struct TimetableRepositoryTests {
             calendar: calendar, serviceDate: bus.scheduledServiceDate) == nil)
     }
 
+    @Test func routeRecommendationUsesSnapshotsAndReportsTheSelectionSource() {
+        let calendar = AppCalendar.japan
+        let now = calendar.date(from: DateComponents(year: 2026, month: 8, day: 15, hour: 8))!
+        let trip = RemoteTrip(id: "special-bus", routeId: "station-mansion", scheduleId: "special", stops: [
+            RemoteStopTime(stopId: "station", name: "海浜幕張駅", time: "9:00"),
+            RemoteStopTime(stopId: "mansion", name: "コロンブスシティ", time: "9:08")
+        ], note: nil)
+        let schedule = RemoteSchedule(id: "special", routeId: "station-mansion", kind: "special", serviceDate: "2026-08-15", validFrom: nil, validUntil: nil, isSuspended: false, priority: 10)
+        let snapshot = TimetableSnapshot(schemaVersion: 1, routeId: "station-mansion", version: 1, updatedAt: "2026-08-12T01:00:00Z", schedules: [schedule], buses: [trip])
+        let atStation = BusStop.station.location
+
+        let fromLocation = BusSchedule.recommendation(
+            at: now, location: atStation, preferredPartner: .mansion,
+            calendar: calendar, snapshots: ["station-mansion": snapshot])
+        #expect(fromLocation.route == .stationToMansion)
+        #expect(fromLocation.source == .location)
+
+        let manual = BusSchedule.recommendation(
+            at: now, location: atStation, preferredPartner: .mansion,
+            manualRoute: .mansionToYokado, calendar: calendar, snapshots: ["station-mansion": snapshot])
+        #expect(manual.route == .mansionToYokado)
+        #expect(manual.source == .manual)
+
+        let noLocation = BusSchedule.recommendation(
+            at: now, location: nil, preferredPartner: .mansion, calendar: calendar,
+            snapshots: ["station-mansion": snapshot])
+        #expect(noLocation.source == .timeOfDay)
+    }
+
     private func temporaryCache() -> TimetableCacheStore {
         TimetableCacheStore(url: FileManager.default.temporaryDirectory
             .appendingPathComponent("TimetableTests-" + UUID().uuidString).appendingPathComponent("cache.json"))
