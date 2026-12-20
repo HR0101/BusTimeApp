@@ -404,12 +404,13 @@ struct TimetableTabView: View {
 
   /// その便がすでに出発したかどうかです。
   private func hasDeparted(_ bus: Bus) -> Bool {
-    guard isCurrentDay, let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-      for: bus.departure,
-      from: viewModel.availabilityReferenceDate
-    ) else {
-      return false
-    }
+    guard isCurrentDay else { return false }
+    let departure = viewModel.resolvedDepartureDate(for: bus, defaultServiceDay: displayDay)
+      ?? BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
+        for: bus.departure,
+        from: viewModel.availabilityReferenceDate
+      )
+    guard let departure else { return false }
     return departure <= viewModel.availabilityReferenceDate
   }
 

@@ -1370,6 +1370,134 @@ struct BusTimeAppTests {
         #expect(!viewModel.isServiceSuspended)
         #expect(viewModel.showsNextServiceDay)
         #expect(viewModel.searchResults.first?.departure == "6:03")
+        let mondayMorning = AppCalendar.japan.date(from: DateComponents(year: 2026, month: 8, day: 17, hour: 6, minute: 3))
+        #expect(viewModel.resolvedDepartureDate(for: viewModel.searchResults[0]) == mondayMorning)
+        #expect(viewModel.departureDateForCountdown(of: viewModel.searchResults[0], from: mondayMidnight) == mondayMorning)
+        #expect(viewModel.remainingMinutes[viewModel.searchResults[0].id] == 6 * 60)
+    }
+
+    @Test @MainActor
+    func lateNightAndBoundaryServiceDayUnifiesListAndCountdownDepartureDates() async throws {
+        let calendar = AppCalendar.japan
+
+        // 1) 0:00-3:59 with shouldSkipToTodaysService == true and a late-night trip only on Monday's service day:
+        //    Monday 00:02 (Sunday service day is suspended; Monday service day starts at 04:00, so Monday's 00:10 trip is Tuesday 00:10).
+        let mondayMidnight = calendar.date(from: DateComponents(year: 2026, month: 8, day: 17, hour: 0, minute: 2))!
+        final class LateNightAPIProtocol: URLProtocol, @unchecked Sendable {
+            override class func canInit(with request: URLRequest) -> Bool { true }
+            override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+            override func stopLoading() {}
+            override func startLoading() {
+                let path = request.url!.path
+                let payload: [String: Any]
+                if path.hasSuffix("/routes") {
+                    payload = [
+                        "schema_version": 1,
+                        "routes": BusRoute.allCases.map { ["id": $0.timetableID, "version": 1] }
+                    ]
+                } else {
+                    let routeId = path.components(separatedBy: "/").last!
+                    let endpoints = routeId.split(separator: "-").map(String.init)
+                    let originStop = BusStop.allCases.first { $0.identifier == endpoints[0] }!
+                    let destStop = BusStop.allCases.first { $0.identifier == endpoints[1] }!
+                    payload = [
+                        "schema_version": 1,
+                        "route_id": routeId,
+                        "version": 1,
+                        "updated_at": "2026-08-17T00:00:00Z",
+                        "schedules": [
+                            ["id": "\(routeId)-weekday", "route_id": routeId, "kind": "weekday", "is_suspended": false, "priority": 0],
+                            ["id": "\(routeId)-weekend", "route_id": routeId, "kind": "weekend", "is_suspended": true, "priority": 0],
+                            ["id": "\(routeId)-holiday", "route_id": routeId, "kind": "holiday", "is_suspended": true, "priority": 0]
+                        ],
+                        "buses": [
+                            [
+                                "id": "\(routeId)-late",
+                                "route_id": routeId,
+                                "schedule_id": "\(routeId)-weekday",
+                                "stops": [
+                                    ["stop_id": originStop.identifier, "name": originStop.rawValue, "time": "0:10"],
+                                    ["stop_id": destStop.identifier, "name": destStop.rawValue, "time": "0:18"]
+                                ]
+                            ]
+                        ]
+                    ]
+                }
+                let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: ["ETag": "\"v1\""])!
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: try! JSONSerialization.data(withJSONObject: payload))
+                client?.urlProtocolDidFinishLoading(self)
+            }
+        }
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [LateNightAPIProtocol.self]
+        let repo = TimetableRepository(
+            baseURL: URL(string: "https://latenight.test/api/v1")!,
+            session: URLSession(configuration: config),
+            nowProvider: { mondayMidnight }
+        )
+        let remoteVM = HomeViewModel(
+            nowProvider: { mondayMidnight },
+            defaults: makeIsolatedDefaults(),
+            timetableRepository: repo
+        )
+        remoteVM.setAutomaticUpdatesActive(false)
+        await remoteVM.refreshTimetables(force: true)
+
+        let mondayServiceStart = calendar.date(from: DateComponents(year: 2026, month: 8, day: 17, hour: 4, minute: 0))!
+        let tuesdayLateDeparture = calendar.date(from: DateComponents(year: 2026, month: 8, day: 18, hour: 0, minute: 10))!
+        #expect(remoteVM.timetableServiceDate == mondayServiceStart)
+        let remoteLateBus = try #require(remoteVM.searchResults.first)
+        #expect(remoteLateBus.scheduledServiceDate == mondayServiceStart)
+        #expect(remoteVM.resolvedDepartureDate(for: remoteLateBus) == tuesdayLateDeparture)
+        #expect(remoteVM.departureDateForCountdown(of: remoteLateBus, from: mondayMidnight) == tuesdayLateDeparture)
+        #expect(remoteVM.remainingMinutes[remoteLateBus.id] == 24 * 60 + 8)
+
+        // 2) 00:01 on Saturday (still Friday service day): 0:04 bus is today's calendar day (Saturday 00:04), 3 minutes away.
+        let saturdayJustAfterMidnight = calendar.date(from: DateComponents(year: 2026, month: 8, day: 15, hour: 0, minute: 1))!
+        let activeLateVM = HomeViewModel(
+            nowProvider: { saturdayJustAfterMidnight },
+            defaults: makeIsolatedDefaults()
+        )
+        activeLateVM.setAutomaticUpdatesActive(false)
+        activeLateVM.selectOrigin(.mansion)
+        activeLateVM.searchTime = saturdayJustAfterMidnight
+        activeLateVM.performSearch()
+        let fridayServiceStart = calendar.date(from: DateComponents(year: 2026, month: 8, day: 14, hour: 4, minute: 0))!
+        let saturday004 = calendar.date(from: DateComponents(year: 2026, month: 8, day: 15, hour: 0, minute: 4))!
+        let activeBus = try #require(activeLateVM.searchResults.first)
+        #expect(activeBus.departure == "0:04")
+        #expect(activeBus.scheduledServiceDate == fridayServiceStart)
+        #expect(activeLateVM.resolvedDepartureDate(for: activeBus) == saturday004)
+        #expect(activeLateVM.departureDateForCountdown(of: activeBus, from: saturdayJustAfterMidnight) == saturday004)
+        #expect(activeLateVM.remainingMinutes[activeBus.id] == 3)
+
+        // 3) 03:59 vs 04:00 boundary on a weekday: both resolve to today's 6:03 first bus with identical departureDate in list & countdown.
+        let beforeBoundary = calendar.date(from: DateComponents(year: 2026, month: 8, day: 12, hour: 3, minute: 59))!
+        let atBoundary = calendar.date(from: DateComponents(year: 2026, month: 8, day: 12, hour: 4, minute: 0))!
+        let wednesdayFirstBus = calendar.date(from: DateComponents(year: 2026, month: 8, day: 12, hour: 6, minute: 3))!
+
+        let beforeVM = HomeViewModel(nowProvider: { beforeBoundary }, defaults: makeIsolatedDefaults())
+        beforeVM.setAutomaticUpdatesActive(false)
+        beforeVM.selectOrigin(.mansion)
+        beforeVM.searchTime = beforeBoundary
+        beforeVM.performSearch()
+        let wrappedBus = try #require(beforeVM.searchResults.first)
+        #expect(beforeVM.showsNextServiceDay)
+        #expect(beforeVM.resolvedDepartureDate(for: wrappedBus) == wednesdayFirstBus)
+        #expect(beforeVM.departureDateForCountdown(of: wrappedBus, from: beforeBoundary) == wednesdayFirstBus)
+        #expect(beforeVM.remainingMinutes[wrappedBus.id] == 124)
+
+        let boundaryVM = HomeViewModel(nowProvider: { atBoundary }, defaults: makeIsolatedDefaults())
+        boundaryVM.setAutomaticUpdatesActive(false)
+        boundaryVM.selectOrigin(.mansion)
+        boundaryVM.searchTime = atBoundary
+        boundaryVM.performSearch()
+        let sameDayBus = try #require(boundaryVM.searchResults.first)
+        #expect(!boundaryVM.showsNextServiceDay)
+        #expect(boundaryVM.resolvedDepartureDate(for: sameDayBus) == wednesdayFirstBus)
+        #expect(boundaryVM.departureDateForCountdown(of: sameDayBus, from: atBoundary) == wednesdayFirstBus)
+        #expect(boundaryVM.remainingMinutes[sameDayBus.id] == 123)
     }
 
     @Test @MainActor

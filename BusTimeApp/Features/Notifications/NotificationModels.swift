@@ -83,33 +83,27 @@ enum BusNotificationIdentifier {
 enum BusNotificationTimeCalculator {
     static let serviceDayBoundaryHour = 4
 
-    /// `now` が属する運行日（午前4時区切り）における出発日時を返します。
-    /// 出発済みでも翌日に繰り越さないため、選択中の便そのものの判定に使用できます。
-    static func departureDateForCurrentServiceDay(
+    static func serviceDayBoundary(on date: Date, calendar: Calendar = AppCalendar.japan) -> Date? {
+        calendar.date(
+            bySettingHour: serviceDayBoundaryHour,
+            minute: 0,
+            second: 0,
+            of: date
+        )
+    }
+
+    static func departureDate(
         for departure: String,
-        from now: Date,
+        onServiceDay serviceDay: Date,
         calendar: Calendar = AppCalendar.japan
     ) -> Date? {
         guard let (hour, minute) = timeComponents(from: departure),
-              let boundaryToday = calendar.date(
-                bySettingHour: serviceDayBoundaryHour,
-                minute: 0,
-                second: 0,
-                of: now
-              ) else {
+              let serviceStart = serviceDayBoundary(on: serviceDay, calendar: calendar) else {
             return nil
         }
-
-        let serviceDayStart = now >= boundaryToday
-            ? boundaryToday
-            : calendar.date(byAdding: .day, value: -1, to: boundaryToday)
-
-        guard let serviceDayStart else { return nil }
-
         let targetDay = hour < serviceDayBoundaryHour
-            ? calendar.date(byAdding: .day, value: 1, to: serviceDayStart)
-            : serviceDayStart
-
+            ? calendar.date(byAdding: .day, value: 1, to: serviceStart)
+            : serviceStart
         guard let targetDay else { return nil }
         return calendar.date(
             bySettingHour: hour,
@@ -119,14 +113,22 @@ enum BusNotificationTimeCalculator {
         )
     }
 
+    /// `now` が属する運行日（午前4時区切り）における出発日時を返します。
+    /// 出発済みでも翌日に繰り越さないため、選択中の便そのものの判定に使用できます。
+    static func departureDateForCurrentServiceDay(
+        for departure: String,
+        from now: Date,
+        calendar: Calendar = AppCalendar.japan
+    ) -> Date? {
+        guard let currentServiceDay = serviceDayStart(for: now, calendar: calendar) else {
+            return nil
+        }
+        return departureDate(for: departure, onServiceDay: currentServiceDay, calendar: calendar)
+    }
+
     /// その日時が属する運行日の起点（午前4時）を返します。
     static func serviceDayStart(for date: Date, calendar: Calendar = AppCalendar.japan) -> Date? {
-        guard let boundary = calendar.date(
-            bySettingHour: serviceDayBoundaryHour,
-            minute: 0,
-            second: 0,
-            of: date
-        ) else {
+        guard let boundary = serviceDayBoundary(on: date, calendar: calendar) else {
             return nil
         }
 
@@ -147,21 +149,22 @@ enum BusNotificationTimeCalculator {
         serviceDate: Date? = nil
     ) -> Date? {
         if let serviceDate {
-            guard let boundary = calendar.date(bySettingHour: serviceDayBoundaryHour, minute: 0, second: 0, of: serviceDate),
-                  let candidate = departureDateForCurrentServiceDay(for: departure, from: boundary, calendar: calendar),
+            guard let candidate = departureDate(for: departure, onServiceDay: serviceDate, calendar: calendar),
                   candidate > now else { return nil }
             return candidate
         }
+        guard let baseServiceDay = serviceDayStart(for: now, calendar: calendar) else {
+            return nil
+        }
         for offset in 0...maximumDaysToFindServiceDay {
-            guard let reference = calendar.date(byAdding: .day, value: offset, to: now),
-                  let candidate = departureDateForCurrentServiceDay(
+            guard let serviceDay = calendar.date(byAdding: .day, value: offset, to: baseServiceDay),
+                  BusServiceCalendar.isServiceDay(serviceDay, calendar: calendar),
+                  let candidate = departureDate(
                     for: departure,
-                    from: reference,
+                    onServiceDay: serviceDay,
                     calendar: calendar
                   ),
-                  candidate > now,
-                  let serviceDay = serviceDayStart(for: candidate, calendar: calendar),
-                  BusServiceCalendar.isServiceDay(serviceDay, calendar: calendar) else {
+                  candidate > now else {
                 continue
             }
             return candidate

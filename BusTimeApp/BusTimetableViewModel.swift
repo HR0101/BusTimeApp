@@ -439,11 +439,12 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func nextDepartureDate(for route: Route, at referenceDate: Date) -> Date? {
-        let timetable = timetable(for: route, on: serviceDayStart(for: referenceDate) ?? referenceDate)
+        guard let currentServiceDay = serviceDayStart(for: referenceDate) else { return nil }
+        let timetable = timetable(for: route, on: currentServiceDay)
         return timetable.compactMap { bus in
-            BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
+            BusNotificationTimeCalculator.departureDate(
                 for: bus.departure,
-                from: referenceDate,
+                onServiceDay: currentServiceDay,
                 calendar: calendar
             )
         }
@@ -482,17 +483,22 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func serviceDayStart(for date: Date) -> Date? {
-        guard let boundary = calendar.date(
-            bySettingHour: BusNotificationTimeCalculator.serviceDayBoundaryHour,
-            minute: 0,
-            second: 0,
-            of: date
-        ) else {
+        BusNotificationTimeCalculator.serviceDayStart(for: date, calendar: calendar)
+    }
+
+    private func serviceDayBoundary(on date: Date) -> Date? {
+        BusNotificationTimeCalculator.serviceDayBoundary(on: date, calendar: calendar)
+    }
+
+    func resolvedDepartureDate(for bus: Bus, defaultServiceDay: Date? = nil) -> Date? {
+        guard let serviceDay = bus.scheduledServiceDate ?? defaultServiceDay else {
             return nil
         }
-        return date >= boundary
-            ? boundary
-            : calendar.date(byAdding: .day, value: -1, to: boundary)
+        return BusNotificationTimeCalculator.departureDate(
+            for: bus.departure,
+            onServiceDay: serviceDay,
+            calendar: calendar
+        )
     }
 
     /// 選択肢を「本日の残り便」で絞ってよい状況かどうかです。
@@ -673,16 +679,29 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     private func timetable(for route: Route, on date: Date) -> [Bus] {
+        let serviceDay = serviceDayBoundary(on: date) ?? date
         if let snapshot = timetableSnapshot(for: route) {
-            return snapshot.timetable(on: date, calendar: calendar)
+            return snapshot.timetable(on: serviceDay, calendar: calendar)
         }
-        return usesTestTimetable ? BusSchedule.timetable(for: route) : []
+        guard usesTestTimetable else { return [] }
+        return BusSchedule.timetable(for: route).map { bus in
+            var pinned = bus
+            pinned.scheduledServiceDate = serviceDay
+            return pinned
+        }
     }
 
     var timetableServiceDate: Date {
-        serviceDay == .today
-            ? (shouldSkipToTodaysService ? now() : (serviceDayStart(for: now()) ?? now()))
-            : selectedServiceDate
+        let currentDate = now()
+        switch serviceDay {
+        case .today:
+            if shouldSkipToTodaysService {
+                return serviceDayBoundary(on: currentDate) ?? currentDate
+            }
+            return serviceDayStart(for: currentDate) ?? currentDate
+        case .otherWeekday:
+            return serviceDayBoundary(on: selectedServiceDate) ?? selectedServiceDate
+        }
     }
 
     // 秒単位の表示はないため、30秒ごとにカウントダウンを更新します。
@@ -811,14 +830,20 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         let currentTimetable = timetable(for: selectedRoute, on: timetableServiceDate)
         
         // 検索方法に応じて処理を分岐します。
+        let serviceDayStart = timetableServiceDate
         if searchType == .arrival {
-            let results = findNextBusesByArrival(timetable: currentTimetable, arrivalTargetTime: searchTime)
+            let results = findNextBusesByArrival(
+                timetable: currentTimetable,
+                arrivalTargetTime: searchTime,
+                serviceDate: serviceDayStart
+            )
             self.searchResults = results
             self.showsNextServiceDay = false
         } else {
             let found = findNextBusesByDeparture(
                 timetable: currentTimetable,
-                departureRefTime: departureSearchReference
+                departureRefTime: departureSearchReference,
+                serviceDate: serviceDayStart
             )
             if let remote = remoteDepartureResults(from: departureSearchReference) {
                 self.searchResults = remote.buses
@@ -849,17 +874,18 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         let id = selectedRoute.origin.identifier + "-" + selectedRoute.destination.identifier
         guard let snapshot = remoteTimetables[id] else { return nil }
         let start = timetableServiceDate
+        let currentDate = now()
         let threshold = shiftTime(timeToMinutes(reference))
         for offset in 0...Self.maximumDaysToFindNextServiceDay {
-            guard let date = calendar.date(byAdding: .day, value: offset, to: start) else { continue }
-            let candidates = snapshot.timetable(on: date, calendar: calendar).filter {
+            guard let date = calendar.date(byAdding: .day, value: offset, to: start),
+                  let candidateServiceDay = serviceDayBoundary(on: date) else { continue }
+            let candidates = snapshot.timetable(on: candidateServiceDay, calendar: calendar).filter {
                 guard offset > 0 || TimetableSnapshot.minutes($0.departure) >= threshold else { return false }
-                guard serviceDay == .today, offset == 0,
-                      let boundary = calendar.date(bySettingHour: 4, minute: 0, second: 0, of: date),
-                      let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-                        for: $0.departure, from: boundary, calendar: calendar
-                      ) else { return true }
-                return departure > now()
+                guard self.serviceDay == .today, offset == 0 else { return true }
+                guard let departure = BusNotificationTimeCalculator.departureDate(
+                    for: $0.departure, onServiceDay: candidateServiceDay, calendar: calendar
+                ) else { return false }
+                return departure > currentDate
             }
             if !candidates.isEmpty {
                 return (Array(candidates.prefix(Self.maximumSearchResults)), offset > 0 || shouldSkipToTodaysService)
@@ -882,7 +908,8 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// 利用者にとっての次のバスは同じ朝の始発なので、折り返して案内します。
     private func findNextBusesByDeparture(
         timetable: [Bus],
-        departureRefTime: Date
+        departureRefTime: Date,
+        serviceDate: Date
     ) -> (buses: [Bus], isNextServiceDay: Bool) {
         let departureRefMinutes = shiftTime(timeToMinutes(departureRefTime))
         let sortedBuses = timetable.compactMap { bus -> (bus: Bus, sortKey: Int)? in
@@ -894,21 +921,28 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         let currentDate = now()
         let upcomingBuses = sortedBuses.filter { candidate in
             guard candidate.sortKey >= departureRefMinutes else { return false }
-            // 今日の検索では、秒単位のカウントダウンと同じ境界を使います。
+            // 今日の検索では、秒単位のカウントダウンと同じ解決済み日時を使います。
             // 運休日の時刻表や他の平日は、そのまま指定時刻から表示します。
-            guard isRealtimeContext && !shouldSkipToTodaysService else { return true }
-            guard let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-                for: candidate.bus.departure, from: currentDate, calendar: calendar
-            ) else { return false }
+            guard isRealtimeContext else { return true }
+            guard let departure = resolvedDepartureDate(for: candidate.bus, defaultServiceDay: serviceDate) else {
+                return false
+            }
             return departure > currentDate
         }
         let isNextServiceDay = upcomingBuses.isEmpty && !sortedBuses.isEmpty
-        let candidates = isNextServiceDay ? sortedBuses : upcomingBuses
+        let resolvedServiceDay: Date
+        if isNextServiceDay {
+            resolvedServiceDay = nextServiceDayStart(after: serviceDate) ?? serviceDate
+        } else {
+            resolvedServiceDay = serviceDate
+        }
+        let candidates = (isNextServiceDay ? sortedBuses : upcomingBuses).prefix(Self.maximumSearchResults).map { candidate -> Bus in
+            var bus = candidate.bus
+            bus.scheduledServiceDate = resolvedServiceDay
+            return bus
+        }
 
-        return (
-            candidates.map { $0.bus }.prefix(Self.maximumSearchResults).map { $0 },
-            isNextServiceDay
-        )
+        return (candidates, isNextServiceDay)
     }
 
     /// 画面に並べる検索結果の最大件数です。
@@ -916,13 +950,13 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
 
     private func initialArrivalDeadline(from currentDate: Date) -> Date {
         let defaultDeadline = currentDate.addingTimeInterval(Self.initialArrivalLeadTime)
-        let serviceDate = serviceDayStart(for: currentDate) ?? currentDate
+        let serviceDate = serviceDay == .today ? timetableServiceDate : (serviceDayStart(for: currentDate) ?? currentDate)
         let earliestArrival = timetable(for: selectedRoute, on: serviceDate).compactMap { bus -> Date? in
-            guard let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-                for: bus.departure, from: currentDate, calendar: calendar
+            guard let departure = BusNotificationTimeCalculator.departureDate(
+                for: bus.departure, onServiceDay: serviceDate, calendar: calendar
             ), departure > currentDate,
-            let arrival = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-                for: bus.arrival, from: currentDate, calendar: calendar
+            let arrival = BusNotificationTimeCalculator.departureDate(
+                for: bus.arrival, onServiceDay: serviceDate, calendar: calendar
             ), arrival >= departure else { return nil }
             return arrival
         }.min()
@@ -930,8 +964,13 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     }
 
     // 「到着希望時刻」でバスを探すロジックです。
-    private func findNextBusesByArrival(timetable: [Bus], arrivalTargetTime: Date) -> [Bus] {
+    private func findNextBusesByArrival(
+        timetable: [Bus],
+        arrivalTargetTime: Date,
+        serviceDate: Date
+    ) -> [Bus] {
         let arrivalTargetMinutes = shiftTime(timeToMinutes(arrivalTargetTime))
+        let currentDate = now()
 
         let candidateBuses = timetable.compactMap { bus -> (bus: Bus, arrival: Int)? in
             guard let busArrivalDate = timeStringToDate(bus.arrival) else { return nil }
@@ -941,11 +980,12 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
             // バスが指定時刻以前に到着するかどうかをチェックします。
             if busArrivalMinutes <= arrivalTargetMinutes {
                 if isRealtimeContext {
-                    guard let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-                        for: bus.departure, from: now(), calendar: calendar
-                    ), departure > now() else { return nil }
+                    guard let departure = resolvedDepartureDate(for: bus, defaultServiceDay: serviceDate),
+                          departure > currentDate else { return nil }
                 }
-                return (bus, busArrivalMinutes)
+                var pinned = bus
+                pinned.scheduledServiceDate = serviceDate
+                return (pinned, busArrivalMinutes)
             }
             return nil
         }
@@ -1076,16 +1116,20 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     /// 明日から順に見て、最初に見つかった運行日を返します。
     private func nextServiceDate() -> Date {
         let today = now()
+        return nextServiceDayStart(after: today) ?? (serviceDayBoundary(on: today) ?? today)
+    }
 
+    private func nextServiceDayStart(after baseDate: Date) -> Date? {
+        let start = serviceDayBoundary(on: baseDate) ?? baseDate
         for offset in 1...Self.maximumDaysToFindNextServiceDay {
-            guard let candidate = calendar.date(byAdding: .day, value: offset, to: today) else {
+            guard let candidate = calendar.date(byAdding: .day, value: offset, to: start) else {
                 continue
             }
             if suspensionReason(for: candidate) == nil {
                 return candidate
             }
         }
-        return today
+        return nil
     }
 
     /// 次の運行日を探すときに、何日先まで見るかです。
@@ -1143,18 +1187,20 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
     
     /// 残り時間を数えるときの出発日時です。
     ///
-    /// 通常はその運行日の出発時刻を使います。出発済みの便を翌日へ繰り越さず、
-    /// 「出発済み」と示すためです。
-    /// 翌朝の便を出しているときだけ、実際に次に走る日時を使います。
-    private func departureDateForCountdown(of bus: Bus, from now: Date) -> Date? {
+    /// 一覧で解決済みの運行日（`scheduledServiceDate`）をそのまま基準にし、
+    /// 一覧表示とカウントダウンで発車日時が食い違わないようにします。
+    func departureDateForCountdown(of bus: Bus, from now: Date) -> Date? {
+        if let resolved = resolvedDepartureDate(for: bus) {
+            return resolved
+        }
         let id = selectedRoute.origin.identifier + "-" + selectedRoute.destination.identifier
         if let snapshot = remoteTimetables[id] {
+            let baseServiceDay = timetableServiceDate
             for offset in 0...Self.maximumDaysToFindNextServiceDay {
-                guard let reference = calendar.date(byAdding: .day, value: offset, to: now),
-                      let day = serviceDayStart(for: reference),
+                guard let day = calendar.date(byAdding: .day, value: offset, to: baseServiceDay),
                       snapshot.timetable(on: day, calendar: calendar).contains(where: { $0.id == bus.id }),
-                      let date = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-                        for: bus.departure, from: reference, calendar: calendar
+                      let date = BusNotificationTimeCalculator.departureDate(
+                        for: bus.departure, onServiceDay: day, calendar: calendar
                       ), !showsNextServiceDay || date > now else { continue }
                 return date
             }
@@ -1167,9 +1213,9 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
                 calendar: calendar
             )
         }
-        return BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
+        return BusNotificationTimeCalculator.departureDate(
             for: bus.departure,
-            from: now,
+            onServiceDay: timetableServiceDate,
             calendar: calendar
         )
     }
@@ -1292,14 +1338,12 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         }
 
         let currentDate = now()
-        let activityReference = bus.scheduledServiceDate.flatMap {
-            calendar.date(bySettingHour: 4, minute: 0, second: 0, of: $0)
-        } ?? currentDate
-        guard let departureDate = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-            for: bus.departure,
-            from: activityReference,
-            calendar: calendar
-        ) else {
+        guard let departureDate = resolvedDepartureDate(for: bus, defaultServiceDay: timetableServiceDate)
+            ?? BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
+                for: bus.departure,
+                from: currentDate,
+                calendar: calendar
+            ) else {
             liveActivityError = L10n.LiveActivity.noDepartureTime
             return
         }
@@ -1456,16 +1500,15 @@ struct HomeTripSearch: Equatable {
         for offset in -1...(live ? 14 : 0) {
             if offset > 0 && !matches.isEmpty { break }
             guard let date = calendar.date(byAdding: .day, value: offset, to: target),
-                  let service = calendar.date(bySettingHour: BusNotificationTimeCalculator.serviceDayBoundaryHour,
-                                               minute: 0, second: 0, of: date) else { continue }
+                  let service = BusNotificationTimeCalculator.serviceDayBoundary(on: date, calendar: calendar) else { continue }
             let services = timetable(service)
             let fastestDirect = services.fastestDirectMinutes
             for var bus in services where filter.includes(bus) {
-                guard let departure = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-                    for: bus.departure, from: service
+                guard let departure = BusNotificationTimeCalculator.departureDate(
+                    for: bus.departure, onServiceDay: service, calendar: calendar
                 ), departure > now,
-                let arrival = BusNotificationTimeCalculator.departureDateForCurrentServiceDay(
-                    for: bus.arrival, from: service
+                let arrival = BusNotificationTimeCalculator.departureDate(
+                    for: bus.arrival, onServiceDay: service, calendar: calendar
                 ) else { continue }
                 let reference = type == .arrival ? arrival : departure
                 guard live || calendar.isDate(reference, inSameDayAs: target),
