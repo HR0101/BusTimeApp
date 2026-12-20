@@ -47,7 +47,7 @@ struct TimetableSnapshot: Codable, Sendable {
     let routeId: String
     let version: Int
     let updatedAt: String
-    let schedules: [RemoteSchedule]
+    var schedules: [RemoteSchedule]
     var buses: [RemoteTrip]
     var routeName: String? = nil
     var sourceRevisedOn: String? = nil
@@ -110,6 +110,40 @@ struct TimetableSnapshot: Codable, Sendable {
                 throw TimetableAPIError.invalidData
             }
         }
+    }
+}
+
+private struct ClosurePeriod: Decodable {
+    let from: String
+    let to: String
+
+    static func days(_ periods: [Self]) throws -> [String] {
+        let format = Date.ISO8601FormatStyle(timeZone: AppCalendar.timeZone).year().month().day()
+        var days = [String]()
+        for period in periods {
+            guard var day = try? format.parse(period.from), format.format(day) == period.from,
+                  let end = try? format.parse(period.to), format.format(end) == period.to,
+                  day <= end, (days.last ?? "") < period.from else { throw TimetableAPIError.invalidData }
+            while day <= end {
+                guard days.count < 366 else { throw TimetableAPIError.invalidData }
+                days.append(format.format(day))
+                if day == end { break }
+                guard let next = AppCalendar.japan.date(byAdding: .day, value: 1, to: day) else {
+                    throw TimetableAPIError.invalidData
+                }
+                day = next
+            }
+        }
+        return days
+    }
+
+    static func schedules(route: String, days: [String]) -> [RemoteSchedule] {
+        func rule(_ kind: String, date: String? = nil) -> RemoteSchedule {
+            RemoteSchedule(id: route + "-" + kind + (date.map { "-" + $0 } ?? ""),
+                           routeId: route, kind: kind, serviceDate: date, validFrom: nil, validUntil: nil,
+                           isSuspended: kind != "weekday", priority: date == nil ? 0 : 10)
+        }
+        return days.map { rule("special", date: $0) } + [rule("holiday"), rule("weekday"), rule("weekend")]
     }
 }
 
@@ -303,9 +337,13 @@ actor TimetableRepository {
                 let id: String
                 let version: Int
                 let sourceRevisedOn: String?
+                let tripVersion: Int?
+                let updatedAt: String?
             }
             let schemaVersion: Int
             let routes: [Route]
+            let closures: [ClosurePeriod]?
+            let calendarVersion: Int?
         }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -315,6 +353,15 @@ actor TimetableRepository {
             throw TimetableAPIError.invalidData
         }
         // Publish the complete new set only after every changed route has passed validation.
+        let days = try catalog.closures.map(ClosurePeriod.days)
+        if let calendarVersion = catalog.calendarVersion {
+            guard days != nil, calendarVersion > 0, catalog.routes.allSatisfy({ route in
+                guard let tripVersion = route.tripVersion, tripVersion > 0 else { return false }
+                return max(tripVersion, calendarVersion) == route.version
+            }) else { throw TimetableAPIError.invalidData }
+        } else if days != nil {
+            throw TimetableAPIError.invalidData
+        }
         var updated = snapshots
         for route in catalog.routes where knownRoutes.contains(route.id) {
             let previous = snapshots[route.id]
@@ -325,8 +372,21 @@ actor TimetableRepository {
                 }
                 continue
             }
-            let url = baseURL.appendingPathComponent("timetables/\(route.id)")
-            let snapshot: TimetableSnapshot
+            if let days {
+                guard let version = route.tripVersion,
+                      let timestamp = route.updatedAt else { throw TimetableAPIError.invalidData }
+                if let previous, previous.version >= version, previous.version < route.version {
+                    let refreshed = TimetableSnapshot(schemaVersion: 1, routeId: route.id, version: route.version,
+                        updatedAt: timestamp, schedules: ClosurePeriod.schedules(route: route.id, days: days),
+                        buses: previous.buses, routeName: previous.routeName, sourceRevisedOn: route.sourceRevisedOn)
+                    try refreshed.validate(expectedRoute: route.id)
+                    updated[route.id] = refreshed
+                    continue
+                }
+            }
+            let endpoint = days == nil ? "timetables" : "trips"
+            let url = baseURL.appendingPathComponent(endpoint).appendingPathComponent(route.id)
+            var snapshot: TimetableSnapshot
             if let previous, previous.version < route.version,
                var delta = URLComponents(url: url.appendingPathComponent("changes"), resolvingAgainstBaseURL: false) {
                 delta.queryItems = [URLQueryItem(name: "since_version", value: String(previous.version))]
@@ -347,6 +407,7 @@ actor TimetableRepository {
             }
             // Catalog and timetable responses can expire at different times in the edge cache.
             guard snapshot.version == route.version else { throw TimetableAPIError.invalidData }
+            if let days { snapshot.schedules = ClosurePeriod.schedules(route: route.id, days: days) }
             try snapshot.validate(expectedRoute: route.id)
             updated[route.id] = snapshot
         }

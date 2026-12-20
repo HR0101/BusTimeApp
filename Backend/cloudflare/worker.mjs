@@ -525,11 +525,21 @@ async function serve(url, env, ctx, match, since) {
       return cached(url, ctx, async () => {
         await allowDatabaseRead(env);
         const { results: routes } = await env.DB.prepare(
-          "SELECT route_id AS id, route_name AS name, origin_stop_id, destination_stop_id, version, updated_at, source_revised_on " +
-          "FROM current_timetables ORDER BY route_id",
+          "SELECT route_id AS id, route_name AS name, origin_stop_id, destination_stop_id, version, updated_at, source_revised_on, " +
+          "(SELECT max(r.version) FROM route_revisions r WHERE r.route_id = t.route_id) AS trip_version, " +
+          "(SELECT max(version) FROM service_calendar) AS calendar_version, " +
+          "(SELECT closures FROM service_calendar ORDER BY version DESC LIMIT 1) AS closures " +
+          "FROM current_timetables t ORDER BY route_id",
         ).all();
         if (routes.length === 0) return error(503, "Timetable data has not been published");
-        return reply({ schema_version: schemaVersion, routes });
+        const closures = routes[0].closures;
+        const calendarVersion = routes[0].calendar_version;
+        for (const route of routes) {
+          delete route.closures;
+          delete route.calendar_version;
+        }
+        return reply({ schema_version: schemaVersion, routes,
+          ...(closures ? { calendar_version: calendarVersion, closures: JSON.parse(closures) } : {}) });
       });
     case "/api/v1/stops":
       return cached(url, ctx, async () => {
@@ -540,6 +550,16 @@ async function serve(url, env, ctx, match, since) {
         return reply({ stops });
       });
     default:
+      if (url.pathname.startsWith("/api/v1/trips/")) {
+        // Use the same cache entry and expiry as the corresponding v1 snapshot.
+        const original = new URL(url);
+        original.pathname = original.pathname.replace("/trips/", "/timetables/");
+        const response = await serve(original, env, ctx, match, since);
+        if (response.status !== 200) return response;
+        const compact = await reply({ ...await response.json(), schedules: [] });
+        compact.headers.set("X-Timetable-Cache", response.headers.get("X-Timetable-Cache"));
+        return compact;
+      }
       if (match[2]) {
         return cached(url, ctx, () => timetableChanges(url, env, ctx, match[1], since));
       }
@@ -574,7 +594,7 @@ export default {
       if ((request.headers.get("If-None-Match") || "").length > 2048) {
         return error(431, "Request headers too large");
       }
-      const match = url.pathname.match(/^\/api\/v1\/timetables\/([a-z0-9-]{1,80})(\/changes)?$/);
+      const match = url.pathname.match(/^\/api\/v1\/(?:timetables|trips)\/([a-z0-9-]{1,80})(\/changes)?$/);
       const fixed = ["/health", "/api/v1/routes", "/api/v1/stops"].includes(url.pathname);
       if (!fixed && (!match || !routeIds.has(match[1]))) return error(404, "Not found");
       const changes = Boolean(match?.[2]);

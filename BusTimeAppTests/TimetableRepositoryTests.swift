@@ -4,6 +4,8 @@ import Testing
 
 private final class APIStubState: @unchecked Sendable {
     private let lock = NSLock()
+    private var _shared = false
+    var shared: Bool { get { lock.withLock { _shared } } set { lock.withLock { _shared = newValue } } }
     private var _changed = false
     private var _offline = false
     private var _invalid = false
@@ -15,7 +17,7 @@ private final class APIStubState: @unchecked Sendable {
     var sourceRevisedOn: String? { get { lock.withLock { _sourceRevisedOn } } set { lock.withLock { _sourceRevisedOn = newValue } } }
     var requests: [URLRequest] { lock.withLock { _requests } }
     func record(_ request: URLRequest) { lock.withLock { _requests.append(request) } }
-    func reset() { lock.withLock { _requests = []; _changed = false; _offline = false; _invalid = false; _sourceRevisedOn = nil } }
+    func reset() { lock.withLock { _requests = []; _shared = false; _changed = false; _offline = false; _invalid = false; _sourceRevisedOn = nil } }
 }
 
 private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
@@ -46,10 +48,17 @@ private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
                     }
                     return route
                 }]
+                if Self.state.shared {
+                    result["calendar_version"] = Self.state.invalid ? 99 : version
+                    result["closures"] = changed ? [["from": "2026-12-30", "to": "2027-01-03"]] : []
+                    result["routes"] = snapshots.map { ["id": $0["route_id"]!, "version": version,
+                        "trip_version": 1, "updated_at": "2026-12-20T01:00:00Z"] }
+                }
                 if request.value(forHTTPHeaderField: "If-None-Match") == etag { status = 304 }
             } else {
                 let route = path.components(separatedBy: "/")[4]
                 result = snapshots.first { $0["route_id"] as? String == route }!
+                if path.contains("/trips/") { result["schedules"] = [] }
                 if path.hasSuffix("/changes") {
                     let trips = result.removeValue(forKey: "buses") as! [[String: Any]]
                     result["version"] = version
@@ -98,6 +107,42 @@ struct TimetableRepositoryTests {
                                    cacheStore: cacheStore, nowProvider: { now }, connectionStream: connectionStream)
     }
 
+
+    @Test func calendarOnlyRefreshReusesTripsAcrossAllRoutes() async throws {
+        let repo = repository()
+        let stub = TimetableURLProtocol.state
+        stub.shared = true
+        let initial = try await repo.refresh()
+        #expect(stub.requests.filter { $0.url!.path.contains("/trips/") }.count == 5)
+        stub.changed = true
+        let updated = try await repo.refresh(force: true)
+        #expect(stub.requests.count == 7)
+        #expect(updated.count == 5)
+        for (id, route) in updated {
+            #expect(route.buses.map(\.id) == initial[id]?.buses.map(\.id))
+            #expect(route.version == 2)
+            #expect(route.schedules.compactMap(\.serviceDate) ==
+                ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"])
+        }
+    }
+
+    @Test func inconsistentCalendarDoesNotReplaceLegacyCache() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let repo = repository(cacheStore: store)
+        _ = try await repo.refresh()
+        let original = try Data(contentsOf: store.url)
+        let stub = TimetableURLProtocol.state
+        stub.shared = true
+        stub.changed = true
+        stub.invalid = true
+        await #expect(throws: TimetableAPIError.self) { _ = try await repo.refresh(force: true) }
+        #expect(try Data(contentsOf: store.url) == original)
+        stub.invalid = false
+        let updated = try await repo.refresh(force: true)
+        #expect(updated.values.allSatisfy { $0.version == 2 })
+        #expect(stub.requests.count == 8)
+    }
 
     @Test func freshDiskCacheAvoidsRequestsAcrossRestartsUntilSixHours() async throws {
         let store = temporaryCache()
