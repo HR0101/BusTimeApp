@@ -10,6 +10,8 @@ struct ChooseBusIntent: LiveActivityIntent {
   init() {}
   init(destination: ControlDestination) { self.destination = destination }
 
+  static var openAppWhenRun: Bool { true }
+  @available(iOS 26.0, *)
   static var supportedModes: IntentModes { .foreground(.immediate) }
 
   @MainActor

@@ -34,12 +34,12 @@
 ## 対応環境
 
 - iPhone専用
-- iOS 27.0以降
+- iOS 18.0以降
 - SwiftUI
 - アプリ本体、単体テスト、UIテスト、Widget Extensionの4ターゲット
 - 外部パッケージ依存なし
 
-ホーム画面ウィジェットとLive Activityを同梱しています。アプリ本体、ウィジェット拡張、テストのDeployment TargetはすべてiOS 27.0です。
+ホーム画面ウィジェットとLive Activityを同梱しています。アプリ本体、ウィジェット拡張、テストのDeployment TargetはすべてiOS 18.0です。
 
 ## 対応する停留所と経路
 
@@ -195,7 +195,7 @@
 - 夕暮れの途中で文字色だけが灰色へ溶けないよう、文字とカード面を同じしきい値で一括切り替えします。
 - 背景との相対輝度からアクセント上の文字色を白／黒で選びます。1日24時間×四季について、本文、アクセント、警告・成功色のコントラストを単体テストしています。
 - 未選択のチップにも背景を持たせ、景色の明暗に左右されにくくしています。
-- システムのLiquid Glassに沿うタブを使います。iOS 26より前のためのカプセル型タブバーはコードに残っていますが、iOS 27.0以上を対象にしているため使われません。
+- iOS 26以降はシステムのLiquid Glassに沿うタブ、iOS 18ではカプセル型タブバーを使います。
 - 画面の本文幅は最大520 ptに抑え、大きいiPhoneでも視線移動が広がりすぎないようにしています。
 - ハプティクスはタップ、成功、失敗という明示的な操作結果だけに使い、自動更新では鳴らしません。
 
@@ -557,7 +557,7 @@ Deep Linkは`bustimeapp://route/<origin>-<destination>`形式です。停留所�
 | 項目 | アプリ本体 | Widget Extension |
 | --- | --- | --- |
 | Bundle ID | `com.hara.BusTimeApp` | `com.hara.BusTimeApp.BusTimeWidgetExtension` |
-| Deployment Target | iOS 27.0 | iOS 27.0 |
+| Deployment Target | iOS 18.0 | iOS 18.0 |
 | Device Family | iPhoneのみ | 親アプリに同梱 |
 | Orientation | Portraitのみ | Widgetの各Familyに従う |
 | App Group | `group.com.hara.BusTimeApp` | 同左 |
@@ -849,7 +849,7 @@ WidgetKitのTimeline再要求時刻はシステムが最終決定します。現
 - Small、Medium、Accessory Rectangularを別レイアウトにし、Smallの主時刻は`ScaledMetric`へ追従させます。
 - タップ時は表示中の経路をDeep Linkでアプリへ渡すため、Widgetとアプリの文脈が途切れません。
 
-Live Activity側では、ロック画面とDynamic Islandに同じ`BusActivityAttributes`を使います。Live Activityは描いた内容を保存して表示するため、`TimelineView`では残り時間が進みません。`Text(.currentDate, format: .timer(...))`に1分単位の精度を指定し、システムに秒を含まない残り時間を数え進めさせます。iOS 18より前のための`Text(timerInterval:)`の分岐はコードに残っていますが、iOS 27.0以上では使われません。出発時刻は`staleDate`として毎回渡し、アプリが停止したまま出発しても期限切れをきっかけに「出発済み」へ描き直されます。アプリからのActivity更新は残り分が変わったときだけ送り、秒単位の無意味な更新を避けています。
+Live Activity側では、ロック画面とDynamic Islandに同じ`BusActivityAttributes`を使います。Live Activityは描いた内容を保存して表示するため、`TimelineView`では残り時間が進みません。`Text(.currentDate, format: .timer(...))`に1分単位の精度を指定し、システムに秒を含まない残り時間を数え進めさせます。iOS 18より前のための`Text(timerInterval:)`の分岐はコードに残っていますが、iOS 18.0以上では使われません。出発時刻は`staleDate`として毎回渡し、アプリが停止したまま出発しても期限切れをきっかけに「出発済み」へ描き直されます。アプリからのActivity更新は残り分が変わったときだけ送り、秒単位の無意味な更新を避けています。
 
 #### トレードオフ
 
