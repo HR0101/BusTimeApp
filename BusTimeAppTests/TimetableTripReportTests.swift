@@ -133,6 +133,22 @@ struct TimetableTripReportTests {
         #expect(report.tripStops == nil)
     }
 
+    @Test @MainActor func timetableSkipsWeekendAndMondayHolidayWithoutChangingSearch() throws {
+        let now = try Date.ISO8601FormatStyle().parse("2026-07-18T01:00:00Z")
+        let suite = "TimetableDay-" + UUID().uuidString
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let model = HomeViewModel(nowProvider: { now }, defaults: defaults, timetableRepository: nil)
+        let original = model.timetableServiceDate
+        #expect(model.timetableForDisplay(on: now).isEmpty)
+        let next = try #require(model.nextTimetableDay(after: now))
+        #expect(next == now.addingTimeInterval(3 * 86400))
+        #expect(model.displayedTimetableDay(from: now, selection: nil) == next)
+        #expect(model.displayedTimetableDay(from: now, selection: now) == now)
+        #expect(!model.timetableForDisplay(on: next).isEmpty)
+        #expect(model.timetableServiceDate == original)
+    }
+
     @Test @MainActor func earlyMorningReportUsesTheUpcomingServiceDayWhenSundayIsSuspended() throws {
         let now = try Date.ISO8601FormatStyle().parse("2026-08-09T17:15:00Z")
         let suite = "TimetableTripReport-" + UUID().uuidString

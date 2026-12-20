@@ -1389,7 +1389,27 @@ class HomeViewModel: NSObject, ObservableObject, CLLocationManagerDelegate {
         UIApplication.shared.open(url)
     }
     
-    // 現在選択されているルートの全時刻表を返します。
+    // 運休日も明示的な選択を尊重し、未選択のときだけ次の運行日に進める。
+    func displayedTimetableDay(from base: Date, selection: Date?) -> Date {
+        if let selection, selection >= base { return selection }
+        guard isClosed(on: base) else { return base }
+        return nextTimetableDay(after: base) ?? base
+    }
+
+    func nextTimetableDay(after date: Date) -> Date? {
+        guard hasTimetableData else { return nil }
+        for offset in 1...Self.maximumDaysToFindNextServiceDay {
+            guard let day = calendar.date(byAdding: .day, value: offset, to: date) else { continue }
+            if !isClosed(on: day) { return day }
+        }
+        return nil
+    }
+
+    func timetableForDisplay(on date: Date) -> [Bus] {
+        guard !isClosed(on: date) else { return [] }
+        return timetable(for: selectedRoute, on: date)
+    }
+
     var currentFullTimetable: [Bus] {
         return timetable(for: selectedRoute, on: timetableServiceDate)
     }
