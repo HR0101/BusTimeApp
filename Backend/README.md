@@ -1,10 +1,15 @@
-# 時刻表DB・API・管理画面
+# 時刻表DB・ローカル検証基盤（旧FastAPI管理画面）
 
-本番アプリの配信先は Cloudflare Workers + D1 です。このディレクトリには、SQLite の永続 DB と FastAPI を使う既存の API・管理画面もあります。移行時のデータは5経路・115便です。初回起動時だけ`seed.json`を取り込みます。再起動時は既存DBを維持します。Cloudflare D1 にデータを移し、Workers から読み取り専用 API を提供する手順は [Cloudflare への配備](cloudflare/README.md) を参照してください。
+本番アプリの時刻表配信・問い合わせ受付は **Cloudflare Workers + D1 のみ**で運用しています（手順は [Cloudflare D1 時刻表 API](cloudflare/README.md) を参照）。
 
-2026-12-05 に旧 Lightsail サーバーを停止し、公開ポートを全閉鎖しました。本番運用は Cloudflare のみです。以下の FastAPI はローカル確認・過去構成の参照用として保持し、通常運用では旧サーバーを起動しません。停止記録とデータの保管範囲は [旧サーバーの運用停止](deploy/README.md#旧サーバーの運用停止2026-12-05) を参照してください。
+このディレクトリの Python / SQLite / FastAPI 資産は、現在次の保守方針に分けて管理しています。
 
-FastAPI 管理画面の編集結果は、その FastAPI が接続する SQLite に保存されます。Cloudflare D1 への反映には [ダイヤ更新の取込手順](cloudflare/README.md#既存の本番-d1-でダイヤを更新する) が必要です。
+- **現行運用で使用中（維持必須）**: `Backend/database.py`、`Backend/models.py`、`Backend/schema.sql`、`Backend/seed.json`、`Backend/generate_test_fixture.py`。`Backend/cloudflare/publish.py` による D1 取込前のダイヤ整合性検証と、iOS 単体テスト用 fixture（`BusTimeAppTests/Fixtures/timetableSeed.json`）の生成に使用します。
+- **ローカル参照・回帰検証用（本番配備は廃止）**: `Backend/main.py`、`Backend/security.py`、`Backend/static/`、`Backend/Dockerfile`、`Backend/deploy/`。ローカル環境での編集プレビューおよび API・セキュリティ仕様の回帰テスト（`test_api.py`、`test_security.py`）のために保持し、外部公開サーバーとしては稼働させません。
+
+2026-12-05 に旧 Lightsail サーバーを停止し、公開ポートを全閉鎖しました。通常運用では旧サーバーを起動・再配備しません。停止記録・Git 履歴評価・課金停止（完全削除）の手順は [旧サーバーの運用停止・退役管理](deploy/README.md#旧サーバーの運用停止退役管理2026-12-05) を参照してください。
+
+ローカルの FastAPI 管理画面で試作・編集した結果はローカル SQLite にのみ保存されます。本番の Cloudflare D1 への反映には [既存の本番 D1 でダイヤを更新する](cloudflare/README.md#既存の本番-d1-でダイヤを更新する) の正規フロー（`publish.py` による検証・SQL 生成・バックアップ・D1 取込）を使用します。
 
 ## ローカルで起動
 
@@ -55,7 +60,7 @@ http://localhost:8000/api/v1
 
 変更APIと`/admin`配下のデータAPIには`X-Admin-Key`が必要です。公開レスポンスは`schema_version=1`と経路単位の`version`を持ちます。ETag一致なら304で本文を省略します。差分は最終状態へ集約し、`upserts`と`deleted_ids`で返します。ダイヤ設定は小さいため常に全件を返します。`since_version=0`は全現存便を返します。サーバーより先の版を要求した場合は422になるため全取得してください。
 
-## Dockerで運用
+## Dockerでのローカル起動（参照用）
 
 ```sh
 docker build -f Backend/Dockerfile -t bustime-api .
@@ -67,7 +72,7 @@ docker run -d --name bustime-api --restart unless-stopped \
 
 永続ボリュームはUID 10001で読み書き可能にします（名前付きボリュームは初回のコンテナ所有権を引き継ぎます）。HTTPS終端のリバースプロキシ経由で公開し、管理画面には管理者だけがアクセスできるように運用します。1つのDBは同一ホストのローカルディスク上で使用します。複数ホストでSQLiteファイルを共有しません。DBの定期バックアップにはSQLiteのbackup APIを使ってください。稼働中の`.sqlite3`だけをコピーするとWALの内容を取りこぼします。DBを復元して版が巻き戻った場合、アプリは版の差を検知して全件再取得します。管理者キー変更は環境変数を更新して再起動します。
 
-従来の FastAPI の公開先は `https://bus-api.hr0101.dev/api/v1` です。アプリの新しいビルドは Cloudflare Workers の `https://bustime-timetable.hararyuto0101.workers.dev/api/v1` を使用します。
+旧 FastAPI の過去の公開先（`https://bus-api.hr0101.dev/api/v1`）は運用を終了しています。現行アプリの本番ビルドは Cloudflare Workers の API エンドポイントのみを使用します。
 
 ## 検証
 
@@ -89,10 +94,10 @@ APIテストは認証、入力検証、CRUD、削除差分、ETag、トランザ
 
 Debugのシミュレーター検証では`-UITestTimetableOffline`を追加するとネットワーク未接続状態を再現できます。一度APIから取得したあと、同じ接続先でアプリを終了・再起動すれば、保存した便とオフライン表示を確認できます。実機の機内モードでは追加の設定は不要です。
 
-## hr0101.devへの配備準備
+## 旧 hr0101.dev 配備構成（アーカイブ）
 
-Lightsail + Cloudflareで`bus-api.hr0101.dev`を公開するCompose設定と運用・セキュリティ手順は[deploy/README.md](deploy/README.md)を参照してください。
+旧 Lightsail + Cloudflare で `bus-api.hr0101.dev` を公開していた際の Compose 設定と退役・課金停止手順は [deploy/README.md](deploy/README.md) を参照してください。
 
 ## 依存関係のセキュリティ確認
 
-`Backend/requirements.lock` を `pip-audit -r Backend/requirements.lock` で検査し、GitHub Actions でも同じ検査を行います。certifi は2026.10.19、opentelemetry-api は1.45.2へ更新しています。ロックファイルの変更だけでは、従来の Lightsail 上で稼働中のコンテナは更新されません。[配備手順](deploy/README.md#更新バックアップ) に従って再ビルドし、稼働中のバージョンと API の応答を確認してください。Cloudflare Worker はこれらの Python パッケージを使用しません。
+`Backend/requirements.lock` を `pip-audit -r Backend/requirements.lock` で検査し、GitHub Actions でも同じ検査を行います。certifi は2026.10.19、opentelemetry-api は1.45.2へ更新しています。Cloudflare Worker はこれらの Python パッケージを使用しませんが、`publish.py`・fixture 生成・ローカル検証環境の安全性維持のため監査を継続します。

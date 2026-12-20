@@ -1,16 +1,45 @@
 # hr0101.devの時刻表API配備
 
-## 旧サーバーの運用停止（2026-12-05）
+## 旧サーバーの運用停止・退役管理（2026-12-05）
 
-通常運用は Cloudflare Workers + D1 のみを使用します。旧 Lightsail `bustime-api`（ap-southeast-2）は停止済みで、公開ポートはすべて閉じています。SSH を一時開放する作業は実施していません。以下の Lightsail 配備・管理画面の手順は過去構成の参照用です。通常のダイヤ更新やセキュリティ保守のために旧サーバーを再起動・公開しないでください。
+通常運用は Cloudflare Workers + D1 のみを使用します。旧 Lightsail `bustime-api`（selected Region: `ap-southeast-2`）は2026-12-05に停止済みで、公開ポートはすべて閉じています。SSH を一時開放する作業は実施していません。以下の Lightsail 配備・管理画面の手順は過去構成のアーカイブ参照用です。通常のダイヤ更新・機能追加・セキュリティ保守のために旧サーバーを再起動・公開・再配備しないでください。
 
-停止前に、新旧 API のダイヤ内容が一致すること（3停留所・5経路・115便、データ更新日時と版番号を除いて比較）と、Release の接続先が Cloudflare であることを確認しました。公開 API の JSON と停止前の AWS 設定は、作業端末の Git 管理外 `Backend/deploy/backups/retired-legacy-20261205T004007+0900/` に保存しています。これらは公開データの控えであり、SQLite 全体・予約公開・変更履歴・管理用設定のバックアップではありません。旧 SQLite と設定は停止したインスタンスのディスクに残しています。
+### Git 履歴・ローカル退避記録の評価と保護方針
 
-停止は削除ではなく、[Lightsail は停止中も削除するまで課金が継続](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-frequently-asked-questions-faq-billing-and-account-management.html)します。インスタンス・S3 配布物・DNS レコードは削除していません。費用停止のために削除する場合は、必要な履歴・設定の退避と復旧方法を確認してから別途実施します。
+- **Git 履歴のパス確認（範囲と限界）**: 非 shallow のローカルクローンで `git log --all` を使い、`Backend/deploy/backups/`、`Backend/deploy/.env`、`retirement-result.json`、`aws-before-stop.json`、`*.sqlite3`、`*.db` というパスに対する履歴が存在しないことを確認しました。確認したのはこれらのパス名だけで、ファイル内容の網羅的な秘密情報検査や、他のパス・名前変更後のファイルに秘密情報が含まれないことの保証ではありません。`.gitignore` で退避ディレクトリ・退役記録パターン・SQLite ファイルを除外し、誤コミットを防ぎます。
+- **公開ファイルと過去コミットの扱い**: 過去の配備強化コミット（#62）では `artifacts-bucket-policy.json` の S3 バケット ARN にプロジェクトの数値識別子が含まれていました。現行ファイルではプレースホルダー `<ARTIFACTS_BUCKET_NAME>` に置換しています。このファイルは認証情報や秘密鍵そのものではないため公開履歴の破壊的な書き換えは行いませんが、リポジトリの公開範囲変更・フォーク・配布時には過去履歴への残存を前提に扱います。今後、実リソースの ARN・IP・識別子を含む出力は公開ファイルや PR に転記せず、Git 管理外の保管場所のみで扱います。
+- **ローカル控えの範囲**: 停止前に新旧 API のダイヤ内容が一致すること（3停留所・5経路・115便、データ更新日時と版番号を除いて比較）と、Release の接続先が Cloudflare であることを確認しました。作業端末の Git 管理外に保存した公開 API JSON と停止前設定は既存のローカル保管場所のまま維持します（リポジトリ内への移動や削除は行いません）。これらは公開データおよび構成の控えであり、SQLite 全体・予約公開・変更履歴・管理用 `.env` の完全バックアップではありません。旧 SQLite と設定は停止したインスタンスのディスクに残しています。
+
+### 課金状態の確認と完全削除（退役完了）の手順
+
+停止は削除ではなく、[Lightsail は停止中も削除するまで課金が継続](https://docs.aws.amazon.com/lightsail/latest/userguide/amazon-lightsail-frequently-asked-questions-faq-billing-and-account-management.html)します（静的 IP・スナップショット・未使用ディスク・S3 配布物も残存時は課金対象です）。AWS CLI セッション期限切れ時は外部変更を行わず、プロジェクトオーナーが再認証・確認・承認のうえ以下の順で退役を完了します。
+
+1. **再認証と読み取り専用の資産・課金棚卸し**（出力の ARN・識別子・IP は PR や公開文書へ記載しない）:
+   ```sh
+   aws login --profile bustime
+   aws lightsail get-instances --profile bustime --region ap-southeast-2
+   aws lightsail get-static-ips --profile bustime --region ap-southeast-2
+   aws lightsail get-disks --profile bustime --region ap-southeast-2
+   aws lightsail get-instance-snapshots --profile bustime --region ap-southeast-2
+   aws lightsail get-disk-snapshots --profile bustime --region ap-southeast-2
+   aws s3api list-buckets --profile bustime --region ap-southeast-2
+   aws ce get-cost-and-usage --profile bustime --region us-east-1 \
+     --time-period Start=2026-11-01,End=2026-12-22 --granularity MONTHLY \
+     --metrics UnblendedCost --group-by Type=DIMENSION,Key=SERVICE
+   ```
+   あわせて AWS Settings（Billing / Spend limit）および AWS Management Console の Billing and Cost Management で Lightsail・S3 の請求有無を確認します。
+2. **削除前の最終確認**: Cloudflare D1（`bustime-timetable`）が現行の本番原本であり、旧インスタンス内の未移行データ（過去の予約公開ログ等）の追加退避が不要であることを確認します。退避が必要な場合のみ、公開ポート（80/443）を開けずに一時的な管理経路で SQLite バックアップをリポジトリ外へ取得します。
+3. **承認後のリソース削除と DNS 整理**:
+   - Lightsail インスタンス、不要なスナップショット、未使用ディスク、静的 IP を削除し、`get-instances` 等が空になることを確認します。
+   - 非公開 S3 配布バケット内の旧アーカイブが不要であればオブジェクト削除後にバケットを削除します。
+   - Cloudflare DNS に `bus-api.hr0101.dev` の AAAA/A レコードが残っている場合は削除します（`@` や他の本番レコードは変更しない）。
+4. **削除後の確認**: 翌営業日以降に Cost Explorer で Lightsail の日次課金が停止したことを確かめます。
 
 再利用が明示的に依頼された場合のみ、保管した元の設定と本番データを確認し、依存関係・OS・認証・ネットワーク制限を点検してから起動・公開します。起動だけで公開ポートを元に戻してはいけません。
 
-## 過去の配備手順
+## 過去の配備手順（アーカイブ・本番非推奨）
+
+> 注意: 以下は旧構成の記録です。現行の本番時刻表 API は [Backend/cloudflare/README.md](../cloudflare/README.md) の Cloudflare Workers + D1 のみで運用しており、以下の手順で `BusTimeApp-Info.plist` や本番環境を変更しないでください。
 
 公開先: `https://bus-api.hr0101.dev/api/v1`。既存ポートフォリオはCloudFrontのまま、APIだけ別のLightsailインスタンスに配備する。
 
@@ -80,9 +109,9 @@ docker compose --env-file Backend/deploy/.env -f Backend/deploy/compose.yaml cp 
 
 単一のDBファイルを稼働中に直接コピーするとWALを取りこぼす。`backup.sh`をrootのcronで毎日実行し、7日分をホストに保持する。ホスト内バックアップはインスタンス障害・削除に備えられないため、更新前などに非公開S3へ手動退避する。インスタンスのsnapshotも有料のため予算に含める。
 
-## アプリ設定
+## アプリ設定（旧構成の記録）
 
-HTTPSでの公開確認後に`BusTimeApp-Info.plist`の`TimetableAPIBaseURL`を`https://bus-api.hr0101.dev/api/v1`へ変更する。サーバー未稼働の段階では既定値を変更しない。
+※現行アプリの `BusTimeApp-Info.plist` は Cloudflare Workers の本番 API エンドポイントを指しています。旧 `https://bus-api.hr0101.dev/api/v1` へ戻さないでください。
 
 参考:
 - https://aws.amazon.com/lightsail/pricing/
@@ -110,7 +139,7 @@ APIはUID 10001、read-only root filesystem、Linux capabilitiesを全削除し�
 
 ホストで`sudo sh /opt/bustime/Backend/deploy/harden-host.sh`を実行し、rootログイン・パスワード認証を無効にする。Ubuntu既定のsecurity対象のunattended-upgradesを毎日有効にする。カーネル等が再起動を要求した場合は`/var/run/reboot-required`を確認して保守時間に再起動する。Dockerイメージも定期的にpull/rebuildする。
 
-S3はBlock Public Accessの全項目とSSE-S3を維持し、[artifacts-bucket-policy.json](artifacts-bucket-policy.json)で非HTTPSを拒否する。AWSサービス自身はネットワーク情報が省略される場合があるため拒否条件から除外する。このポリシーはアクセス権を新しく付与しない。
+S3はBlock Public Accessの全項目とSSE-S3を維持し、[artifacts-bucket-policy.json](artifacts-bucket-policy.json)（`<ARTIFACTS_BUCKET_NAME>` を対象バケット名に置換して適用。実識別子は公開ファイルに含めない）で非HTTPSを拒否する。AWSサービス自身はネットワーク情報が省略される場合があるため拒否条件から除外する。このポリシーはアクセス権を新しく付与しない。
 
 通常のファイアウォール設定（SSHを閉じる）:
 
