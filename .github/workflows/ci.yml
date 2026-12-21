@@ -32,6 +32,8 @@ jobs:
           python3 Scripts/test_ci_scope.py
           python3 Scripts/check_deployment_target.py
           python3 Scripts/test_check_deployment_target.py
+          python3 Scripts/check_info_plist_drift.py
+          python3 Scripts/test_check_info_plist_drift.py
           bash -n Scripts/ci_ios.sh
           bash -n Scripts/ci_mac.sh
           python3 Scripts/generate_l10n.py --check
