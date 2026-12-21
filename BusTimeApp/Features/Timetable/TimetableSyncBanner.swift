@@ -22,6 +22,20 @@ extension TimetableSyncInfo {
     }
 }
 
+enum TimetableEmptyPhase: Equatable { case loading, offline, unavailable, retry }
+
+extension TimetableSyncInfo {
+    /// 保存済みダイヤが無いときの表示。初回同期前(.cached)は読み込み中として扱う。
+    var emptyPhase: TimetableEmptyPhase {
+        switch connection {
+        case .cached, .syncing: .loading
+        case .offline: .offline
+        case .unavailable: .unavailable
+        case .current: .retry
+        }
+    }
+}
+
 /// Connection and freshness stay visible while saved timetables remain usable.
 struct TimetableSyncBanner: View {
     @Environment(\.sky) private var sky
@@ -32,7 +46,7 @@ struct TimetableSyncBanner: View {
     var body: some View {
         let updatedAt = viewModel.timetableLastUpdatedAt
         let sourceRevisionDate = viewModel.timetableSourceRevisionDate
-        if viewModel.hasTimetableAPI {
+        if viewModel.hasTimetableAPI, viewModel.hasTimetableData {
             DynamicTypeStack(horizontalAlignment: .trailing, verticalAlignment: .top, spacing: 12) {
               VStack(alignment: .leading, spacing: 8) {
                 if let date = updatedAt {
@@ -61,6 +75,16 @@ struct TimetableSyncBanner: View {
                         wrappingTo: L10n.Sync.sourceRevisedOnWrapped(displayDate),
                         identifier: "timetable-source-revised-on"
                     )
+                }
+
+                // 「最終確認」は端末が更新を確かめた時刻で、上のダイヤ日付とは別の意味です。
+                if let verified = info.verifiedAt {
+                    let displayDate = verified.formatted(Date.FormatStyle(
+                        date: .abbreviated, time: .shortened, calendar: AppCalendar.japan,
+                        timeZone: AppCalendar.timeZone
+                    ))
+                    Text(L10n.Sync.verifiedAt(displayDate))
+                        .accessibilityIdentifier("timetable-verified-at")
                 }
 
                 // 日付を先頭に置き、通常の同期状態が変わってもカードの高さを保つ。
@@ -131,6 +155,44 @@ struct TimetableSyncBanner: View {
             Text(wrappedLabel)
                 .accessibilityLabel(label)
                 .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+/// 時刻表が1件もないとき、取得中は進捗、失敗時は再試行を出す空状態です。
+struct TimetableEmptyState: View {
+    @Environment(\.sky) private var sky
+    @ObservedObject var viewModel: HomeViewModel
+
+    var body: some View {
+        if viewModel.hasTimetableAPI, !viewModel.hasTimetableData {
+            let phase = viewModel.timetableSyncInfo.emptyPhase
+            let syncing = phase == .loading
+            VStack(spacing: 12) {
+                if syncing {
+                    ProgressView()
+                    Text(L10n.Sync.loadingTitle).font(.headline)
+                } else {
+                    Image(systemName: "bus").imageScale(.large)
+                    Text(L10n.Sync.emptyTitle).font(.headline)
+                    Text(L10n.Sync.emptyMessage).font(.footnote).multilineTextAlignment(.center)
+                    if phase == .offline || phase == .unavailable {
+                        Text(phase == .offline ? L10n.Sync.offline : L10n.Sync.failed)
+                            .font(.footnote)
+                            .accessibilityIdentifier(phase == .offline ? "timetable-offline-status" : "timetable-sync-error")
+                    }
+                    Button(L10n.Sync.retry) {
+                        Task { await viewModel.refreshTimetables(force: true) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("timetable-retry")
+                }
+            }
+            .foregroundStyle(sky.ink)
+            .frame(maxWidth: .infinity)
+            .skyCard(padding: 16)
+            .accessibilityElement(children: syncing ? .combine : .contain)
+            .accessibilityIdentifier(syncing ? "timetable-loading" : "timetable-empty")
         }
     }
 }

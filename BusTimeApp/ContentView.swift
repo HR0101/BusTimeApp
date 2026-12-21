@@ -455,7 +455,7 @@ struct ContentView: View {
   @ViewBuilder
   private func departuresSection(at now: Date) -> some View {
     let trips = viewModel.homeTrips(homeSearch, at: now, filter: tripFilter)
-    if case let .failed(message) = viewModel.state, trips.isEmpty {
+    if case let .failed(message) = viewModel.state, trips.isEmpty, viewModel.hasTimetableData {
       NoticeCard(title: L10n.Result.failedTitle, message: message,
                  systemImage: "exclamationmark.triangle.fill", isWarning: true)
     } else if !trips.isEmpty {
@@ -474,6 +474,8 @@ struct ContentView: View {
                   (tripFilter != .all ? L10n.TripKind.empty :
                     (homeSearch.type == .arrival ? L10n.When.noArrival : L10n.When.noDeparture)),
                  systemImage: closed ? "calendar.badge.exclamationmark" : "bus", isWarning: closed)
+    } else {
+      TimetableEmptyState(viewModel: viewModel)
     }
   }
 
