@@ -843,18 +843,6 @@ public enum L10n {
     public static func sourceRevisedOnWrapped(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "sync.sourceRevisedOnWrapped"), arg0)
     }
-    /// 最終確認: %@
-    public static func verifiedAt(_ arg0: String) -> String {
-      String.localizedStringWithFormat(String(localized: "sync.verifiedAt"), arg0)
-    }
-    /// 時刻表を取得中
-    public static var loadingTitle: String { String(localized: "sync.loadingTitle") }
-    /// 時刻表がありません
-    public static var emptyTitle: String { String(localized: "sync.emptyTitle") }
-    /// 時刻表を取得できず、この端末にも保存されていません。通信状況を確認して再試行してください。
-    public static var emptyMessage: String { String(localized: "sync.emptyMessage") }
-    /// 再試行
-    public static var retry: String { String(localized: "sync.retry") }
     /// アプリを開いて時刻表を取得してください
     public static var openAppToSync: String { String(localized: "sync.openAppToSync") }
     /// 時刻表を更新できませんでした
@@ -875,6 +863,18 @@ public enum L10n {
     public static func lastUpdatedWrapped(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "sync.lastUpdatedWrapped"), arg0)
     }
+    /// 最終確認: %@
+    public static func verifiedAt(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "sync.verifiedAt"), arg0)
+    }
+    /// 時刻表を取得中
+    public static var loadingTitle: String { String(localized: "sync.loadingTitle") }
+    /// 時刻表がありません
+    public static var emptyTitle: String { String(localized: "sync.emptyTitle") }
+    /// 時刻表を取得できず、この端末にも保存されていません。通信状況を確認して再試行してください。
+    public static var emptyMessage: String { String(localized: "sync.emptyMessage") }
+    /// 再試行
+    public static var retry: String { String(localized: "sync.retry") }
     /// 最後に時刻表を確認できてから3日以上たちました。通信できる場所で更新してください。
     public static var stale: String { String(localized: "sync.stale") }
     /// 時刻表を更新
