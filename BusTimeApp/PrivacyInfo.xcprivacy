@@ -12,11 +12,11 @@
 		アカウント機能はありませんが、アカウント未導入だけでは「利用者に紐付かない（Linked=false）」の根拠にならず、
 		通信先での接続元IPアドレスの不可逆な匿名化・非保持もコード上からは保証できないため、
 		診断データ（NSPrivacyCollectedDataTypeOtherDiagnosticData）は保守的に Linked=true の申告を維持しています。
-		App Store Connect 側のプライバシー申告との実画面での最終照合は公開前確認事項（pending）です。
 		現在地は最寄りの停留所を選ぶために端末の中だけで使い、送信しません。
 		天気は固定の座標（海浜幕張駅）で問い合わせるため、利用者の位置は含みません。
-		アプリ内のお問い合わせ送信では、入力された本文・種別・対象便情報・アプリバージョン・言語設定だけを送信します。
-		氏名、メールアドレス、現在地、端末識別子は送信しません。
+		不具合や時刻表の誤りの報告はカスタマーサポート、ご意見はその他のユーザコンテンツとして申告します。
+		本文・種別・対象便情報・アプリバージョン・言語設定を送信し、送信ごとのキーで重複を防ぎます。
+		氏名、メールアドレス、現在地、端末識別子を自動で付加することはありません。
 	-->
 	<key>NSPrivacyCollectedDataTypes</key>
 	<array>
@@ -35,6 +35,18 @@
 		<dict>
 			<key>NSPrivacyCollectedDataType</key>
 			<string>NSPrivacyCollectedDataTypeOtherUserContent</string>
+			<key>NSPrivacyCollectedDataTypeLinked</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypeTracking</key>
+			<false/>
+			<key>NSPrivacyCollectedDataTypePurposes</key>
+			<array>
+				<string>NSPrivacyCollectedDataTypePurposeAppFunctionality</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyCollectedDataType</key>
+			<string>NSPrivacyCollectedDataTypeCustomerSupport</string>
 			<key>NSPrivacyCollectedDataTypeLinked</key>
 			<false/>
 			<key>NSPrivacyCollectedDataTypeTracking</key>
