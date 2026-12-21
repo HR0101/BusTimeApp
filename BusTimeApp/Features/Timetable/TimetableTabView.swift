@@ -131,6 +131,8 @@ struct TimetableTabView: View {
               timetableGrid
               legend
             }
+          } else {
+            TimetableEmptyState(viewModel: viewModel)
           }
         }
         .padding(.horizontal, horizontalPadding)

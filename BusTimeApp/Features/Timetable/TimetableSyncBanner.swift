@@ -63,6 +63,13 @@ struct TimetableSyncBanner: View {
                     )
                 }
 
+                // 「最終確認」は端末が更新を確かめた時刻で、上のダイヤ日付とは別の意味です。
+                if let verified = info.verifiedAt {
+                    let displayDate = verified.formatted(date: .abbreviated, time: .shortened)
+                    Text(L10n.Sync.verifiedAt(displayDate))
+                        .accessibilityIdentifier("timetable-verified-at")
+                }
+
                 // 日付を先頭に置き、通常の同期状態が変わってもカードの高さを保つ。
                 ZStack(alignment: .topLeading) {
                     if updatedAt != nil {
@@ -131,6 +138,36 @@ struct TimetableSyncBanner: View {
             Text(wrappedLabel)
                 .accessibilityLabel(label)
                 .accessibilityIdentifier(identifier)
+        }
+    }
+}
+
+/// 時刻表が1件もないとき、取得中は進捗、失敗時は再試行を出す空状態です。
+struct TimetableEmptyState: View {
+    @ObservedObject var viewModel: HomeViewModel
+
+    var body: some View {
+        if viewModel.hasTimetableAPI, !viewModel.hasTimetableData {
+            let syncing = viewModel.timetableSyncInfo.connection == .syncing
+            VStack(spacing: 12) {
+                if syncing {
+                    ProgressView()
+                    Text(L10n.Sync.loadingTitle).font(.headline)
+                } else {
+                    Image(systemName: "bus").imageScale(.large)
+                    Text(L10n.Sync.emptyTitle).font(.headline)
+                    Text(L10n.Sync.emptyMessage).font(.footnote).multilineTextAlignment(.center)
+                    Button(L10n.Sync.retry) {
+                        Task { await viewModel.refreshTimetables(force: true) }
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("timetable-retry")
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .skyCard(padding: 16)
+            .accessibilityElement(children: syncing ? .combine : .contain)
+            .accessibilityIdentifier(syncing ? "timetable-loading" : "timetable-empty")
         }
     }
 }

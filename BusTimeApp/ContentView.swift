@@ -474,6 +474,8 @@ struct ContentView: View {
                   (tripFilter != .all ? L10n.TripKind.empty :
                     (homeSearch.type == .arrival ? L10n.When.noArrival : L10n.When.noDeparture)),
                  systemImage: closed ? "calendar.badge.exclamationmark" : "bus", isWarning: closed)
+    } else {
+      TimetableEmptyState(viewModel: viewModel)
     }
   }
 
