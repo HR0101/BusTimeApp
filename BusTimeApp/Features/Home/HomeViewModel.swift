@@ -682,6 +682,9 @@ class HomeViewModel: ObservableObject {
         }
     }
 
+    /// 登録済みの通知と照らし合わせるための、全経路の時刻表です。
+    var timetableSnapshots: [String: TimetableSnapshot] { remoteTimetables }
+
     func timetableSnapshot(for route: Route) -> TimetableSnapshot? {
         remoteTimetables[route.timetableID]
     }

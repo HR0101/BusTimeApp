@@ -25,6 +25,7 @@ enum BusNotificationSchedulingError: LocalizedError, Equatable {
     case permissionDenied
     case invalidDeparture
     case tooLate
+    case limitReached
     case registrationFailed
 
     var errorDescription: String? {
@@ -35,6 +36,8 @@ enum BusNotificationSchedulingError: LocalizedError, Equatable {
             return L10n.ScheduleError.noDeparture
         case .tooLate:
             return L10n.ScheduleError.tooLate
+        case .limitReached:
+            return L10n.ScheduleError.limitReached
         case .registrationFailed:
             return L10n.ScheduleError.unknown
         }
@@ -56,6 +59,9 @@ struct ScheduledBusNotification: Identifiable, Codable, Equatable {
     // 同じ便・通知時刻を再登録しても以前のLive Activityと紐付けない。
     var registrationID: UUID? = nil
 
+    // 時刻が変わった便を追うための配信データの便ID。以前の版で登録した通知にはありません。
+    var tripID: String? = nil
+
     func belongsToControl(_ id: UUID?) -> Bool {
         id != nil && registrationID == id
     }
@@ -73,8 +79,10 @@ struct ScheduledBusNotification: Identifiable, Codable, Equatable {
 }
 
 enum BusNotificationIdentifier {
+    static let prefix = "bus_notification_"
+
     static func value(for busID: String) -> String {
-        "bus_notification_\(busID)"
+        prefix + busID
     }
 }
 
@@ -226,6 +234,30 @@ extension ScheduledBusNotification {
     func isOnServiceDay(_ day: Date) -> Bool {
         guard let service = BusNotificationTimeCalculator.serviceDayStart(for: departureDate) else { return false }
         return AppCalendar.japan.isDate(service, inSameDayAs: day)
+    }
+
+    /// 登録済みの通知を、最新の時刻表と照らし合わせた結果です。
+    enum TimetableMatch {
+        /// そのままでよい、または時刻表がなく判断できない。
+        case unchanged
+        /// 同じ便の時刻や停車地が変わった。
+        case moved(Bus)
+        /// 運休になった、または便がなくなった。
+        case removed
+    }
+
+    /// 近い時刻の便へ推測で移すことはしません。別の便を案内してしまうためです。
+    func match(in snapshots: [String: TimetableSnapshot]) -> TimetableMatch {
+        guard let route = BusRoute(rawValue: routeName),
+              let snapshot = snapshots[route.timetableID],
+              let serviceDay = BusNotificationTimeCalculator.serviceDayStart(for: departureDate),
+              snapshot.schedule(on: serviceDay) != nil else { return .unchanged }
+        let buses = snapshot.timetable(on: serviceDay)
+        if buses.contains(where: { $0.id == busID }) { return .unchanged }
+        if let tripID, let bus = buses.first(where: { $0.tripID == tripID }) { return .moved(bus) }
+        // 到着時刻や経由地だけが変わった便です。
+        if let bus = buses.first(where: { $0.departure == departure }) { return .moved(bus) }
+        return .removed
     }
 }
 

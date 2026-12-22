@@ -10,6 +10,8 @@ struct Bus: Identifiable {
     var viaYokado = false
     /// API schedules pin a trip to its chosen service day, including special weekend service.
     var scheduledServiceDate: Date? = nil
+    /// 配信データの便IDです。時刻が変わっても同じ便を追うために使います。
+    var tripID: String? = nil
     
     var departure: String {
         stops.first?.time ?? ""

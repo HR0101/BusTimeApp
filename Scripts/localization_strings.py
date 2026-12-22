@@ -274,9 +274,14 @@ ENTRIES = [
     ('scheduleError.notPermitted', '通知が許可されていません。iPhoneの設定で「BusTime」の通知をオンにしてください。', 'Notifications are not allowed. Please turn on notifications for “BusTime” in iPhone Settings.', '未允许通知。请在 iPhone 设置中开启“BusTime”的通知。', []),
     ('scheduleError.noDeparture', 'バスの出発時刻を確認できませんでした。別の便を選んでください。', 'The departure time could not be confirmed. Please choose another service.', '无法确认巴士出发时间。请选择其他班次。', []),
     ('scheduleError.tooLate', 'この便は通知時刻がすでに過ぎています。もう少し先の便を選んでください。', 'The alert time for this service has already passed. Please choose a later service.', '该班次的提醒时间已过。请选择更晚的班次。', []),
+    ('scheduleError.limitReached', '設定できる通知の上限（64件）に達しています。不要な通知を解除してから、もう一度お試しください。', 'You have reached the limit of 64 alerts. Clear the ones you no longer need and try again.', '提醒数量已达上限（64条）。请取消不需要的提醒后重试。', []),
     ('scheduleError.unknown', '通知を設定できませんでした。もう一度お試しください。', 'The alert could not be set. Please try again.', '无法设置提醒。请重试。', []),
 
     # ---- 通知 ----
+    ('notify.timetableChanged', '時刻表などの変更に合わせて、設定済みの通知を見直しました。\n\n%@', 'Your alerts were updated to match the latest timetable.\n\n%@', '已根据最新时刻表等变更调整已设置的提醒。\n\n%@', ['String']),
+    ('notify.movedByTimetable', '%1$@：%2$@発に変更', '%1$@: now departs at %2$@', '%1$@：改为%2$@出发', ['String', 'String']),
+    ('notify.cancelledByTimetable', '%@：通知を取り消しました', '%@: alert cancelled', '%@：提醒已取消', ['String']),
+    ('notify.moreChanges', 'ほか%lld件', 'and %lld more', '另有%lld条', ['Int']),
     ('notify.busDescription', '%1$@発｜%2$@', '%1$@ dep. | %2$@', '%1$@出发｜%2$@', ['String', 'String']),
     ('notify.minutesBefore', '%1$lld分前（%2$@）', '%1$lld min before (%2$@)', '提前%1$lld分钟（%2$@）', ['Int', 'String']),
     # 日付と時刻の「並べる要素」だけを決めます。実際の並び順・区切り・

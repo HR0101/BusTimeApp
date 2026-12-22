@@ -1956,6 +1956,29 @@
         }
       }
     },
+    "notify.cancelledByTimetable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: alert cancelled"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：通知を取り消しました"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@：提醒已取消"
+          }
+        }
+      }
+    },
     "notify.dateFormat": {
       "extractionState": "manual",
       "localizations": {
@@ -2044,6 +2067,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "提前%1$lld分钟（%2$@）"
+          }
+        }
+      }
+    },
+    "notify.moreChanges": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "and %lld more"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ほか%lld件"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "另有%lld条"
+          }
+        }
+      }
+    },
+    "notify.movedByTimetable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@: now departs at %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@：%2$@発に変更"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@：改为%2$@出发"
           }
         }
       }
@@ -2159,6 +2228,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "已设置提醒。\n\n%1$@\n将于%2$@通知您。%3$@\n\n※以时刻表为准，不反映延误和停运。"
+          }
+        }
+      }
+    },
+    "notify.timetableChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your alerts were updated to match the latest timetable.\n\n%@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "時刻表などの変更に合わせて、設定済みの通知を見直しました。\n\n%@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已根据最新时刻表等变更调整已设置的提醒。\n\n%@"
           }
         }
       }
@@ -4456,6 +4548,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "今日前往ヨーカドー前的班次已结束，已从候选中移除"
+          }
+        }
+      }
+    },
+    "scheduleError.limitReached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "You have reached the limit of 64 alerts. Clear the ones you no longer need and try again."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定できる通知の上限（64件）に達しています。不要な通知を解除してから、もう一度お試しください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "提醒数量已达上限（64条）。请取消不需要的提醒后重试。"
           }
         }
       }

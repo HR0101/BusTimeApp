@@ -108,7 +108,10 @@
 - 各便の5分前、10分前、15分前から通知時刻を選べます。
 - 同じ乗車日の同じ便には通知を1件だけ持ち、再設定時は既存設定を置き換えます。便ごとに安定した一意な通知IDを使います。
 - 通知許可が未確認なら設定時に要求し、拒否済みならiOSの設定画面への導線を出します。
-- 過去になる通知、運行日を決められない便、登録失敗を別々のエラーとして扱います。
+- 過去になる通知、運行日を決められない便、件数の上限、登録失敗を別々のエラーとして扱います。
+- iOSが保留できる通知は64件までで、超えた分は知らされずに失われます。登録前にOS側の件数を確かめ、上限に達していれば画面で伝えます。
+- 起動・復帰・時刻表の更新のたびに、登録済みの通知を最新の時刻表と照合します。同じ便ID（または同じ出発時刻）の便へ通知を移し、運休や廃止になった便の通知は取り消して、変更内容を画面で伝えます。近い時刻の別の便へ推測で移すことはしません。照合はアプリを開いたときに行うため、開かないあいだの変更は反映されません。
+- 一覧にあるのにOS側にない通知は登録し直し、OS側にだけ残る通知は外します。
 - 通知一覧では個別削除と全件削除ができ、期限切れの保存データは起動時に整理します。
 - 通知の保存形式にはバージョンを持たせ、旧形式からの移行を実装しています。壊れた保存データを無理に上書きしません。
 - Live Activityはロック画面とDynamic Islandの展開・コンパクト・最小表示に対応し、経路、出発／到着、残り時間、出発済み状態を表示します。
@@ -1184,6 +1187,7 @@ UIテストでは、ホーム／時刻表の遷移、最大Dynamic Typeでの主
 - `notificationTimeCannotBeScheduledInThePast`: 過去通知の拒否
 - `legacyNotificationStorageMigratesToVersionedEnvelope`: 旧保存形式のversion付きEnvelopeへの移行
 - `corruptNotificationStorageIsNotOverwritten`: 壊れた保存Dataを無理に上書きしない
+- `NotificationSynchronizationTests`: 便の時刻変更・運休・廃止への追従、64件の上限、OS側の登録状態との一致
 - `currentServiceDayDepartureDoesNotRollToTomorrow`: 当日便を誤って翌日へ送らない
 - `currentServiceDayKeepsAfterMidnightBusOnTheCorrectDate`: 0時台便を正しい翌暦日に配置
 - `liveActivityRemainingTimeOmitsSeconds`: Activityの残り時間を分単位に限定

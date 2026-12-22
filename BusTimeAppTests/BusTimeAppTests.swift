@@ -10,6 +10,7 @@ import Foundation
 import CoreLocation
 import SwiftUI
 import UIKit
+@preconcurrency import UserNotifications
 import Testing
 @testable import BusTimeApp
 
@@ -3061,5 +3062,175 @@ struct TripFilterTests {
         #expect(TripFilter.all.includes(bus))
         #expect(!BusRoute.yokadoToMansion.offersTripFilter)
         #expect(Bus(departure: "23:55", arrival: "0:03", originName: "A", destinationName: "B").durationMinutes == 8)
+    }
+}
+
+// MARK: - 通知と時刻表・OSの登録状態の照合
+
+/// iOSの通知センターの代わりです。登録された通知を覚えておきます。
+@MainActor
+private final class FakeNotificationCenter: BusNotificationCenter {
+    var requests: [String: UNNotificationRequest] = [:]
+    var status: UNAuthorizationStatus = .authorized
+    var failsToAdd = false
+
+    func authorizationStatus() async -> UNAuthorizationStatus { status }
+    func requestAuthorization() async throws -> Bool { status == .authorized }
+    func pendingIdentifiers() async -> Set<String> { Set(requests.keys) }
+    func add(_ request: UNNotificationRequest) async throws {
+        if failsToAdd { throw URLError(.unknown) }
+        requests[request.identifier] = request
+    }
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
+        identifiers.forEach { requests[$0] = nil }
+    }
+
+    func fill(_ count: Int) {
+        for index in 0..<count {
+            let id = "other-\(index)"
+            requests[id] = UNNotificationRequest(identifier: id, content: UNNotificationContent(), trigger: nil)
+        }
+    }
+}
+
+@MainActor
+struct NotificationSynchronizationTests {
+    private let center = FakeNotificationCenter()
+    private let defaults = makeIsolatedDefaults()
+    private let calendar = AppCalendar.japan
+    /// 必ず未来になる平日です。祝日データの範囲内の水曜日を使います。
+    private let serviceDay = AppCalendar.japan.date(from: DateComponents(year: 2027, month: 6, day: 16, hour: 4))!
+
+    private func trip(_ id: String, _ departure: String, _ arrival: String) -> RemoteTrip {
+        RemoteTrip(id: id, routeId: "mansion-station", scheduleId: "weekday", stops: [
+            RemoteStopTime(stopId: "mansion", name: "コロンブスシティ", time: departure),
+            RemoteStopTime(stopId: "station", name: "海浜幕張駅", time: arrival)
+        ], note: nil)
+    }
+
+    private func snapshots(_ trips: [RemoteTrip], suspended: Bool = false) -> [String: TimetableSnapshot] {
+        var schedules = [RemoteSchedule(id: "weekday", routeId: "mansion-station", kind: "weekday", serviceDate: nil,
+                                        validFrom: nil, validUntil: nil, isSuspended: false, priority: 0)]
+        if suspended {
+            schedules.append(RemoteSchedule(id: "closed", routeId: "mansion-station", kind: "special",
+                                            serviceDate: "2027-06-16", validFrom: nil, validUntil: nil,
+                                            isSuspended: true, priority: 10))
+        }
+        return ["mansion-station": TimetableSnapshot(schemaVersion: 1, routeId: "mansion-station", version: 1,
+                                                      updatedAt: "2027-06-01T00:00:00Z", schedules: schedules, buses: trips)]
+    }
+
+    private func schedule(
+        _ viewModel: NotificationViewModel, from snapshots: [String: TimetableSnapshot]
+    ) async -> Result<ScheduledBusNotification, BusNotificationSchedulingError> {
+        let bus = snapshots["mansion-station"]!.timetable(on: serviceDay)[0]
+        return await withCheckedContinuation { continuation in
+            viewModel.scheduleNotification(
+                for: bus, routeName: BusRoute.mansionToStation.rawValue, minutesBefore: 10
+            ) { continuation.resume(returning: $0) }
+        }
+    }
+
+    private func date(_ hour: Int, _ minute: Int) -> Date {
+        calendar.date(from: DateComponents(year: 2027, month: 6, day: 16, hour: hour, minute: minute))!
+    }
+
+    @Test func movedTripKeepsItsAlertAtTheNewTime() async throws {
+        let viewModel = NotificationViewModel(center: center, defaults: defaults)
+        let old = try await schedule(viewModel, from: snapshots([trip("a", "8:00", "8:08")])).get()
+
+        // すぐ近くに別の便があっても、同じ便IDの便へ移します。
+        await viewModel.synchronize(with: snapshots([trip("b", "8:02", "8:10"), trip("a", "8:05", "8:13")]))
+
+        let moved = try #require(viewModel.scheduledNotifications.first)
+        #expect(viewModel.scheduledNotifications.count == 1)
+        #expect(moved.departureDate == date(8, 5))
+        #expect(moved.notificationDate == date(7, 55))
+        #expect(moved.minutesBefore == 10)
+        #expect(moved.registrationID == old.registrationID)
+        #expect(Set(center.requests.keys) == [moved.id])
+        #expect(viewModel.timetableChangeMessage?.contains("8:05") == true)
+        // 保存内容も新しい時刻になっています。
+        #expect(NotificationViewModel(center: center, defaults: defaults).scheduledNotifications == [moved])
+    }
+
+    @Test func suspendedOrRemovedTripsLoseTheirAlerts() async throws {
+        let original = snapshots([trip("a", "8:00", "8:08")])
+        for updated in [snapshots([trip("a", "8:00", "8:08")], suspended: true), snapshots([trip("b", "8:02", "8:10")])] {
+            let viewModel = NotificationViewModel(center: center, defaults: makeIsolatedDefaults())
+            _ = try await schedule(viewModel, from: original).get()
+            await viewModel.synchronize(with: updated)
+            #expect(viewModel.scheduledNotifications.isEmpty)
+            #expect(center.requests.isEmpty)
+            #expect(viewModel.timetableChangeMessage?.contains("8:00") == true)
+        }
+    }
+
+    @Test func unchangedOrUnknownTimetablesLeaveAlertsAlone() async throws {
+        let original = snapshots([trip("a", "8:00", "8:08")])
+        let viewModel = NotificationViewModel(center: center, defaults: defaults)
+        let item = try await schedule(viewModel, from: original).get()
+
+        await viewModel.synchronize(with: original)
+        await viewModel.synchronize(with: [:])
+        #expect(viewModel.scheduledNotifications == [item])
+        #expect(viewModel.timetableChangeMessage == nil)
+
+        // 到着時刻だけの変更は、鳴る時刻が変わらないためお知らせしません。
+        await viewModel.synchronize(with: snapshots([trip("renamed", "8:00", "8:09")]))
+        #expect(viewModel.scheduledNotifications.map(\.notificationDate) == [item.notificationDate])
+        #expect(Set(center.requests.keys) == Set(viewModel.scheduledNotifications.map(\.id)))
+        #expect(viewModel.timetableChangeMessage == nil)
+    }
+
+    @Test func fullNotificationCenterIsReported() async throws {
+        let original = snapshots([trip("a", "8:00", "8:08")])
+        let viewModel = NotificationViewModel(center: center, defaults: defaults)
+        center.fill(NotificationViewModel.maximumPendingNotifications)
+        #expect(await schedule(viewModel, from: original) == .failure(.limitReached))
+        #expect(viewModel.scheduledNotifications.isEmpty)
+
+        center.requests["other-0"] = nil
+        _ = try await schedule(viewModel, from: original).get()
+        // 上限ちょうどでも、同じ便の設定し直しはできます。
+        _ = try await schedule(viewModel, from: original).get()
+        #expect(center.requests.count == NotificationViewModel.maximumPendingNotifications)
+    }
+
+    @Test func listMatchesWhatTheSystemHasRegistered() async throws {
+        let original = snapshots([trip("a", "8:00", "8:08")])
+        let viewModel = NotificationViewModel(center: center, defaults: defaults)
+        let item = try await schedule(viewModel, from: original).get()
+
+        // OS側だけから消えた通知は戻し、OS側にだけ残る通知は外します。
+        center.requests = [:]
+        let orphan = BusNotificationIdentifier.value(for: "orphan")
+        center.requests[orphan] = UNNotificationRequest(identifier: orphan, content: UNNotificationContent(), trigger: nil)
+        center.fill(1)
+        await viewModel.synchronize(with: original)
+        #expect(Set(center.requests.keys) == [item.id, "other-0"])
+        #expect(viewModel.scheduledNotifications == [item])
+
+        // 許可がないあいだは一覧を消しません。
+        center.requests = [:]
+        center.status = .denied
+        await viewModel.synchronize(with: original)
+        #expect(viewModel.scheduledNotifications == [item])
+
+        // 登録し直せなければ、一覧にも残さず伝えます。
+        center.status = .authorized
+        center.failsToAdd = true
+        await viewModel.synchronize(with: original)
+        #expect(viewModel.scheduledNotifications.isEmpty)
+        #expect(viewModel.timetableChangeMessage != nil)
+    }
+
+    @Test func unreadableStorageDoesNotCancelSystemAlerts() async {
+        defaults.set(Data("broken".utf8), forKey: "scheduledBusNotifications")
+        let id = BusNotificationIdentifier.value(for: "kept")
+        center.requests[id] = UNNotificationRequest(identifier: id, content: UNNotificationContent(), trigger: nil)
+        let viewModel = NotificationViewModel(center: center, defaults: defaults)
+        await viewModel.synchronize(with: [:])
+        #expect(center.requests.keys.contains(id))
     }
 }

@@ -27,6 +27,7 @@ struct RemoteTrip: Codable, Sendable {
         bus.viaYokado = normalized == "ヨーカドー経由" ||
             stops.dropFirst().dropLast().contains { $0.stopId == BusStop.yokado.identifier }
         bus.shopping = normalized == "お買い物便"
+        bus.tripID = id
         return bus
     }
 }
