@@ -392,6 +392,22 @@ public enum L10n {
     public static func pushBody(_ arg0: String, _ arg1: Int) -> String {
       String.localizedStringWithFormat(String(localized: "notify.pushBody"), arg0, arg1)
     }
+    /// 時刻表などの変更に合わせて、設定済みの通知を見直しました。\n\n%@
+    public static func timetableChanged(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "notify.timetableChanged"), arg0)
+    }
+    /// %1$@：%2$@発に変更
+    public static func movedByTimetable(_ arg0: String, _ arg1: String) -> String {
+      String.localizedStringWithFormat(String(localized: "notify.movedByTimetable"), arg0, arg1)
+    }
+    /// %@：通知を取り消しました
+    public static func cancelledByTimetable(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "notify.cancelledByTimetable"), arg0)
+    }
+    /// ほか%lld件
+    public static func moreChanges(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "notify.moreChanges"), arg0)
+    }
     /// %1$@発｜%2$@
     public static func busDescription(_ arg0: String, _ arg1: String) -> String {
       String.localizedStringWithFormat(String(localized: "notify.busDescription"), arg0, arg1)
@@ -501,6 +517,8 @@ public enum L10n {
     public static var noDeparture: String { String(localized: "scheduleError.noDeparture") }
     /// この便は通知時刻がすでに過ぎています。もう少し先の便を選んでください。
     public static var tooLate: String { String(localized: "scheduleError.tooLate") }
+    /// 設定できる通知の上限（64件）に達しています。不要な通知を解除してから、もう一度お試しください。
+    public static var limitReached: String { String(localized: "scheduleError.limitReached") }
     /// 通知を設定できませんでした。もう一度お試しください。
     public static var unknown: String { String(localized: "scheduleError.unknown") }
   }

@@ -320,6 +320,13 @@ struct ContentView: View {
         .id(busPicker.requestID)
         .presentationBackground(.clear)
     }
+    .modifier(NotificationTimetableSync(
+      viewModel: viewModel,
+      notificationViewModel: notificationViewModel,
+      coordinator: coordinator,
+      isActive: scenePhase == .active,
+      isPickerPresented: busPicker.isPresented
+    ))
     .environment(\.sky, palette)
     .environment(\.skyWeather, weatherViewModel.weather)
     .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
@@ -691,5 +698,40 @@ struct ContentView: View {
 struct ContentView_Previews: PreviewProvider {
   static var previews: some View {
     ContentView()
+  }
+}
+
+/// 起動・復帰・時刻表の更新のたびに、登録済みの通知を最新の時刻表へ合わせます。
+private struct NotificationTimetableSync: ViewModifier {
+  @ObservedObject var viewModel: HomeViewModel
+  @ObservedObject var notificationViewModel: NotificationViewModel
+  @ObservedObject var coordinator: AppCoordinator
+  let isActive: Bool
+  let isPickerPresented: Bool
+
+  private struct Trigger: Equatable {
+    let isActive: Bool
+    let versions: [String: Int]
+  }
+
+  /// 入力中の画面を閉じないよう、通常のホームへ戻るまでお知らせを待ちます。
+  private var canPresent: Bool {
+    isActive && coordinator.state == .dashboard && !isPickerPresented
+  }
+
+  func body(content: Content) -> some View {
+    content
+      .task(id: Trigger(isActive: isActive, versions: viewModel.timetableSnapshots.mapValues(\.version))) {
+        guard isActive else { return }
+        await notificationViewModel.synchronize(with: viewModel.timetableSnapshots)
+      }
+      .onChange(of: notificationViewModel.timetableChangeMessage) { _, _ in presentChanges() }
+      .onChange(of: canPresent) { _, _ in presentChanges() }
+  }
+
+  private func presentChanges() {
+    guard canPresent, let message = notificationViewModel.timetableChangeMessage else { return }
+    notificationViewModel.clearTimetableChangeMessage()
+    coordinator.send(.notificationScheduled(message))
   }
 }
