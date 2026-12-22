@@ -68,14 +68,11 @@ struct NextBusEntry: TimelineEntry {
 // MARK: - 表示を組み立てる
 
 struct NextBusProvider: TimelineProvider {
-  /// 次の便が出たあと、どれだけ先の便まで並べておくかです。
-  /// 多めに作っておくと、システムが作り直しに来られなくても表示が古くなりません。
-  private static let plannedDepartureCount = 6
+  /// 1回の表示に出す便の数です。「次」と「その次」を出します。
+  private static let displayedDepartureCount = 2
   /// 1分ごとの表示を、何分先まで用意しておくかです。
   /// システムが作り直しに来られなくても、この時間は残り時間が正しく進みます。
   private static let plannedMinuteCount = 120
-
-  private let locationProvider = WidgetLocationProvider()
 
   func placeholder(in context: Context) -> NextBusEntry {
     NextBusEntry.placeholder()
@@ -83,91 +80,62 @@ struct NextBusProvider: TimelineProvider {
 
   func getSnapshot(in context: Context, completion: @escaping (NextBusEntry) -> Void) {
     Task {
-      completion(await makeEntry(at: Date()).entry)
+      let now = Date()
+      completion(await makeEntries(at: [now]).first ?? NextBusEntry.placeholder(at: now))
     }
   }
 
   func getTimeline(in context: Context, completion: @escaping (Timeline<NextBusEntry>) -> Void) {
     Task {
       let now = Date()
-      let (entry, departures) = await makeEntry(at: now)
-
       // 出発までの時間は分単位で出すので、1分ごとの表示をまとめて用意します。
       // 便が出発した時点で「次」と「その次」が繰り上がるのも、この並びで表せます。
-      var entries: [NextBusEntry] = []
       let calendar = Calendar.current
       let firstMinute = calendar.date(
         bySetting: .second,
         value: 0,
         of: now
       ) ?? now
-
-      for step in 0..<Self.plannedMinuteCount {
-        guard let date = calendar.date(
-          byAdding: .minute,
-          value: step,
-          to: firstMinute
-        ) else { break }
-
-        // その時点でまだ出発していない便だけを残します。
-        let remaining = departures.filter { $0.departureDate > date }
-        guard !remaining.isEmpty else { break }
-
-        entries.append(
-          NextBusEntry(
-            date: step == 0 ? now : date,
-            route: entry.route,
-            isFromLocation: entry.isFromLocation,
-            departures: Array(remaining.prefix(2)),
-            needsTimetable: entry.needsTimetable
-          )
-        )
+      let laterDates = (1..<Self.plannedMinuteCount).compactMap {
+        calendar.date(byAdding: .minute, value: $0, to: firstMinute)
       }
 
-      if entries.isEmpty {
-        entries = [entry]
-      }
+      let planned = await makeEntries(at: [now] + laterDates)
+      let hasDepartures = planned.first?.next != nil
+      // 案内できる便がなければ、同じ表示を並べずに1つだけ出します。
+      let entries = hasDepartures ? Array(planned.prefix { $0.next != nil }) : Array(planned.prefix(1))
 
       // 用意した分を出しきったら、そこで作り直してもらいます。
-      let reloadDate = departures.isEmpty
-        ? now.addingTimeInterval(60 * 60)
-        : max(entries.last?.date ?? now, now.addingTimeInterval(60))
+      let reloadDate = hasDepartures
+        ? max(entries.last?.date ?? now, now.addingTimeInterval(60))
+        : now.addingTimeInterval(60 * 60)
       completion(Timeline(entries: entries, policy: .after(reloadDate)))
     }
   }
 
-  /// 現在地と設定から、表示する内容を1つ作ります。
-  private func makeEntry(
-    at date: Date
-  ) async -> (entry: NextBusEntry, departures: [BusSchedule.UpcomingBus]) {
-    let location = await locationProvider.currentLocation()
-
+  /// 現在地と設定から、それぞれの時刻に表示する内容を作ります。
+  private func makeEntries(at dates: [Date]) async -> [NextBusEntry] {
     // 自分で選んだ経路があるときは、アプリと食い違わないようそれを使います。
+    // その場合は現在地を使わないので、測位を待ちません。
+    let manualRoute = SharedAppData.manualRoute
+    let location = manualRoute == nil ? await WidgetLocationProvider.shared.currentLocation() : nil
     let cached = TimetableCacheStore.shared?.load()?.snapshots ?? [:]
-    let recommendation = BusSchedule.recommendation(
-      at: date,
+    return BusSchedule.plannedDepartures(
+      at: dates,
       location: location,
       preferredPartner: SharedAppData.preferredPartnerStop,
-      manualRoute: SharedAppData.manualRoute,
+      manualRoute: manualRoute,
+      limit: Self.displayedDepartureCount,
       snapshots: cached
-    )
-    let route = recommendation.route
-    let snapshot = cached[route.timetableID]
-    let departures = BusSchedule.upcomingDepartures(
-      on: route,
-      from: date,
-      limit: Self.plannedDepartureCount,
-      snapshot: snapshot
-    )
-
-    let entry = NextBusEntry(
-      date: date,
-      route: route,
-      isFromLocation: recommendation.source == .location,
-      departures: Array(departures.prefix(2)),
-      needsTimetable: snapshot == nil
-    )
-    return (entry, departures)
+    ).map { plan in
+      NextBusEntry(
+        date: plan.date,
+        route: plan.recommendation.route,
+        isFromLocation: plan.recommendation.source == .location,
+        departures: plan.departures,
+        needsTimetable: cached[plan.recommendation.route.timetableID] == nil
+      )
+    }
   }
 }
 
@@ -177,42 +145,36 @@ struct NextBusProvider: TimelineProvider {
 ///
 /// ウィジェットは自分で位置情報の許可を求められません。
 /// アプリが許可を得ている場合にだけ使えるので、使えるかどうかを先に確かめます。
+/// 測位の通知はCLLocationManagerを作ったスレッドへ届くため、メインに固定します。
+@MainActor
 private final class WidgetLocationProvider: NSObject, CLLocationManagerDelegate {
-  private let manager = CLLocationManager()
-  private var continuation: CheckedContinuation<CLLocation?, Never>?
+  /// 複数の大きさのウィジェットが同時に作られても、測位は1回にまとめます。
+  static let shared = WidgetLocationProvider()
 
-  override init() {
+  private let manager = CLLocationManager()
+  private lazy var request = OneShotLocationRequest(
+    start: { [manager] in manager.requestLocation() },
+    stop: { [manager] in manager.stopUpdatingLocation() }
+  )
+
+  private override init() {
     super.init()
     manager.delegate = self
     manager.desiredAccuracy = kCLLocationAccuracyHundredMeters
   }
 
-  /// 現在地です。取れないときはnilを返します。
+  /// 現在地です。取れない・古い・粗いときはnilを返します。
   func currentLocation() async -> CLLocation? {
     guard manager.isAuthorizedForWidgetUpdates else { return nil }
-
-    // 直前に測った位置が残っていれば、待たずにそれを使います。
-    if let cached = manager.location {
-      return cached
-    }
-
-    return await withCheckedContinuation { continuation in
-      self.continuation = continuation
-      manager.requestLocation()
-    }
+    return await request.location(cached: manager.location)
   }
 
-  /// 結果を1回だけ返します。位置の取得は成功と失敗の両方が届くことがあるためです。
-  private func finish(with location: CLLocation?) {
-    continuation?.resume(returning: location)
-    continuation = nil
+  nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+    let location = locations.last
+    Task { @MainActor in request.finish(with: location) }
   }
 
-  func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-    finish(with: locations.last)
-  }
-
-  func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-    finish(with: nil)
+  nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+    Task { @MainActor in request.finish(with: nil) }
   }
 }
