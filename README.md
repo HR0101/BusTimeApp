@@ -114,6 +114,7 @@
 - Live Activityはロック画面とDynamic Islandの展開・コンパクト・最小表示に対応し、経路、出発／到着、残り時間、出発済み状態を表示します。
 - 残り時間はシステムが時刻に合わせて数え進める表示を使い、アプリが停止していても減っていきます。秒を出さない時間・分表記で表示します。
 - 出発時刻をActivityの期限（`staleDate`）として開始時と更新時の両方で渡し、アプリから更新が届かなくても出発後は「出発済み」に切り替えます。アプリからの更新は残り分が変わったときだけ送り、過剰な更新を避けます。
+- アプリが動いているあいだに出発すると、終了処理を一度だけ行い、「出発済み」の表示を出発の1分後に消すようシステムへ預けます。アプリが停止したまま出発した分は「出発済み」と表示し、次にアプリへ戻ったときに終了します。
 - 実行中のLive Activityは再起動後に復元できます。別便が表示中、機能が許可されていない、すでに出発済みなどの失敗理由も案内します。
 - 対応端末ではLive Activityを初期状態で有効にし、設定画面のToggleでいつでも変更・保存できます。
 - 通常通知を残したままLive Activityを開始でき、通知が未設定なら5分前通知と一緒に開始できます。
@@ -1188,6 +1189,8 @@ UIテストでは、ホーム／時刻表の遷移、最大Dynamic Typeでの主
 - `liveActivityRemainingTimeOmitsSeconds`: Activityの残り時間を分単位に限定
 - `liveActivityContentExpiresAtDepartureOnEveryUpdate`: 開始時も更新時も出発時刻を期限にする
 - `liveActivityShowsDepartedWithoutAnUpdateFromTheApp`: アプリから更新が届かなくても出発後は出発済みにする
+- `departedLiveActivityIsDismissedOneMinuteAfterDeparture`: 出発の1分後に消し、終了処理を繰り返しても結果を変えない
+- `departedControlLiveActivityIsDismissedImmediately`: コントロールから始めた分は出発後すぐに消す
 - `liveActivityDefaultsOnWhenAvailableAndPersistsChanges`: 対応端末の既定値と保存
 - `liveActivityDefaultsOffWhenUnavailable`: 非対応時の無効化
 - `notificationIdentifiersAreUniqueForEachBus`: 便ごとの通知Identifier一意性

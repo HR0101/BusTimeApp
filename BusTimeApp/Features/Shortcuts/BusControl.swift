@@ -51,10 +51,10 @@ enum BusControl {
     let alerts = NotificationViewModel.shared
     alerts.refresh()
     let now = Date()
-    for activity in Live.activities where activity.attributes.startedFromControl == true && activity.attributes.departureDate <= now {
-      await activity.end(nil, dismissalPolicy: .immediate)
+    for activity in Live.ongoing {
+      await activity.endIfDeparted(at: now)
     }
-    if let active = Live.activities.first(where: { $0.attributes.departureDate > now }) {
+    if let active = Live.ongoing.first(where: { $0.attributes.departureDate > now }) {
       // 便の順番が繰り上がっても、開始したボタンから停止できるようにする。
       if let preset, active.attributes.controlPreset != route.timetableID + "." + preset.rawValue {
         return L10n.LiveActivity.otherBusShowing

@@ -46,6 +46,37 @@ extension BusActivityAttributes {
             staleDate: departureDate
         )
     }
+
+    /// 出発後に「出発済み」の表示をロック画面へ残す秒数です。
+    public static let departedDisplayDuration: TimeInterval = 60
+
+    /// 出発後の終了処理で使う、表示の消し方です。まだ出発していなければnilを返します。
+    ///
+    /// 消す時刻は出発時刻だけから決めるため、何度終了処理を呼んでも結果は変わりません。
+    /// コントロールから始めた分は、出発したらすぐに消します。
+    public func departedDismissalPolicy(at now: Date) -> ActivityUIDismissalPolicy? {
+        guard departureDate <= now else { return nil }
+        guard startedFromControl != true else { return .immediate }
+        let dismissalDate = departureDate.addingTimeInterval(Self.departedDisplayDuration)
+        return dismissalDate <= now ? .immediate : .after(dismissalDate)
+    }
+}
+
+@available(iOS 16.2, *)
+extension Activity where Attributes == BusActivityAttributes {
+    /// 終了処理がまだ済んでいないActivityです。
+    /// 終了後も、画面から消えるまでは`activities`に残るため除きます。
+    static var ongoing: [Activity<BusActivityAttributes>] {
+        activities.filter { $0.activityState != .ended && $0.activityState != .dismissed }
+    }
+
+    /// 出発時刻を過ぎていれば終了します。出発前なら何もしません。
+    ///
+    /// 消す時刻をシステムへ預けるので、直後にアプリが停止しても表示は残り続けません。
+    func endIfDeparted(at now: Date) async {
+        guard let policy = attributes.departedDismissalPolicy(at: now) else { return }
+        await end(attributes.content(remainingMinutes: 0, isDeparted: true), dismissalPolicy: policy)
+    }
 }
 
 /// Live Activityで表示する残り時間を、秒を含まない表記へ変換します。

@@ -1247,8 +1247,10 @@ class HomeViewModel: ObservableObject {
         if let departure = currentActivity?.attributes.departureDate {
             let seconds = departure.timeIntervalSince(currentDate ?? now())
             let minutes = max(0, Int(ceil(seconds / 60)))
-            if minutes != lastActivityRemainingMinutes || seconds <= 0 {
-                updateLiveActivity(remainingMinutes: minutes, isDeparted: seconds <= 0)
+            if seconds <= 0 {
+                endDepartedLiveActivity(at: currentDate ?? now())
+            } else if minutes != lastActivityRemainingMinutes {
+                updateLiveActivity(remainingMinutes: minutes)
             }
         }
         // 今日の運行を見ているときだけ残り時間を出します。
@@ -1307,17 +1309,14 @@ class HomeViewModel: ObservableObject {
     }
 
     func restoreLiveActivity() {
-        let activities = Activity<BusActivityAttributes>.activities
+        let activities = Activity<BusActivityAttributes>.ongoing
         let currentDate = now()
-        for expired in activities where expired.attributes.startedFromControl == true && expired.attributes.departureDate <= currentDate {
-            Task { await expired.end(nil, dismissalPolicy: .immediate) }
+        // アプリが止まっているあいだに出発した分は、開始した場所によらずここで回収します。
+        for departed in activities where departed.attributes.departureDate <= currentDate {
+            Task { await departed.endIfDeparted(at: currentDate) }
         }
-        guard let activity = activities.first(where: { $0.attributes.departureDate > currentDate }) ?? activities.first(where: {
-            $0.attributes.startedFromControl != true || $0.attributes.departureDate > currentDate
-        }) else {
-            currentActivity = nil
-            trackedBusId = nil
-            lastActivityRemainingMinutes = nil
+        guard let activity = activities.first(where: { $0.attributes.departureDate > currentDate }) else {
+            clearLiveActivityTracking()
             return
         }
         currentActivity = activity
@@ -1389,51 +1388,40 @@ class HomeViewModel: ObservableObject {
         }
     }
     
-    private func updateLiveActivity(remainingMinutes: Int, isDeparted: Bool) {
-        if isDeparted, let activity = currentActivity, activity.attributes.startedFromControl == true {
-            currentActivity = nil
-            trackedBusId = nil
-            lastActivityRemainingMinutes = nil
-            Task { await activity.end(nil, dismissalPolicy: .immediate) }
-            return
-        }
-        self.lastActivityRemainingMinutes = remainingMinutes
-        
-        Task { @MainActor [weak self] in
-            guard let self, let activity = self.currentActivity else { return }
-            // 更新のたびに出発時刻を期限として渡し直します。
-            // 期限を外すと、アプリが停止したまま出発しても表示が切り替わらなくなります。
-            let activityContent = activity.attributes.content(
-                remainingMinutes: remainingMinutes,
-                isDeparted: isDeparted
-            )
-            
-            await activity.update(activityContent)
-            
-            if isDeparted {
-                // 出発済みになったら数分後に自動終了させる
-                try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
-                await activity.end(activityContent, dismissalPolicy: .default)
-                
-                if self.trackedBusId == activity.attributes.busID {
-                    self.trackedBusId = nil
-                    self.currentActivity = nil
-                    self.lastActivityRemainingMinutes = nil
-                }
-            }
-        }
+    private func updateLiveActivity(remainingMinutes: Int) {
+        guard let activity = currentActivity else { return }
+        lastActivityRemainingMinutes = remainingMinutes
+        // 更新のたびに出発時刻を期限として渡し直します。
+        // 期限を外すと、アプリが停止したまま出発しても表示が切り替わらなくなります。
+        let content = activity.attributes.content(remainingMinutes: remainingMinutes, isDeparted: false)
+        Task { await activity.update(content) }
     }
-    
+
+    /// 出発した便のActivityを終了します。
+    /// 先に追跡をやめるため、カウントダウンが続いても終了処理は重なりません。
+    private func endDepartedLiveActivity(at currentDate: Date) {
+        guard let activity = currentActivity else { return }
+        clearLiveActivityTracking()
+        Task { await activity.endIfDeparted(at: currentDate) }
+    }
+
     func endLiveActivity() {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            for act in Activity<BusActivityAttributes>.activities {
+            let ending = Activity<BusActivityAttributes>.activities
+            for act in ending {
                 await act.end(nil, dismissalPolicy: .immediate)
             }
-            self.currentActivity = nil
-            self.trackedBusId = nil
-            self.lastActivityRemainingMinutes = nil
+            // 待っているあいだに始まった別のActivityの追跡は残します。
+            if let current = self.currentActivity, !ending.contains(where: { $0.id == current.id }) { return }
+            self.clearLiveActivityTracking()
         }
+    }
+
+    private func clearLiveActivityTracking() {
+        currentActivity = nil
+        trackedBusId = nil
+        lastActivityRemainingMinutes = nil
     }
 
     func openAppSettings() {
