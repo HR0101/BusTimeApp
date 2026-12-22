@@ -72,19 +72,14 @@ class HomeViewModel: ObservableObject {
     
     private let locationService: any HomeLocationManaging
     private let locationBridge = HomeLocationDelegateBridge()
-    private let maxLocationAge: TimeInterval = 120
-    private let maxLocationAccuracy: CLLocationAccuracy = 500
 
-    /// 出かける向きとみなす時間帯の終わりです。
-    /// 午前は自宅から出る便、正午以降は自宅へ戻る便を初期値にします。
-    private static let outboundEndHour = 12
     /// 前回使った、自宅ではない側の停留所を覚えておくキーです。
     private static let preferredPartnerStopKey = "preferredPartnerStop"
     private static let serviceDayPreferenceKey = "home.serviceDay"
     private static let searchTypePreferenceKey = "home.searchType"
     private static let searchTimePreferenceKey = "home.searchTime"
     /// 自宅にあたる停留所です。向きの判定はこの停留所を基準にします。
-    private static let homeStop: Stop = .mansion
+    private static let homeStop: Stop = BusSchedule.homeStop
 
     private let defaults: UserDefaults
     /// 利用者が自分で経路を選んだかどうかです。
@@ -281,9 +276,7 @@ class HomeViewModel: ObservableObject {
 
     func handleUpdatedLocations(_ locations: [CLLocation]) {
         guard let location = locations.last,
-              location.horizontalAccuracy >= 0,
-              location.horizontalAccuracy <= maxLocationAccuracy,
-              abs(location.timestamp.timeIntervalSince(now())) <= maxLocationAge else {
+              BusSchedule.isReliable(location, at: now()) else {
             return
         }
 
@@ -359,7 +352,7 @@ class HomeViewModel: ObservableObject {
         let referenceDate = referenceDate ?? now()
         refreshRouteAvailability(at: referenceDate)
 
-        guard let route = routeFromTimeOfDay(at: referenceDate) else { return }
+        let route = routeFromTimeOfDay(at: referenceDate)
 
         routeAvailabilityMessage = nil
         routeDecision = .timeOfDay
@@ -372,38 +365,17 @@ class HomeViewModel: ObservableObject {
     /// 朝と夕方では乗る向きが逆になるため、前回の経路をそのまま復元すると
     /// 半分の場面で外れます。そこで向きは時刻から決め、
     /// 「駅とヨーカドーのどちらを使うか」だけを前回から引き継ぎます。
-    func routeFromTimeOfDay(at referenceDate: Date) -> Route? {
-        let hour = calendar.component(.hour, from: referenceDate)
-        let isOutbound = hour < Self.outboundEndHour
-        let partner = preferredPartnerStop
-
-        let preferred = isOutbound
-            ? Route.route(from: Self.homeStop, to: partner)
-            : Route.route(from: partner, to: Self.homeStop)
-
-        if let preferred, routeHasRemainingService(preferred, at: referenceDate) {
-            return preferred
-        }
-
-        // 同じ向きのまま、本日の残便がある経路を探します。
-        let sameDirection = Route.allCases.filter {
-            isOutbound ? $0.origin == Self.homeStop : $0.destination == Self.homeStop
-        }
-        if let fallback = earliestRoute(among: sameDirection, at: referenceDate) {
-            return fallback
-        }
-
-        // 向きを問わず、次に出る便のある経路へ寄せます。
-        return earliestRoute(among: Route.allCases, at: referenceDate) ?? preferred
+    func routeFromTimeOfDay(at referenceDate: Date) -> Route {
+        BusSchedule.routeFromTimeOfDay(
+            at: referenceDate, preferredPartner: preferredPartnerStop, calendar: calendar,
+            nextDeparture: { self.nextDepartureDate(for: $0, at: referenceDate) }
+        )
     }
 
     /// 本日の運行に関わらず、その停留所から出る経路を1つ選びます。
     /// 前回の行き先、次に自宅方面、の順に優先します。
     private func routeFromCurrentStop(_ origin: Stop) -> Route? {
-        let candidates = Route.allCases.filter { $0.origin == origin }
-        return candidates.first { $0.destination == preferredPartnerStop }
-            ?? candidates.first { $0.destination == Self.homeStop }
-            ?? candidates.first
+        BusSchedule.routesAfterService(from: origin, preferredPartner: preferredPartnerStop).first
     }
 
     /// 前回使った、自宅ではない側の停留所です。行き先の好みとして覚えておきます。
@@ -425,17 +397,6 @@ class HomeViewModel: ObservableObject {
         SharedAppData.preferredPartnerStop = partner
     }
 
-    /// 与えられた経路のうち、次の発車が最も早いものを返します。
-    private func earliestRoute(among routes: [Route], at referenceDate: Date) -> Route? {
-        routes
-            .compactMap { route -> (route: Route, departure: Date)? in
-                guard let departure = nextDepartureDate(for: route, at: referenceDate) else { return nil }
-                return (route, departure)
-            }
-            .min { $0.departure < $1.departure }?
-            .route
-    }
-
     private var remainingRoutes: [Route] {
         Route.allCases.filter { routeHasRemainingService($0, at: availabilityReferenceDate) }
     }
@@ -445,7 +406,7 @@ class HomeViewModel: ObservableObject {
     }
 
     func recommendedRoute(from origin: Stop, at referenceDate: Date) -> Route? {
-        earliestRoute(among: Route.allCases.filter { $0.origin == origin }, at: referenceDate)
+        BusSchedule.earliestRoute(from: origin) { nextDepartureDate(for: $0, at: referenceDate) }
     }
 
     private func nextDepartureDate(for route: Route, at referenceDate: Date) -> Date? {

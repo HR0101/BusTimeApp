@@ -214,3 +214,101 @@ struct HomeViewModelLocationIsolationTests {
         #expect(legacyTypedViewModel.routeDecision == .timeOfDay)
     }
 }
+
+/// ウィジェットが使う、時間制限つきの測位です。
+@MainActor
+struct OneShotLocationRequestTests {
+    private static let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// 測位の開始と打ち切りを数えます。
+    private final class Recorder {
+        var starts = 0
+        var stops = 0
+        var onStart: () -> Void = {}
+    }
+
+    private let recorder = Recorder()
+
+    private func location(age: TimeInterval = 0, accuracy: Double = 25) -> CLLocation {
+        CLLocation(
+            coordinate: CLLocationCoordinate2D(latitude: 35.6485608, longitude: 140.0416924),
+            altitude: 0,
+            horizontalAccuracy: accuracy,
+            verticalAccuracy: 10,
+            timestamp: Self.now.addingTimeInterval(-age)
+        )
+    }
+
+    private func makeRequest(timeout: Duration = .seconds(30)) -> OneShotLocationRequest {
+        OneShotLocationRequest(
+            timeout: timeout,
+            nowProvider: { Self.now },
+            start: { [recorder] in
+                recorder.starts += 1
+                recorder.onStart()
+            },
+            stop: { [recorder] in recorder.stops += 1 }
+        )
+    }
+
+    @Test func freshCacheIsUsedWithoutMeasuring() async {
+        let cached = location(age: 120, accuracy: 500)
+        #expect(await makeRequest().location(cached: cached) === cached)
+        #expect(recorder.starts == 0)
+    }
+
+    @Test func staleOrCoarseLocationsAreRejected() async {
+        for bad in [location(age: 121), location(accuracy: 501), location(accuracy: -1)] {
+            let request = makeRequest()
+            let fresh = location()
+            recorder.onStart = { request.finish(with: fresh) }
+            #expect(await request.location(cached: bad) === fresh)
+            // 測り直した結果が基準外でも採用しません。
+            recorder.onStart = { request.finish(with: bad) }
+            #expect(await request.location(cached: nil) == nil)
+        }
+    }
+
+    @Test func timeoutReturnsNilAndIgnoresLateResults() async {
+        let request = makeRequest(timeout: .milliseconds(50))
+        #expect(await request.location(cached: nil) == nil)
+        #expect(recorder.stops == 1)
+
+        // 遅れて届いた結果は無視し、次の測位は普段どおり動きます。
+        request.finish(with: location())
+        let fresh = location()
+        recorder.onStart = { request.finish(with: fresh) }
+        #expect(await request.location(cached: nil) === fresh)
+        #expect(recorder.stops == 1)
+    }
+
+    @Test func onlyTheFirstOfCompetingResultsIsReturned() async {
+        let request = makeRequest()
+        let fresh = location()
+        recorder.onStart = {
+            request.finish(with: fresh)
+            request.finish(with: nil)
+        }
+        #expect(await request.location(cached: nil) === fresh)
+
+        recorder.onStart = {
+            request.finish(with: nil)
+            request.finish(with: fresh)
+        }
+        #expect(await request.location(cached: nil) == nil)
+    }
+
+    @Test func overlappingRequestsShareOneMeasurement() async {
+        let request = makeRequest()
+        let fresh = location()
+        async let first = request.location(cached: nil)
+        async let second = request.location(cached: nil)
+        // 両方が待ち始めてから結果を渡します。
+        for _ in 0..<1_000 where request.waitingCount < 2 { await Task.yield() }
+        #expect(request.waitingCount == 2)
+        request.finish(with: fresh)
+        let results = await [first, second]
+        #expect(results.allSatisfy { $0 === fresh })
+        #expect(recorder.starts == 1)
+    }
+}

@@ -450,7 +450,8 @@ struct TimetableRepositoryTests {
         let noLocation = BusSchedule.recommendation(
             at: saturdayMorning, location: nil, preferredPartner: .mansion, calendar: calendar,
             snapshots: ["station-mansion": snapshot])
-        #expect(noLocation.route == .mansionToStation)
+        // 朝の向きに便がなければ、アプリと同じく本日便のある経路へ寄せます。
+        #expect(noLocation.route == .stationToMansion)
         #expect(noLocation.source == .timeOfDay)
 
         // 明示的に渡されたキャッシュに該当経路の snapshot がない場合は、DEBUG fixture へフォールバックせず時間帯へ落ちる
@@ -508,6 +509,67 @@ struct TimetableRepositoryTests {
             ])
         #expect(inactiveService.route == .mansionToStation)
         #expect(inactiveService.source == .timeOfDay)
+    }
+
+    /// ウィジェットの経路選びが、同じ時刻表・場所・時刻でアプリの画面と一致することを確かめます。
+    @Test @MainActor func widgetChoosesTheSameRouteAsTheApp() async throws {
+        let calendar = AppCalendar.japan
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let snapshots = try await repository(cacheStore: store).refresh(force: true)
+        for partner in [BusStop.station, .yokado] {
+            // 平日と土曜の運行日を、午前4時から翌4時まで30分ごとに比べます。
+            for day in [12, 15] {
+                for step in 8..<56 {
+                    let start = calendar.date(from: DateComponents(year: 2026, month: 8, day: day))!
+                    let date = start.addingTimeInterval(Double(step) * 1_800)
+                    let defaults = UserDefaults(suiteName: "WidgetRouteParityTests")!
+                    defaults.removePersistentDomain(forName: "WidgetRouteParityTests")
+                    defaults.set(partner.rawValue, forKey: "preferredPartnerStop")
+                    let model = HomeViewModel(nowProvider: { date }, defaults: defaults, timetableRepository: repository(cacheStore: store))
+                    #expect(model.hasTimetableData)
+                    model.setAutomaticUpdatesActive(false)
+                    for stop in BusStop.allCases {
+                        model.updateOriginForCurrentLocation(stop.location, at: date)
+                        let widget = BusSchedule.recommendation(
+                            at: date, location: stop.location, preferredPartner: partner,
+                            calendar: calendar, snapshots: snapshots)
+                        #expect(widget.route == model.selectedRoute, "\(date) \(stop) \(partner)")
+                    }
+                    model.applyRouteFromTimeOfDay(at: date)
+                    let widget = BusSchedule.recommendation(
+                        at: date, location: nil, preferredPartner: partner,
+                        calendar: calendar, snapshots: snapshots)
+                    #expect(widget.route == model.selectedRoute, "\(date) \(partner)")
+                }
+            }
+        }
+    }
+
+    /// 先の時刻の表示も、その時刻に選び直した結果と一致することを確かめます。
+    @Test func plannedDeparturesMatchAFreshChoiceAtEachMinute() async throws {
+        let calendar = AppCalendar.japan
+        let snapshots = try await repository().refresh(force: true)
+        for hour in [7, 11, 20, 27] {
+            let start = calendar.date(from: DateComponents(year: 2026, month: 8, day: 12))!
+                .addingTimeInterval(Double(hour) * 3_600 + 20)
+            let dates = (0..<120).map { start.addingTimeInterval(Double($0) * 60) }
+            for location in [BusStop.mansion.location, BusStop.station.location, nil] {
+                let plans = BusSchedule.plannedDepartures(
+                    at: dates, location: location, preferredPartner: .yokado, manualRoute: nil,
+                    limit: 2, calendar: calendar, snapshots: snapshots)
+                #expect(plans.map(\.date) == dates)
+                for plan in plans {
+                    let fresh = BusSchedule.recommendation(
+                        at: plan.date, location: location, preferredPartner: .yokado,
+                        calendar: calendar, snapshots: snapshots)
+                    #expect(plan.recommendation == fresh, "\(plan.date)")
+                    #expect(plan.departures == BusSchedule.upcomingDepartures(
+                        on: fresh.route, from: plan.date, limit: 2, calendar: calendar,
+                        snapshot: snapshots[fresh.route.timetableID]))
+                }
+            }
+        }
     }
 
     private func temporaryCache() -> TimetableCacheStore {

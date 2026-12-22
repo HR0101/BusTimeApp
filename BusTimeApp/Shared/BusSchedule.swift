@@ -104,6 +104,10 @@ enum BusSchedule {
   static let outboundEndHour = 12
   /// 現在地から停留所を選ぶときに、離れていても選ぶ距離の上限です。
   static let maxAutoRouteDistance: CLLocationDistance = 1_500
+  /// 経路選びに使う位置の、測ってからの経過時間の上限（秒）です。
+  static let maxLocationAge: TimeInterval = 120
+  /// 経路選びに使う位置の、水平方向の誤差の上限（m）です。
+  static let maxLocationAccuracy: CLLocationAccuracy = 500
 
   static var usesTestTimetable: Bool {
     #if DEBUG
@@ -204,6 +208,13 @@ enum BusSchedule {
 
   // MARK: - 経路を決める
 
+  /// 経路選びに使えるほど新しく、正確な位置かどうかです。
+  static func isReliable(_ location: CLLocation, at now: Date) -> Bool {
+    location.horizontalAccuracy >= 0
+      && location.horizontalAccuracy <= maxLocationAccuracy
+      && abs(location.timestamp.timeIntervalSince(now)) <= maxLocationAge
+  }
+
   /// 現在地に最も近い停留所です。どの停留所からも離れていればnilを返します。
   static func nearestStop(to location: CLLocation) -> BusStop? {
     let nearest = BusStop.allCases
@@ -261,80 +272,205 @@ enum BusSchedule {
     if let manualRoute {
       return RouteRecommendation(route: manualRoute, source: .manual)
     }
-    if let location, let origin = nearestStop(to: location),
-       let route = routeFrom(
-         origin: origin,
-         at: date,
-         preferredPartner: preferredPartner,
-         calendar: calendar,
-         snapshots: snapshots
-       ) {
-      return RouteRecommendation(route: route, source: .location)
+    func nextToday(_ route: BusRoute) -> Date? {
+      nextDepartureToday(on: route, at: date, calendar: calendar, snapshots: snapshots)
+    }
+    if let location, let origin = nearestStop(to: location) {
+      if let route = earliestRoute(from: origin, nextDeparture: nextToday) {
+        return RouteRecommendation(route: route, source: .location)
+      }
+      // 本日の便がどの経路にも残っていなければ、次の運行日の便をその停留所から案内します。
+      if BusRoute.allCases.allSatisfy({ nextToday($0) == nil }),
+         let route = routesAfterService(from: origin, preferredPartner: preferredPartner).first(where: {
+           hasUpcomingService(on: $0, from: date, calendar: calendar, snapshots: snapshots)
+         }) {
+        return RouteRecommendation(route: route, source: .location)
+      }
     }
     return RouteRecommendation(
-      route: routeFromTimeOfDay(at: date, preferredPartner: preferredPartner, calendar: calendar),
+      route: routeFromTimeOfDay(
+        at: date, preferredPartner: preferredPartner, calendar: calendar, nextDeparture: nextToday
+      ),
       source: .timeOfDay
     )
   }
 
+  // MARK: 経路選びの規則（アプリの画面とウィジェットで共有します）
+
   /// その停留所から出る経路のうち、次の便が最も早いものです。
-  private static func routeFrom(
-    origin: BusStop,
-    at date: Date,
-    preferredPartner: BusStop,
-    calendar: Calendar,
-    snapshots: [String: TimetableSnapshot]?
+  static func earliestRoute(from origin: BusStop, nextDeparture: (BusRoute) -> Date?) -> BusRoute? {
+    earliestRoute(among: BusRoute.allCases.filter { $0.origin == origin }, nextDeparture: nextDeparture)
+  }
+
+  private static func earliestRoute(
+    among routes: [BusRoute], nextDeparture: (BusRoute) -> Date?
   ) -> BusRoute? {
-    let candidates = BusRoute.allCases.filter { $0.origin == origin }
-    guard !candidates.isEmpty else { return nil }
-
-    func next(_ route: BusRoute) -> UpcomingBus? {
-      if let snapshots {
-        guard let snapshot = snapshots[route.timetableID] else { return nil }
-        return upcomingDepartures(
-          on: route,
-          from: date,
-          limit: 1,
-          calendar: calendar,
-          snapshot: snapshot
-        ).first
-      }
-      return upcomingDepartures(
-        on: route,
-        from: date,
-        limit: 1,
-        calendar: calendar
-      ).first
-    }
-
-    // 前回と同じ行き先が使えるなら、それを優先します。
-    if let preferred = candidates.first(where: { $0.destination == preferredPartner }),
-       next(preferred) != nil {
-      return preferred
-    }
-
-    return candidates
-      .compactMap { route -> (route: BusRoute, date: Date)? in
-        guard let found = next(route) else { return nil }
-        return (route, found.departureDate)
-      }
+    routes
+      .compactMap { route in nextDeparture(route).map { (route: route, date: $0) } }
       .min { $0.date < $1.date }?
       .route
   }
 
-  /// 時間帯から経路を決めます。
-  private static func routeFromTimeOfDay(
+  /// 本日の運行がないときの候補です。前回の行き先、自宅方面、その他の順に並べます。
+  static func routesAfterService(from origin: BusStop, preferredPartner: BusStop) -> [BusRoute] {
+    let candidates = BusRoute.allCases.filter { $0.origin == origin }
+    let preferred = candidates.filter { $0.destination == preferredPartner }
+    let home = candidates.filter { $0.destination == homeStop && $0.destination != preferredPartner }
+    return preferred + home + candidates.filter { !preferred.contains($0) && !home.contains($0) }
+  }
+
+  /// 時間帯で向きを決め、前回使った行き先を引き継いで経路を組み立てます。
+  ///
+  /// 前回の経路の便が終わっていれば、同じ向きで次の便が最も早い経路、
+  /// それもなければ全経路で最も早い経路を選びます。
+  static func routeFromTimeOfDay(
     at date: Date,
     preferredPartner: BusStop,
-    calendar: Calendar = AppCalendar.japan
+    calendar: Calendar = AppCalendar.japan,
+    nextDeparture: (BusRoute) -> Date?
   ) -> BusRoute {
-    let hour = calendar.component(.hour, from: date)
-    let isOutbound = hour < outboundEndHour
-
+    let isOutbound = calendar.component(.hour, from: date) < outboundEndHour
     let preferred = isOutbound
       ? BusRoute.route(from: homeStop, to: preferredPartner)
       : BusRoute.route(from: preferredPartner, to: homeStop)
+    if let preferred, nextDeparture(preferred) != nil { return preferred }
 
-    return preferred ?? (isOutbound ? .mansionToStation : .stationToMansion)
+    let sameDirection = BusRoute.allCases.filter {
+      isOutbound ? $0.origin == homeStop : $0.destination == homeStop
+    }
+    return earliestRoute(among: sameDirection, nextDeparture: nextDeparture)
+      ?? earliestRoute(among: BusRoute.allCases, nextDeparture: nextDeparture)
+      ?? preferred
+      ?? (isOutbound ? .mansionToStation : .stationToMansion)
+  }
+
+  /// 本日の運行日（午前4時区切り）に残っている、次の便の出発日時です。
+  private static func nextDepartureToday(
+    on route: BusRoute, at date: Date, calendar: Calendar, snapshots: [String: TimetableSnapshot]?
+  ) -> Date? {
+    guard let today = BusNotificationTimeCalculator.serviceDayStart(for: date, calendar: calendar),
+          let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) else { return nil }
+    if let snapshots, snapshots[route.timetableID] == nil { return nil }
+    return upcomingDepartures(
+      on: route, from: date, limit: 1, before: tomorrow, calendar: calendar,
+      snapshot: snapshots?[route.timetableID]
+    ).first?.departureDate
+  }
+
+  private static func hasUpcomingService(
+    on route: BusRoute, from date: Date, calendar: Calendar, snapshots: [String: TimetableSnapshot]?
+  ) -> Bool {
+    if let snapshots, snapshots[route.timetableID] == nil { return false }
+    return !upcomingDepartures(
+      on: route, from: date, limit: 1, calendar: calendar, snapshot: snapshots?[route.timetableID]
+    ).isEmpty
+  }
+
+  // MARK: 先の時刻の表示をまとめて作る
+
+  /// ある時刻に案内する経路と、そこから先の便です。
+  struct PlannedDepartures {
+    let date: Date
+    let recommendation: RouteRecommendation
+    let departures: [UpcomingBus]
+  }
+
+  /// 並んだ時刻のそれぞれで案内する経路と便を求めます。ウィジェットの先の表示に使います。
+  ///
+  /// 経路が変わりうるのは、案内中の便が出たときと時間帯が変わったときだけなので、
+  /// そのときにだけ選び直します。
+  static func plannedDepartures(
+    at dates: [Date],
+    location: CLLocation?,
+    preferredPartner: BusStop,
+    manualRoute: BusRoute?,
+    limit: Int,
+    calendar: Calendar = AppCalendar.japan,
+    snapshots: [String: TimetableSnapshot]
+  ) -> [PlannedDepartures] {
+    var plans: [PlannedDepartures] = []
+    for date in dates {
+      if let last = plans.last,
+         calendar.isDate(last.date, equalTo: date, toGranularity: .hour),
+         last.departures.first.map({ $0.departureDate > date }) ?? true {
+        plans.append(PlannedDepartures(
+          date: date, recommendation: last.recommendation, departures: last.departures
+        ))
+        continue
+      }
+      let choice = recommendation(
+        at: date, location: location, preferredPartner: preferredPartner,
+        manualRoute: manualRoute, calendar: calendar, snapshots: snapshots
+      )
+      let snapshot = snapshots[choice.route.timetableID]
+      plans.append(PlannedDepartures(
+        date: date,
+        recommendation: choice,
+        departures: upcomingDepartures(
+          on: choice.route, from: date, limit: limit, calendar: calendar, snapshot: snapshot
+        )
+      ))
+    }
+    return plans
+  }
+}
+
+/// 現在地を1回だけ、決めた時間まで待って受け取ります。
+///
+/// 成功・失敗・時間切れのどれが先でも、待っている側へは1回だけ返します。
+/// 測位そのものは外から渡すため、テストでは実際の位置情報を使わずに確かめられます。
+@MainActor
+final class OneShotLocationRequest {
+  /// 測位を待つ上限です。ウィジェットは長く待つと、表示を作る前にシステムに止められます。
+  nonisolated static let defaultTimeout: Duration = .seconds(4)
+
+  private let timeout: Duration
+  private let nowProvider: () -> Date
+  private let start: () -> Void
+  private let stop: () -> Void
+  private var waiters: [CheckedContinuation<CLLocation?, Never>] = []
+  private var timeoutTask: Task<Void, Never>?
+
+  /// 結果を待っている依頼の数です。
+  var waitingCount: Int { waiters.count }
+
+  init(
+    timeout: Duration = OneShotLocationRequest.defaultTimeout,
+    nowProvider: @escaping () -> Date = Date.init,
+    start: @escaping () -> Void,
+    stop: @escaping () -> Void
+  ) {
+    self.timeout = timeout
+    self.nowProvider = nowProvider
+    self.start = start
+    self.stop = stop
+  }
+
+  /// 使える位置を返します。取れない・古い・粗いときはnilです。
+  func location(cached: CLLocation?) async -> CLLocation? {
+    if let cached, BusSchedule.isReliable(cached, at: nowProvider()) { return cached }
+
+    return await withCheckedContinuation { continuation in
+      waiters.append(continuation)
+      // 測位中に重なった依頼は、同じ結果を待ちます。
+      guard waiters.count == 1 else { return }
+      timeoutTask = Task { [weak self, timeout] in
+        try? await Task.sleep(for: timeout)
+        guard !Task.isCancelled, let self else { return }
+        self.stop()
+        self.finish(with: nil)
+      }
+      start()
+    }
+  }
+
+  /// 測位の結果を渡します。待っている側がいなければ何もしません。
+  func finish(with location: CLLocation?) {
+    timeoutTask?.cancel()
+    timeoutTask = nil
+    let usable = location.flatMap { BusSchedule.isReliable($0, at: nowProvider()) ? $0 : nil }
+    let finished = waiters
+    waiters = []
+    finished.forEach { $0.resume(returning: usable) }
   }
 }
