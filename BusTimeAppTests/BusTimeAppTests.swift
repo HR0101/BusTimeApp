@@ -5,6 +5,7 @@
 //  Created by hara ryuto   on 2025/06/13.
 //
 
+import ActivityKit
 import Foundation
 import CoreLocation
 import SwiftUI
@@ -285,6 +286,31 @@ struct BusTimeAppTests {
         // アプリから出発済みが届いたときは、そのまま従います。
         let departed = BusActivityAttributes.ContentState(remainingMinutes: 0, isDeparted: true)
         #expect(attributes.showsDeparted(state: departed, isStale: false, now: beforeDeparture))
+    }
+
+    @Test
+    func departedLiveActivityIsDismissedOneMinuteAfterDeparture() {
+        let departure = Date(timeIntervalSince1970: 1_800_000_000)
+        let attributes = makeBusActivityAttributes(departureDate: departure)
+        let dismissal = ActivityUIDismissalPolicy.after(departure.addingTimeInterval(60))
+
+        #expect(attributes.departedDismissalPolicy(at: departure.addingTimeInterval(-1)) == nil)
+        // 処理が重なっても、消す時刻は先へ延びません。
+        #expect(attributes.departedDismissalPolicy(at: departure) == dismissal)
+        #expect(attributes.departedDismissalPolicy(at: departure.addingTimeInterval(30)) == dismissal)
+        // 後からアプリへ戻ったときは、すぐに回収します。
+        #expect(attributes.departedDismissalPolicy(at: departure.addingTimeInterval(60)) == .immediate)
+        #expect(attributes.departedDismissalPolicy(at: departure.addingTimeInterval(3600)) == .immediate)
+    }
+
+    @Test
+    func departedControlLiveActivityIsDismissedImmediately() {
+        let departure = Date(timeIntervalSince1970: 1_800_000_000)
+        var attributes = makeBusActivityAttributes(departureDate: departure)
+        attributes.startedFromControl = true
+
+        #expect(attributes.departedDismissalPolicy(at: departure.addingTimeInterval(-1)) == nil)
+        #expect(attributes.departedDismissalPolicy(at: departure) == .immediate)
     }
 
     @Test @MainActor
