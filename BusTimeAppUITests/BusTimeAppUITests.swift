@@ -203,12 +203,26 @@ final class BusTimeAppUITests: XCTestCase {
         attachment.lifetime = .keepAlways
         add(attachment)
 
-        app.scrollViews.firstMatch.swipeDown()
-        app.scrollViews.firstMatch.swipeDown()
-        XCTAssertFalse(nextBus.isHittable)
+        // 上のカードは動かず、日付の並びは触れると日付が変わるため、表の中の座標を指定して動かします。
+        let tableTop = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let tableBottom = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.85))
+        for _ in 0..<2 { tableTop.press(forDuration: 0.05, thenDragTo: tableBottom) }
+        // 画面外の行は読み込まれなくなるので、いま見えている便を目印にします。
+        XCTAssertFalse(nextBus.exists && nextBus.isHittable, "表がスクロールしていません")
+        XCTAssertTrue(app.buttons["今日"].isSelected, "スクロールの操作で日付が変わりました")
+        let visibleBus = try XCTUnwrap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "発、"))
+            .allElementsBoundByIndex.first(where: \.isHittable))
+        let landmark = app.buttons[visibleBus.label]
         app.buttons["ホームタブ"].tap()
         app.buttons["時刻表タブ"].tap()
-        XCTAssertFalse(nextBus.isHittable, "手動スクロール後に初期位置へ戻りました")
+        XCTAssertTrue(landmark.waitForExistence(timeout: 5))
+        XCTAssertTrue(landmark.wait(for: \.isHittable, toEqual: true, timeout: 5), "手動でスクロールした位置が変わりました")
+        XCTAssertFalse(nextBus.exists && nextBus.isHittable, "手動スクロール後に初期位置へ戻りました")
+
+        app.buttons["出発地と目的地を入れ替える"].tap()
+        let reversed = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "21:55発")).firstMatch
+        XCTAssertTrue(reversed.waitForExistence(timeout: 5))
+        XCTAssertTrue(reversed.wait(for: \.isHittable, toEqual: true, timeout: 5), "経路を切り替えても次の便の時台へ移動しません")
     }
 
     @MainActor
@@ -431,7 +445,14 @@ final class BusTimeAppUITests: XCTestCase {
         let times = app.descendants(matching: .any)["next-bus-times"]
         XCTAssertTrue(times.label.contains("10:30"), times.label)
         let filter = app.buttons["trip-filter"]
+        // タブを切り替える途中は、両方の画面のボタンが同時に見つかることがあります。
+        func waitForSingleFilter() {
+            let single = expectation(for: NSPredicate(format: "count == 1"),
+                                     evaluatedWith: app.buttons.matching(identifier: "trip-filter"))
+            wait(for: [single], timeout: 10)
+        }
         func selectFilter(_ name: String) {
+            waitForSingleFilter()
             XCTAssertTrue(filter.wait(for: \.isHittable, toEqual: true, timeout: 10))
             filter.tap()
             let option = app.buttons[name]
@@ -448,6 +469,7 @@ final class BusTimeAppUITests: XCTestCase {
         XCTAssertTrue(shopping.waitForExistence(timeout: 5))
         app.buttons["ホームタブ"].tap()
         XCTAssertTrue(times.label.contains("10:30"), times.label)
+        waitForSingleFilter()
         XCTAssertEqual(filter.value as? String, "お買い物便")
         selectFilter("すべて")
         XCTAssertEqual(filter.value as? String, "すべて")

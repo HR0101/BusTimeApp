@@ -105,6 +105,7 @@ ENTRIES = [
      '应用未能及时完成处理。请打开应用确认。', []),
 
     # ---- 共通 ----
+    ('common.listSeparator', '、', ', ', '，', []),
     ('common.close', '閉じる', 'Close', '关闭', []),
     ('common.done', '完了', 'Done', '完成', []),
     ('common.ok', 'OK', 'OK', '好', []),
@@ -350,6 +351,7 @@ ENTRIES = [
     ('timetable.notificationHintTitle', '時刻をタップすると通知できます', 'Tap a time to set an alert', '轻点时刻即可设置提醒', []),
     ('timetable.hourAccessibility', '%lld時台', "%lld o'clock", '%lld点时段', ['Int']),
     ('timetable.legendScheduled', '色のついた時刻は通知を設定済みです', 'Coloured times have an alert set', '带颜色的时刻已设置提醒', []),
+    ('timetable.legendDepartedMark', '取り消し線の時刻は出発済みです', 'Struck-through times have departed', '带删除线的时刻已发车', []),
     ('timetable.legendNote', '点の付いた便はお買い物便や経由便です', 'A dot marks a shopping service or a service with a detour', '带点的班次为购物班次或经由班次', []),
     ('timetable.cellAccessibility', '%1$@発、%2$@着', 'Departs %1$@, arrives %2$@', '%1$@出发，%2$@到达', ['String', 'String']),
     ('timetable.cellScheduled', '、通知設定済み', ', alert set', '，已设置提醒', []),

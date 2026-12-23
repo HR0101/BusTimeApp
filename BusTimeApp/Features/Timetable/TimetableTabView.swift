@@ -49,8 +49,8 @@ struct TimetableTabView: View {
   /// 分のマス1つの高さです。指で押せる大きさを確保します。
   /// 横幅は画面いっぱいに広げるため、列数から割り出します。
   private let cellSize: CGFloat = 44
-  /// 時のラベルの幅です。2桁の時が折り返さない幅を確保します。
-  private let hourLabelWidth: CGFloat = 24
+  /// 時のラベルの幅です。文字の大きさに合わせて広げ、2桁の時が欠けないようにします。
+  @ScaledMetric(relativeTo: .body) private var hourLabelWidth: CGFloat = 24
   /// 時のラベルと分のマスのあいだの間隔です。
   private let hourLabelSpacing: CGFloat = 8
   /// マス同士の間隔です。
@@ -146,13 +146,29 @@ struct TimetableTabView: View {
       .onChange(of: displayDay) { _, _ in
         if let first = hourGroups.first, pinsRoute { proxy.scrollTo(first.hour, anchor: .top) }
       }
-      .onAppear {
-        guard !didScrollInitially, let hour = initialScrollHour else { return }
-        didScrollInitially = true
-        proxy.scrollTo(hour, anchor: .center)
-      }
+      // 別の経路の表に、前の経路で見ていた位置を引き継がないようにします。
+      .onChange(of: viewModel.selectedRoute) { _, _ in scrollToNextBus(proxy) }
+      // 絞り込むと行が減り、元の位置のままでは次の便が上へ隠れることがあります。
+      .onChange(of: filter) { _, _ in scrollToNextBus(proxy) }
+      // 初回の取得を待つあいだに開いていた場合は、表が出た時点で位置を合わせます。
+      .onChange(of: viewModel.hasTimetableData) { _, _ in scrollInitially(proxy) }
+      .onAppear { scrollInitially(proxy) }
     }
     .refreshable { await viewModel.refreshTimetables(force: true) }
+  }
+
+  /// 経路や便の種類を切り替えたときに、次の便がある時台を表示します。
+  /// カードも一緒に動く表示では、操作した場所から離れないよう位置を変えません。
+  private func scrollToNextBus(_ proxy: ScrollViewProxy) {
+    guard pinsRoute, let hour = initialScrollHour ?? hourGroups.first?.hour else { return }
+    proxy.scrollTo(hour, anchor: .center)
+  }
+
+  /// 開いたときに一度だけ、次の便がある時台を表示します。
+  private func scrollInitially(_ proxy: ScrollViewProxy) {
+    guard !didScrollInitially, let hour = initialScrollHour else { return }
+    didScrollInitially = true
+    proxy.scrollTo(hour, anchor: .center)
   }
 
   // MARK: - 見出し
@@ -253,16 +269,21 @@ struct TimetableTabView: View {
     let showKind = viewModel.selectedRoute.offersTripFilter
     let isScheduled = scheduledBusIDs.contains(bus.id)
     let isRecommended = isCurrentDay && viewModel.searchResults.contains { $0.id == bus.id }
-    let hasDeparted = hasDeparted(bus)
+    // 出発済みの便は控えめにしますが、翌日の同じ便に通知できるので読める濃さを保ちます。
+    let isDimmed = hasDeparted(bus) && !isScheduled
+    let ink = isScheduled ? sky.accentInk : isDimmed ? sky.inkSecondary : sky.ink
 
     return Button {
       onSelectBus(bus)
     } label: {
       VStack(spacing: 0) {
         Text(minuteText(for: bus))
-          .dynamicFont(size: 16, relativeTo: .body, weight: .medium, design: .rounded)
+          .strikethrough(differentiateWithoutColor && isDimmed)
+          .dynamicFont(size: 16, relativeTo: .body, weight: isDimmed ? .regular : .semibold, design: .rounded)
           .monospacedDigit()
-          .foregroundStyle(isScheduled ? sky.accentInk : sky.ink)
+          .lineLimit(1)
+          .minimumScaleFactor(0.7)
+          .foregroundStyle(ink)
 
         HStack(spacing: 2) {
           if showKind {
@@ -272,14 +293,14 @@ struct TimetableTabView: View {
             Circle().frame(width: 4, height: 4)
           }
         }
-        .foregroundStyle(isScheduled ? sky.accentInk : sky.ink)
+        .foregroundStyle(ink)
         .accessibilityHidden(true)
       }
       .frame(maxWidth: .infinity)
       .frame(minHeight: cellSize)
       .background(
         RoundedRectangle(cornerRadius: cellRadius, style: .continuous)
-          .fill(isScheduled ? sky.accent : showKind && bus.isShoppingService ? sky.warning.opacity(0.18) : Color.clear)
+          .fill(isScheduled ? sky.accent : showKind && bus.isShoppingService && !isDimmed ? sky.warning.opacity(0.18) : Color.clear)
       )
       .overlay(
         RoundedRectangle(cornerRadius: cellRadius, style: .continuous)
@@ -297,8 +318,6 @@ struct TimetableTabView: View {
             .padding(4)
         }
       }
-      // 出発済みの便は淡くしますが、翌日の同じ便に通知できるので押せるままにします。
-      .opacity(hasDeparted ? 0.45 : 1)
     }
     .buttonStyle(SkyPressStyle())
     // 運休日は今日その便が走らないため、通知の設定を受け付けません。
@@ -326,6 +345,7 @@ struct TimetableTabView: View {
           message: L10n.Timetable.legendRecommendedMark,
           systemImage: "rectangle.dashed"
         )
+        SkyNoticeRow(message: L10n.Timetable.legendDepartedMark, systemImage: "strikethrough")
       }
 
       if viewModel.selectedRoute.offersTripFilter {
@@ -427,9 +447,9 @@ struct TimetableTabView: View {
     var text = L10n.Timetable.cellAccessibility(bus.departure, bus.arrival)
 
     if viewModel.selectedRoute.offersTripFilter {
-      text += "、" + bus.serviceDescription(fastestDirect: nil)
+      text += L10n.Common.listSeparator + bus.serviceDescription(fastestDirect: nil)
     } else if let note = bus.note {
-      text += "、" + note
+      text += L10n.Common.listSeparator + note
     }
     if isScheduled {
       text += L10n.Timetable.cellScheduled

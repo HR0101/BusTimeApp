@@ -172,6 +172,8 @@ public enum L10n {
   }
 
   public enum Common {
+    /// 、
+    public static var listSeparator: String { String(localized: "common.listSeparator") }
     /// 閉じる
     public static var close: String { String(localized: "common.close") }
     /// 完了
@@ -665,6 +667,8 @@ public enum L10n {
     }
     /// 色のついた時刻は通知を設定済みです
     public static var legendScheduled: String { String(localized: "timetable.legendScheduled") }
+    /// 取り消し線の時刻は出発済みです
+    public static var legendDepartedMark: String { String(localized: "timetable.legendDepartedMark") }
     /// 点の付いた便はお買い物便や経由便です
     public static var legendNote: String { String(localized: "timetable.legendNote") }
     /// %1$@発、%2$@着
