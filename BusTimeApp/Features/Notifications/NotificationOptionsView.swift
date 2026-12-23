@@ -5,6 +5,9 @@ struct NotificationOptionsView: View {
   let routeName: String
   let tripReport: TimetableTripReport?
   let scheduledNotification: ScheduledBusNotification?
+  let routine: RoutineBusNotice?
+  let nextRoutineDate: Date?
+  let canAddRoutine: Bool
   let permissionStatus: BusNotificationPermission
   let isTrackingBus: Bool
   let hasLiveActivity: Bool
@@ -12,6 +15,8 @@ struct NotificationOptionsView: View {
   let isLiveActivityAvailable: Bool
   let onOpenNotificationSettings: () -> Void
   let onSchedule: (Int) -> Void
+  let onSetRoutine: (Int) -> Void
+  let onRemoveRoutine: () -> Void
   let onStartLiveActivity: () -> Void
   let onEndLiveActivity: () -> Void
 
@@ -38,6 +43,7 @@ struct NotificationOptionsView: View {
         VStack(alignment: .leading, spacing: SkyMetrics.sectionSpacing) {
           busSummary
           localNotificationSection
+          if runsOnRegularWeekday { routineSection }
           TimelineView(.everyMinute) { _ in
             if isTrackingBus || bus.canStartActivity(at: AppDate.now()) { liveActivitySection }
           }
@@ -230,6 +236,70 @@ struct NotificationOptionsView: View {
     .disabled(!isAvailable)
   }
 
+  // MARK: - いつもの便
+
+  /// 土日や祝日の特別便は、平日に毎回走る便ではないため登録の対象にしません。
+  private var runsOnRegularWeekday: Bool {
+    bus.scheduledServiceDate.map { BusServiceCalendar.isServiceDay($0) } ?? false
+  }
+
+  private var routineSection: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      SkySectionLabel(text: L10n.Routine.section)
+
+      Text(L10n.Routine.description)
+        .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
+        .foregroundStyle(sky.inkSecondary)
+        .fixedSize(horizontal: false, vertical: true)
+
+      if let routine {
+        RoutineStatusText(notice: routine, nextDate: nextRoutineDate)
+      }
+
+      if routine != nil || canAddRoutine {
+        routineMenu
+      } else {
+        SkyNoticeRow(message: L10n.Routine.limit(RoutineBusNotice.maximumCount))
+      }
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+    .skyCard()
+  }
+
+  private var routineMenu: some View {
+    Menu {
+      ForEach(reminderMinutes, id: \.self) { minutes in
+        Button {
+          onSetRoutine(minutes)
+        } label: {
+          if routine?.minutesBefore == minutes {
+            Label(L10n.Options.minutesBefore(minutes), systemImage: "checkmark")
+          } else {
+            Text(L10n.Options.minutesBefore(minutes))
+          }
+        }
+      }
+      if routine != nil {
+        Divider()
+        Button(L10n.Routine.remove, systemImage: "trash", role: .destructive, action: onRemoveRoutine)
+      }
+    } label: {
+      Label(
+        routine.map { L10n.Routine.current($0.minutesBefore) } ?? L10n.Routine.register,
+        systemImage: routine == nil ? "repeat" : "checkmark.circle.fill"
+      )
+      .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
+      .foregroundStyle(routine == nil ? sky.ink : sky.accentReadable)
+      .frame(maxWidth: .infinity, minHeight: largeButtonHeight)
+      .background(
+        RoundedRectangle(cornerRadius: SkyMetrics.innerRadius, style: .continuous)
+          .stroke(sky.accentReadable.opacity(0.5), lineWidth: SkyMetrics.borderWidth)
+      )
+      .contentShape(Rectangle())
+    }
+    .accessibilityIdentifier("routine-menu")
+  }
+
   // MARK: - Live Activity
 
   private var liveActivitySection: some View {
@@ -309,5 +379,35 @@ struct NotificationOptionsView: View {
     } else {
       SkyNoticeRow(message: L10n.Options.otherBusShowing)
     }
+  }
+}
+
+/// いつもの便の次のお知らせと、鳴らせないときの理由です。
+struct RoutineStatusText: View {
+  @Environment(\.sky) private var sky
+
+  let notice: RoutineBusNotice
+  let nextDate: Date?
+
+  var body: some View {
+    if notice.isMissing {
+      warning(L10n.Routine.missing)
+    } else if let nextDate {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(L10n.Routine.next(BusNotificationTimeCalculator.displayString(nextDate)))
+          .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium)
+          .foregroundStyle(sky.accentReadable)
+        Text(L10n.Routine.rolling)
+          .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
+          .foregroundStyle(sky.inkSecondary)
+      }
+      .fixedSize(horizontal: false, vertical: true)
+    } else {
+      warning(L10n.Routine.notRegistered)
+    }
+  }
+
+  private func warning(_ message: String) -> some View {
+    SkyNoticeRow(message: message, systemImage: "exclamationmark.circle.fill", isWarning: true)
   }
 }

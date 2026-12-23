@@ -107,9 +107,7 @@ struct ContentView: View {
   }
 
   private func scheduledBusIDs(on date: Date) -> Set<String> {
-    Set(notificationViewModel.scheduledNotifications.filter {
-      $0.isOnServiceDay(date)
-    }.map(\.busID))
+    notificationViewModel.alertedBusIDs(on: date)
   }
 
   private var horizontalPadding: CGFloat {
@@ -201,7 +199,7 @@ struct ContentView: View {
             coordinator.send(.tutorialCompleted)
           }
             .environment(\.sky, palette)
-            .environment(\.skyWeather, weatherViewModel.weather)
+            .environment(\.skyWeather, weatherViewModel.displayedWeather)
             .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
             .presentationDragIndicator(.visible)
         }
@@ -216,7 +214,7 @@ struct ContentView: View {
             timetableSnapshots: viewModel.timetableSnapshots
           )
             .environment(\.sky, palette)
-            .environment(\.skyWeather, weatherViewModel.weather)
+            .environment(\.skyWeather, weatherViewModel.displayedWeather)
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: Binding(
@@ -229,7 +227,7 @@ struct ContentView: View {
             onEndLiveActivity: viewModel.endLiveActivity
           )
           .environment(\.sky, palette)
-          .environment(\.skyWeather, weatherViewModel.weather)
+          .environment(\.skyWeather, weatherViewModel.displayedWeather)
           .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
           .presentationDragIndicator(.visible)
         }
@@ -238,11 +236,15 @@ struct ContentView: View {
           set: { if !$0 { coordinator.send(.dismissed(.notificationOptions)) } }
         )) {
           if let bus = coordinator.selectedBus {
+            let routine = notificationViewModel.routine(for: bus, routeName: viewModel.selectedRoute.rawValue)
             NotificationOptionsView(
               bus: bus,
               routeName: viewModel.selectedRoute.rawValue,
               tripReport: coordinator.selectedTripReport,
               scheduledNotification: notificationViewModel.notification(for: bus),
+              routine: routine,
+              nextRoutineDate: routine.flatMap { notificationViewModel.nextRoutineAlert(for: $0)?.notificationDate },
+              canAddRoutine: notificationViewModel.canAddRoutine,
               permissionStatus: notificationViewModel.permissionStatus,
               isTrackingBus: viewModel.isTracking(bus),
               hasLiveActivity: viewModel.trackedBusId != nil,
@@ -250,6 +252,11 @@ struct ContentView: View {
               isLiveActivityAvailable: settingsViewModel.isLiveActivityAvailable,
               onOpenNotificationSettings: notificationViewModel.openNotificationSettings,
               onSchedule: { minutes in scheduleNotification(minutes: minutes) },
+              onSetRoutine: { minutes in setRoutine(for: bus, minutes: minutes) },
+              onRemoveRoutine: {
+                guard let routine else { return }
+                Task { await notificationViewModel.removeRoutine(routine) }
+              },
               onStartLiveActivity: {
                 if notificationViewModel.notification(for: bus) == nil {
                   guard let lead = bus.activityReminderLead(at: AppDate.now()) else {
@@ -267,7 +274,7 @@ struct ContentView: View {
               }
             )
             .environment(\.sky, palette)
-            .environment(\.skyWeather, weatherViewModel.weather)
+            .environment(\.skyWeather, weatherViewModel.displayedWeather)
             .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
             .presentationDragIndicator(.visible)
           }
@@ -330,7 +337,7 @@ struct ContentView: View {
       isPickerPresented: busPicker.isPresented
     ))
     .environment(\.sky, palette)
-    .environment(\.skyWeather, weatherViewModel.weather)
+    .environment(\.skyWeather, weatherViewModel.displayedWeather)
     .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
     // バスの運行時刻は海浜幕張の日本時間です。端末が海外にあっても
     // DatePickerと時刻表示が運行地域の時刻からずれないよう固定します。
@@ -422,7 +429,8 @@ struct ContentView: View {
     ScrollView(showsIndicators: false) {
       VStack(alignment: .leading, spacing: 12) {
         HomeHeaderBar(
-          hasScheduledNotification: !notificationViewModel.scheduledNotifications.isEmpty,
+          hasScheduledNotification: !notificationViewModel.scheduledNotifications.isEmpty
+            || !notificationViewModel.routineNotices.isEmpty,
           notificationAction: { coordinator.send(.showNotifications) },
           settingsAction: { coordinator.send(.showSettings) },
           helpAction: { coordinator.send(.showTutorial) }
@@ -448,6 +456,12 @@ struct ContentView: View {
               .skyCaptionSurface(palette)
               .accessibilityElement(children: .combine)
               .accessibilityIdentifier("closure-notice")
+          }
+          if weatherViewModel.weather.expectsRain(at: now) {
+            SkyNoticeRow(message: L10n.Weather.rainSoon, systemImage: "umbrella.fill")
+              .skyCaptionSurface(palette)
+              .accessibilityElement(children: .combine)
+              .accessibilityIdentifier("rain-notice")
           }
           departuresSection(at: now)
         }
@@ -481,7 +495,7 @@ struct ContentView: View {
       RecommendedTrips(showsServiceKind: viewModel.selectedRoute.offersTripFilter,
                        trips: trips, search: homeSearch, now: now,
                        outlook: viewModel.nextTripOutlook(homeSearch, at: now, filter: tripFilter),
-                       scheduled: { notificationViewModel.notification(for: $0) != nil },
+                       scheduled: { notificationViewModel.hasAlert(for: $0) },
                        select: { selectBus($0) })
     } else if viewModel.hasTimetableData {
       let closed = viewModel.isClosed(on: homeSearch.target(at: now))
@@ -529,6 +543,17 @@ struct ContentView: View {
     var selected = bus
     selected.scheduledServiceDate = bus.scheduledServiceDate ?? fallbackServiceDate
     coordinator.send(.selectBus(selected, report: report))
+  }
+
+  private func setRoutine(for bus: Bus, minutes: Int) {
+    let routeName = viewModel.selectedRoute.rawValue
+    Task {
+      await notificationViewModel.setRoutine(for: bus, routeName: routeName, minutesBefore: minutes)
+      // 登録の結果は同じ画面の「次回のお知らせ」で伝えます。
+      let isScheduled = notificationViewModel.routine(for: bus, routeName: routeName)
+        .flatMap(notificationViewModel.nextRoutineAlert) != nil
+      isScheduled ? SkyHaptics.success() : SkyHaptics.failure()
+    }
   }
 
   private func scheduleNotification(

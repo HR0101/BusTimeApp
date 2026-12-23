@@ -340,6 +340,21 @@ ENTRIES = [
     ('options.startKeepingAlert', 'Live Activityを開始（通知は継続）', 'Start Live Activity (keep the alert)', '启动实时活动（保留提醒）', []),
     ('options.otherBusShowing', '別の便をLive Activityで表示中です。先に管理画面から終了してください。', 'A Live Activity for another service is showing. Please end it from the management screen first.', '正在显示其他班次的实时活动。请先在管理界面结束。', []),
 
+    # ---- いつもの便 ----
+    ('routine.section', 'いつもの便', 'Regular bus', '常坐班次', []),
+    ('routine.description', 'この便が走る平日に、毎回お知らせします。土日・祝日・運休日は鳴りません。', 'Alerts you every weekday this bus runs. No alerts on weekends, holidays or days without service.', '在该班次运行的工作日每次提醒。周末、节假日和停运日不提醒。', []),
+    ('routine.register', 'いつもの便に登録', 'Set as regular bus', '设为常坐班次', []),
+    ('routine.current', '登録済み：%lld分前', 'On: %lld min before', '已设置：提前%lld分钟', ['Int']),
+    ('routine.rowTiming', '平日の%lld分前', '%lld min before on weekdays', '工作日提前%lld分钟', ['Int']),
+    ('routine.next', '次回のお知らせ：%@', 'Next alert: %@', '下次提醒：%@', ['String']),
+    ('routine.remove', 'いつもの便の登録を解除', 'Remove regular bus', '取消常坐班次', []),
+    ('routine.missing', 'この便が時刻表に見つかりません。登録を解除して、別の便を選び直してください。', 'This bus is no longer in the timetable. Remove it and choose another one.', '时刻表中找不到该班次。请取消后重新选择其他班次。', []),
+    ('routine.notRegistered', '通知をまだ登録できていません。通知の許可と、設定済みの通知の数を確認してください。', 'The alert has not been set yet. Check the notification permission and how many alerts are already set.', '尚未设置提醒。请检查通知权限和已设置的提醒数量。', []),
+    ('routine.limit', 'いつもの便は%lld件まで登録できます。追加するには、「設定した通知」で不要な便を解除してください。', 'You can set up to %lld regular buses. To add another, remove one in Scheduled alerts.', '最多可设置%lld个常坐班次。如需添加，请在“已设置的提醒”中取消不需要的班次。', ['Int']),
+    ('routine.rolling', '先の日付の通知は、アプリを開いたときに追加します。', 'Alerts for later dates are added when you open the app.', '之后日期的提醒会在打开App时添加。', []),
+    ('routine.lastAlert', '続けて受け取るには、アプリを一度開いてください。', 'Open the app once to keep receiving these alerts.', '如需继续接收提醒，请打开一次App。', []),
+    ('routine.stopped', '%@：時刻表に便が見つからないため、いつもの便のお知らせを止めました', '%@: no longer in the timetable, so its regular alerts have stopped', '%@：时刻表中找不到该班次，已停止常坐班次提醒', ['String']),
+
     # ---- 時刻表タブ ----
     ('timetable.nextService', '次の運行日を表示', 'Show next service day', '查看下一个运行日', []),
     ('timetable.backToToday', '今日に戻る', 'Back to today', '回到今天', []),
@@ -416,6 +431,7 @@ ENTRIES = [
     ('tutorial.timetable', '「時刻表」でも同じカードで経路を変えられます。選んだ経路はホームにも反映されます。', 'Use the same route card in Timetable. Changes also apply to Home.', '在“时刻表”中也可以用相同的卡片更改路线，首页会同步更新。', []),
 
     # ---- 天気 ----
+    ('weather.rainSoon', '1時間以内に雨が降りそうです。傘があると安心です。', 'Rain is likely within the hour. Consider taking an umbrella.', '一小时内可能会下雨，建议带伞。', []),
     ('weather.invalidURL', '天気情報の取得先を組み立てられませんでした。', 'The weather request could not be built.', '无法构建天气信息的请求地址。', []),
     ('weather.requestFailed', '天気情報を取得できませんでした。通信状態を確認してください。', 'The weather could not be fetched. Please check your connection.', '无法获取天气信息。请检查网络连接。', []),
     ('weather.decodingFailed', '天気情報の形式を解釈できませんでした。', 'The weather response could not be read.', '无法解析天气信息的格式。', []),

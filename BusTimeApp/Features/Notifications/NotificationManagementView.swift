@@ -14,6 +14,7 @@ struct NotificationManagementView: View {
         VStack(alignment: .leading, spacing: SkyMetrics.sectionSpacing) {
           permissionCard
           liveActivityCard
+          if !viewModel.routineNotices.isEmpty { routineNotices }
           localNotifications
         }
         .padding(.horizontal, SkyMetrics.screenPadding)
@@ -90,6 +91,55 @@ struct NotificationManagementView: View {
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .skyCard()
+  }
+
+  private var routineNotices: some View {
+    VStack(alignment: .leading, spacing: 12) {
+      SkySectionLabel(text: L10n.Routine.section)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .skyCaptionSurface(sky)
+
+      ForEach(viewModel.routineNotices) { notice in
+        routineRow(for: notice)
+      }
+    }
+  }
+
+  private func routineRow(for notice: RoutineBusNotice) -> some View {
+    DynamicTypeStack(verticalAlignment: .top, spacing: 12) {
+      Image(systemName: "repeat")
+        .dynamicFont(size: 16, relativeTo: .body, weight: .medium)
+        .foregroundStyle(sky.accentReadable)
+        .accessibilityHidden(true)
+
+      VStack(alignment: .leading, spacing: 4) {
+        Text(notice.busDescription)
+          .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
+          .foregroundStyle(sky.ink)
+          .fixedSize(horizontal: false, vertical: true)
+        Text(L10n.Routine.rowTiming(notice.minutesBefore))
+          .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
+          .foregroundStyle(sky.inkSecondary)
+          .fixedSize(horizontal: false, vertical: true)
+        RoutineStatusText(
+          notice: notice,
+          nextDate: viewModel.nextRoutineAlert(for: notice)?.notificationDate
+        )
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+
+      Button {
+        Task { await viewModel.removeRoutine(notice) }
+      } label: {
+        Image(systemName: "trash")
+          .dynamicFont(size: 16, relativeTo: .body, weight: .regular)
+          .foregroundStyle(sky.warning)
+          .scaledTapTarget()
+      }
+      .buttonStyle(SkyPressStyle())
+      .accessibilityLabel(L10n.Routine.remove)
+    }
+    .skyCard(radius: 16, padding: 16)
   }
 
   private var localNotifications: some View {

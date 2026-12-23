@@ -22,6 +22,8 @@ struct SkyWeather: Codable, Equatable, Sendable {
   var hasThunder: Bool = false
   /// 風の強さです。毎秒何メートルかで持ちます。
   var windSpeed: Double = 0
+  /// 次に雨が降り始めそうな時刻です。予報がないときや、以前の版が保存した天気ではnilです。
+  var rainExpectedAt: Date? = nil
 
   /// 何も起きていない空です。
   static let clear = SkyWeather()
@@ -51,6 +53,31 @@ struct SkyWeather: Codable, Equatable, Sendable {
   var celestialVisibility: Double {
     pow(1 - skyObscuration, 2)
   }
+
+  /// まだ降っておらず、1時間以内に降り始めそうかどうかです。
+  ///
+  /// 予報は時刻で持ち、見るたびに判定します。取得時に「もうすぐ雨」と決めてしまうと、
+  /// 通信できないあいだに古い案内が残り続けるためです。
+  func expectsRain(at now: Date) -> Bool {
+    guard precipitation == .none, let rainExpectedAt else { return false }
+    let remaining = rainExpectedAt.timeIntervalSince(now)
+    return remaining <= Self.rainNoticeLead && remaining > -Self.rainNoticeGrace
+  }
+
+  /// 雨が近いあいだだけ雲を増やした、背景用の空模様です。まだ降っていない雨は描きません。
+  func anticipatingRain(at now: Date) -> SkyWeather {
+    guard expectsRain(at: now) else { return self }
+    var weather = self
+    weather.cloudCover = max(cloudCover, Self.cloudCoverBeforeRain)
+    return weather
+  }
+
+  /// 何秒前から雨を知らせるかです。
+  private static let rainNoticeLead: TimeInterval = 60 * 60
+  /// 予報の時刻を過ぎても、次の取得で降り始めが分かるまで案内を残す秒数です。
+  private static let rainNoticeGrace: TimeInterval = 15 * 60
+  /// 雨が近いときの雲の割合です。
+  private static let cloudCoverBeforeRain: Double = 0.75
 
   var rainStrokeOpacity: Double {
     switch rainIntensity {
@@ -165,6 +192,35 @@ enum WeatherCodeInterpreter {
     }
 
     return weather
+  }
+}
+
+/// これから降る雨の予報です。
+enum RainForecast {
+  /// 予報1つ分の長さです。
+  static let slotDuration: TimeInterval = 15 * 60
+  /// 傘の用意を勧める、1時間あたりの最小の降水量です。
+  private static let noticeableRainPerHour: Double = 0.5
+
+  /// 15分ごとの予報から、次に雨が降り始めそうな時刻を求めます。
+  ///
+  /// 各値は、その時刻までの15分間の降水量です。
+  /// 海浜幕張では1時間ごとの予報を分けた値なので、降り始めの分までは分かりません。
+  /// - Parameter observedAt: 現在の天気の時刻です。これより後の予報だけを使います。
+  static func onset(
+    times: [TimeInterval],
+    precipitation: [Double?],
+    codes: [Int?],
+    observedAt: TimeInterval
+  ) -> Date? {
+    for (time, (amount, code)) in zip(times, zip(precipitation, codes)) where time > observedAt {
+      guard let amount, let code, WeatherCodeInterpreter.isRaining(code: code) else { continue }
+      let perHour = amount * (60 * 60 / slotDuration)
+      if perHour >= noticeableRainPerHour {
+        return Date(timeIntervalSince1970: time - slotDuration)
+      }
+    }
+    return nil
   }
 }
 

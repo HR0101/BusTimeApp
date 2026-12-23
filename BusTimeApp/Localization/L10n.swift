@@ -650,6 +650,45 @@ public enum L10n {
     public static var otherBusShowing: String { String(localized: "options.otherBusShowing") }
   }
 
+  public enum Routine {
+    /// いつもの便
+    public static var section: String { String(localized: "routine.section") }
+    /// この便が走る平日に、毎回お知らせします。土日・祝日・運休日は鳴りません。
+    public static var description: String { String(localized: "routine.description") }
+    /// いつもの便に登録
+    public static var register: String { String(localized: "routine.register") }
+    /// 登録済み：%lld分前
+    public static func current(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "routine.current"), arg0)
+    }
+    /// 平日の%lld分前
+    public static func rowTiming(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "routine.rowTiming"), arg0)
+    }
+    /// 次回のお知らせ：%@
+    public static func next(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "routine.next"), arg0)
+    }
+    /// いつもの便の登録を解除
+    public static var remove: String { String(localized: "routine.remove") }
+    /// この便が時刻表に見つかりません。登録を解除して、別の便を選び直してください。
+    public static var missing: String { String(localized: "routine.missing") }
+    /// 通知をまだ登録できていません。通知の許可と、設定済みの通知の数を確認してください。
+    public static var notRegistered: String { String(localized: "routine.notRegistered") }
+    /// いつもの便は%lld件まで登録できます。追加するには、「設定した通知」で不要な便を解除してください。
+    public static func limit(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "routine.limit"), arg0)
+    }
+    /// 先の日付の通知は、アプリを開いたときに追加します。
+    public static var rolling: String { String(localized: "routine.rolling") }
+    /// 続けて受け取るには、アプリを一度開いてください。
+    public static var lastAlert: String { String(localized: "routine.lastAlert") }
+    /// %@：時刻表に便が見つからないため、いつもの便のお知らせを止めました
+    public static func stopped(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "routine.stopped"), arg0)
+    }
+  }
+
   public enum Timetable {
     /// 次の運行日を表示
     public static var nextService: String { String(localized: "timetable.nextService") }
@@ -814,6 +853,8 @@ public enum L10n {
   }
 
   public enum Weather {
+    /// 1時間以内に雨が降りそうです。傘があると安心です。
+    public static var rainSoon: String { String(localized: "weather.rainSoon") }
     /// 天気情報の取得先を組み立てられませんでした。
     public static var invalidURL: String { String(localized: "weather.invalidURL") }
     /// 天気情報を取得できませんでした。通信状態を確認してください。

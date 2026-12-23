@@ -7,8 +7,10 @@ import Combine
 /// 直前に取得できた空模様をそのまま保ち、次の更新を待ちます。
 @MainActor
 final class WeatherViewModel: ObservableObject {
-  /// 背景に描く空模様です。取得できていないあいだは晴れとして扱います。
+  /// 最後に取得した空模様です。取得できていないあいだは晴れとして扱います。
   @Published private(set) var weather: SkyWeather = .clear
+  /// 背景に渡す空模様です。雨が近いあいだは雲を増やします。
+  var displayedWeather: SkyWeather { weather.anticipatingRain(at: nowProvider()) }
   /// 直近の取得に失敗したかどうかです。設定画面での案内に使います。
   @Published private(set) var hasFailedRecently = false
   /// 最後に取得に成功した時刻です。キャッシュを表示している場合にも保持します。
