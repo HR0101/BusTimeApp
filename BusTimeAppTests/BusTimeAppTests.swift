@@ -673,6 +673,67 @@ struct BusTimeAppTests {
         #expect(viewModel.hasFailedRecently == true)
     }
 
+    /// 10:00に観測し、15分ごとの予報を添えたOpen-Meteoの応答です。
+    private func weatherResponse(code: Int = 1, forecast: String) -> Data {
+        Data("""
+        {"current":{"time":36000,"weather_code":\(code),"precipitation":0.0,"cloud_cover":20,"wind_speed_10m":3.0},
+         "minutely_15":\(forecast)}
+        """.utf8)
+    }
+
+    @Test
+    func rainForecastUsesTheFirstNoticeableSlotAfterTheObservation() throws {
+        // 予報の値は、その時刻までの15分間の降水量です。0.05 mmは1時間あたり0.2 mmで、傘を勧めません。
+        let weather = try OpenMeteoWeatherService.weather(from: weatherResponse(forecast: """
+        {"time":[36000,36900,37800,38700,39600],
+         "precipitation":[2.0,0.05,null,0.3,1.0],"weather_code":[63,51,61,61,63]}
+        """))
+        #expect(weather.rainExpectedAt == Date(timeIntervalSince1970: 37800))
+        #expect(weather.cloudCover == 0.2)
+
+        // 雪や曇りの予報は、雨として知らせません。
+        let snow = try OpenMeteoWeatherService.weather(from: weatherResponse(forecast: """
+        {"time":[36000,36900],"precipitation":[0,1.0],"weather_code":[3,73]}
+        """))
+        #expect(snow.rainExpectedAt == nil)
+    }
+
+    @Test
+    func brokenForecastDoesNotDiscardTheCurrentWeather() throws {
+        for forecast in ["null", "{}", #"{"time":"broken"}"#] {
+            let weather = try OpenMeteoWeatherService.weather(from: weatherResponse(code: 61, forecast: forecast))
+            #expect(weather.isRaining)
+            #expect(weather.rainExpectedAt == nil)
+        }
+    }
+
+    @Test
+    func rainNoticeAppearsOnlyWithinTheHourBeforeItStarts() {
+        let onset = Date(timeIntervalSince1970: 100_000)
+        var weather = SkyWeather(cloudCover: 0.1, rainExpectedAt: onset)
+        #expect(!weather.expectsRain(at: onset.addingTimeInterval(-61 * 60)))
+        #expect(weather.expectsRain(at: onset.addingTimeInterval(-60 * 60)))
+        #expect(weather.expectsRain(at: onset))
+        // 通信できないまま時間が過ぎたら、古い予報を残しません。
+        #expect(!weather.expectsRain(at: onset.addingTimeInterval(15 * 60)))
+
+        // 背景は雲だけを増やし、雨は描きません。
+        let sky = weather.anticipatingRain(at: onset)
+        #expect(sky.cloudCover > weather.cloudCover)
+        #expect(!sky.isRaining)
+        #expect(weather.anticipatingRain(at: onset.addingTimeInterval(-2 * 60 * 60)) == weather)
+
+        weather.precipitation = .rain(.light)
+        #expect(!weather.expectsRain(at: onset))
+    }
+
+    @Test
+    func weatherSavedBeforeTheForecastWasAddedStillLoads() throws {
+        let encoded = try JSONEncoder().encode(SkyWeather.rain(.light))
+        #expect(!String(decoding: encoded, as: UTF8.self).contains("rainExpectedAt"))
+        #expect(try JSONDecoder().decode(SkyWeather.self, from: encoded) == .rain(.light))
+    }
+
     @Test @MainActor
     func weatherRestoresTheLastSuccessfulValueFromCache() async {
         let defaults = makeIsolatedDefaults()

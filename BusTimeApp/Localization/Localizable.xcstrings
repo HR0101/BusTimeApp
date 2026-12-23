@@ -8498,6 +8498,29 @@
         }
       }
     },
+    "weather.rainSoon": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rain is likely within the hour. Consider taking an umbrella."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1時間以内に雨が降りそうです。傘があると安心です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一小时内可能会下雨，建议带伞。"
+          }
+        }
+      }
+    },
     "weather.requestFailed": {
       "extractionState": "manual",
       "localizations": {

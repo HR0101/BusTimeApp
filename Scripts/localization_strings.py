@@ -430,6 +430,7 @@ ENTRIES = [
     ('tutorial.timetable', '「時刻表」でも同じカードで経路を変えられます。選んだ経路はホームにも反映されます。', 'Use the same route card in Timetable. Changes also apply to Home.', '在“时刻表”中也可以用相同的卡片更改路线，首页会同步更新。', []),
 
     # ---- 天気 ----
+    ('weather.rainSoon', '1時間以内に雨が降りそうです。傘があると安心です。', 'Rain is likely within the hour. Consider taking an umbrella.', '一小时内可能会下雨，建议带伞。', []),
     ('weather.invalidURL', '天気情報の取得先を組み立てられませんでした。', 'The weather request could not be built.', '无法构建天气信息的请求地址。', []),
     ('weather.requestFailed', '天気情報を取得できませんでした。通信状態を確認してください。', 'The weather could not be fetched. Please check your connection.', '无法获取天气信息。请检查网络连接。', []),
     ('weather.decodingFailed', '天気情報の形式を解釈できませんでした。', 'The weather response could not be read.', '无法解析天气信息的格式。', []),
