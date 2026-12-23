@@ -278,6 +278,8 @@ struct RoutineBusNotice: Identifiable, Codable, Equatable {
     var minutesBefore: Int
     /// 便がなくなったことを、すでに画面で伝えたかどうかです。
     var isMissing = false
+    /// 「1本あとの便へ」で見送った運行日です。この日だけ鳴らさず、次の運行日からは元どおり鳴らします。
+    var skippedServiceDay: Date?
 
     var busDescription: String { L10n.Notify.busDescription(departure, stopSummary) }
 
@@ -287,6 +289,10 @@ struct RoutineBusNotice: Identifiable, Codable, Equatable {
     func matches(_ bus: Bus, routeName: String) -> Bool {
         guard self.routeName == routeName else { return false }
         return (tripID != nil && tripID == bus.tripID) || departure == bus.departure
+    }
+
+    func isSkipped(on serviceDay: Date) -> Bool {
+        skippedServiceDay.map { AppCalendar.japan.isDate($0, inSameDayAs: serviceDay) } ?? false
     }
 
     /// これから鳴らす通知を、日付の早い順に返します。

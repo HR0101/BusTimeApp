@@ -3552,6 +3552,43 @@ struct NotificationSynchronizationTests {
         #expect(routineDays(viewModel, 1) == ["2027-06-16"])
     }
 
+    @Test func skippedRoutineStaysSilentOnThatDayOnly() async throws {
+        let original = snapshots([trip("a", "8:00", "8:08"), trip("b", "8:20", "8:28")])
+        let viewModel = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { original })
+        let now = date(6, 0)
+        await viewModel.synchronize(with: original, now: now)
+        let bus = original["mansion-station"]!.timetable(on: serviceDay)[0]
+        let route = BusRoute.mansionToStation.rawValue
+        await viewModel.setRoutine(for: bus, routeName: route, minutesBefore: 5, now: now)
+        let today = try #require(viewModel.routineAlerts.first?.identifier)
+        #expect(center.requests[today] != nil)
+
+        // 登録していない便を見送っても変わりません。
+        await viewModel.skipRoutine(routeName: route, departure: "8:20", departureDate: date(8, 20), now: now)
+        #expect(routineDays(viewModel, 1) == ["2027-06-16"])
+
+        // 登録済みの通知を外し、次の運行日からは残します。便がなくなったとは伝えません。
+        await viewModel.skipRoutine(routeName: route, departure: "8:00", departureDate: date(8, 0), now: now)
+        #expect(center.requests[today] == nil)
+        #expect(routineDays(viewModel, 1) == ["2027-06-17"])
+        #expect(!viewModel.hasAlert(for: bus))
+        #expect(viewModel.routineNotices.map(\.isMissing) == [false])
+        #expect(viewModel.timetableChangeMessage == nil)
+
+        // 個別の通知を取り消したあとや、起動し直したあとも鳴りません。
+        let oneOff = try await schedule(viewModel, from: original).get()
+        viewModel.cancelNotification(for: oneOff)
+        await viewModel.synchronize(with: original, now: now)
+        #expect(routineDays(viewModel, 1) == ["2027-06-17"])
+        let relaunched = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { original })
+        await relaunched.synchronize(with: original, now: now)
+        #expect(routineDays(relaunched, 1) == ["2027-06-17"])
+
+        // 登録し直すと、その日も鳴ります。
+        await relaunched.setRoutine(for: bus, routeName: route, minutesBefore: 5, now: now)
+        #expect(routineDays(relaunched, 1) == ["2027-06-16"])
+    }
+
     @Test func fullNotificationCenterIsReported() async throws {
         let original = snapshots([trip("a", "8:00", "8:08")])
         let viewModel = NotificationViewModel(center: center, defaults: defaults)

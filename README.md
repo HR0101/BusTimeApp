@@ -120,6 +120,7 @@
 - 平日の便は「いつもの便」に登録でき、その便が走る平日に毎回通知します。土日・祝日・運休日と、特別ダイヤでその便がない日は鳴りません。登録できるのは4便までです。
   - iOSの繰り返し通知は休日を飛ばせないため、日付ごとの通知を31日先まで、全体で最大20件を端末に登録します。1便なら約1か月、4便なら約1週間分です。起動・復帰・時刻表の更新のたびに、時刻の変更と運休日を反映して続きを足します。登録した最後の通知では、アプリを開くと続くことを伝えます。
   - 同じ日の同じ便に個別の通知があれば、そちらだけを鳴らします。個別の通知を解除すると、いつもの便の通知に戻ります。
+  - 「1本あとの便へ」で見送った便は、その運行日だけ鳴りません。次の運行日からは元どおり鳴り、登録し直すと当日も鳴ります。
   - 便が時刻表からなくなったときは、近い時刻の便へ移さず、止めたことを画面で伝えます。
 - 通知一覧では個別削除と全件削除ができ、期限切れの保存データは起動時に整理します。全件削除の対象は個別の通知だけで、いつもの便は1件ずつ解除します。
 - 通知の保存形式にはバージョンを持たせ、旧形式からの移行を実装しています。壊れた保存データを無理に上書きしません。
@@ -1214,7 +1215,7 @@ UIテストでは、ホーム／時刻表の遷移、最大Dynamic Typeでの主
 - `notificationTimeCannotBeScheduledInThePast`: 過去通知の拒否
 - `legacyNotificationStorageMigratesToVersionedEnvelope`: 旧保存形式のversion付きEnvelopeへの移行
 - `corruptNotificationStorageIsNotOverwritten`: 壊れた保存Dataを無理に上書きしない
-- `NotificationSynchronizationTests`: 便の時刻変更・運休・廃止への追従、運休前日のお知らせ、いつもの便の祝日・運休日の除外と二重通知の防止、64件の上限、OS側の登録状態との一致
+- `NotificationSynchronizationTests`: 便の時刻変更・運休・廃止への追従、運休前日のお知らせ、いつもの便の祝日・運休日・見送った日の除外と二重通知の防止、64件の上限、OS側の登録状態との一致
 - `currentServiceDayDepartureDoesNotRollToTomorrow`: 当日便を誤って翌日へ送らない
 - `currentServiceDayKeepsAfterMidnightBusOnTheCorrectDate`: 0時台便を正しい翌暦日に配置
 - `liveActivityRemainingTimeOmitsSeconds`: Activityの残り時間を分単位に限定
