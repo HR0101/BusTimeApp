@@ -9,16 +9,15 @@ struct SettingsView: View {
   @ObservedObject var notificationViewModel: NotificationViewModel
   let timetableSnapshots: [String: TimetableSnapshot]
   @State private var isShowingInquiry = false
+  @AppStorage(SkyBackgroundStyle.storageKey) private var backgroundStyle: SkyBackgroundStyle = .pixel
 
   var body: some View {
     NavigationStack {
       ScrollView(showsIndicators: false) {
         VStack(alignment: .leading, spacing: SkyMetrics.sectionSpacing) {
+          notificationsCard
           appearanceCard
-          cardOpacityCard
-          liveActivityCard
           supportCard
-          legalCard
         }
         .padding(.horizontal, SkyMetrics.screenPadding)
         .padding(.top, 16)
@@ -49,58 +48,80 @@ struct SettingsView: View {
     .environment(\.skyCardOpacity, viewModel.cardOpacity)
   }
 
-  /// 時刻に連動する配色について説明するカードです。設定項目ではなく案内です。
+  /// 表示モード、背景、カードの濃さをまとめたカードです。
   private var appearanceCard: some View {
     VStack(alignment: .leading, spacing: 12) {
       SkySectionLabel(text: L10n.Settings.appearanceSection)
 
-      Text(L10n.Settings.appearanceTitle)
-        .dynamicFont(size: 18, relativeTo: .title3, weight: .semibold, design: .rounded)
-        .foregroundStyle(sky.ink)
-        .fixedSize(horizontal: false, vertical: true)
+      VStack(spacing: 0) {
+        settingRow(L10n.Settings.appearanceMode) {
+          Picker(
+            L10n.Settings.appearanceMode,
+            selection: Binding(
+              get: { viewModel.appearancePreference },
+              set: viewModel.setAppearancePreference
+            )
+          ) {
+            ForEach(AppearancePreference.allCases) { preference in
+              Text(preference.title).tag(preference)
+            }
+          }
+          .accessibilityIdentifier("appearance-mode")
+        }
 
-      Text(L10n.Settings.appearanceDescription)
-        .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
-        .foregroundStyle(sky.inkSecondary)
-        .fixedSize(horizontal: false, vertical: true)
-
-      Picker(
-        L10n.Settings.appearanceMode,
-        selection: Binding(
-          get: { viewModel.appearancePreference },
-          set: viewModel.setAppearancePreference
-        )
-      ) {
-        ForEach(AppearancePreference.allCases) { preference in
-          Text(preference.title).tag(preference)
+        settingRow(L10n.Settings.backgroundStyle) {
+          Picker(L10n.Settings.backgroundStyle, selection: $backgroundStyle) {
+            ForEach(SkyBackgroundStyle.allCases) { style in
+              Text(style.title).tag(style)
+            }
+          }
+          .accessibilityIdentifier("background-style")
         }
       }
-      .pickerStyle(.menu)
-      .tint(sky.accent)
 
       skyPreviewStrip
+      cardOpacitySlider
 
-      if let weatherStatusMessage {
-        SkyNoticeRow(message: weatherStatusMessage, systemImage: "cloud.rain")
+      // シンプルな背景は天気を使わないので、天気の案内も出しません。
+      if backgroundStyle == .pixel {
+        weatherInformation
       }
-
-      Text(L10n.Settings.weatherNotice)
-        .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
-        .foregroundStyle(sky.inkSecondary)
-        .fixedSize(horizontal: false, vertical: true)
-
-      VStack(alignment: .leading, spacing: 4) {
-        Link(L10n.Settings.weatherAttribution, destination: URL(string: "https://open-meteo.com/")!)
-        Link("CC BY 4.0", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
-      }
-      .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
-      .tint(sky.accentReadable)
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .skyCard()
   }
 
-  /// 天気の取得状況です。まだ一度も取得していないときは、下の説明だけで足りるのでnilです。
+  /// 項目名と、選択肢のメニューを並べた行です。
+  private func settingRow(_ title: String, @ViewBuilder picker: @escaping () -> some View) -> some View {
+    DynamicTypeStack(spacing: 8) {
+      Text(title)
+        .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
+        .foregroundStyle(sky.ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // メニュー側が同じ名前を読み上げます。
+        .accessibilityHidden(true)
+      picker()
+        .labelsHidden()
+        .pickerStyle(.menu)
+        .tint(sky.accentReadable)
+    }
+    .frame(minHeight: SkyMetrics.minimumTapSize)
+  }
+
+  @ViewBuilder
+  private var weatherInformation: some View {
+    if let weatherStatusMessage {
+      SkyNoticeRow(message: weatherStatusMessage, systemImage: "cloud.rain")
+    }
+    HStack(spacing: 12) {
+      Link(L10n.Settings.weatherAttribution, destination: URL(string: "https://open-meteo.com/")!)
+      Link("CC BY 4.0", destination: URL(string: "https://creativecommons.org/licenses/by/4.0/")!)
+    }
+    .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
+    .tint(sky.accentReadable)
+  }
+
+  /// 天気の取得状況です。まだ一度も取得していないときはnilです。
   private var weatherStatusMessage: String? {
     guard let lastUpdate = weatherViewModel.lastSuccessfulUpdate else {
       return weatherViewModel.hasFailedRecently ? L10n.Settings.weatherUnavailable : nil
@@ -132,7 +153,7 @@ struct SettingsView: View {
       ForEach(previewHours, id: \.hour) { item in
         VStack(spacing: 8) {
           // 日付は背景本体と同じものを使い、今日の背景と同じ空の移り変わりを見せます。
-          SkyCanvas()
+          SkyScene()
             .environment(\.sky, SkyPalette.at(hour: item.hour, day: sky.day))
             .frame(height: 80)
             .clipShape(RoundedRectangle(cornerRadius: SkyMetrics.controlRadius, style: .continuous))
@@ -147,15 +168,12 @@ struct SettingsView: View {
     .accessibilityLabel(L10n.Settings.previewAccessibility)
   }
 
-  /// カードの地の濃さを選ぶカードです。
-  private var cardOpacityCard: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      SkySectionLabel(text: L10n.Settings.cardOpacitySection)
-
-      Text(L10n.Settings.cardOpacityDescription)
-        .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
-        .foregroundStyle(sky.inkSecondary)
-        .fixedSize(horizontal: false, vertical: true)
+  /// カードの地の濃さです。
+  private var cardOpacitySlider: some View {
+    VStack(alignment: .leading, spacing: 4) {
+      Text(L10n.Settings.cardOpacitySection)
+        .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
+        .foregroundStyle(sky.ink)
 
       HStack(spacing: 12) {
         Text(L10n.Settings.cardOpacityLight)
@@ -176,21 +194,13 @@ struct SettingsView: View {
           .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
           .foregroundStyle(sky.inkSecondary)
       }
-
-      SkyNoticeRow(message: L10n.Settings.cardOpacityNotice)
     }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard()
   }
 
+  /// 問い合わせと規約をまとめたカードです。
   private var supportCard: some View {
-    VStack(alignment: .leading, spacing: 12) {
+    VStack(alignment: .leading, spacing: 8) {
       SkySectionLabel(text: L10n.Settings.supportSection)
-
-      Text(L10n.Settings.contactDescription)
-        .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
-        .foregroundStyle(sky.inkSecondary)
-        .fixedSize(horizontal: false, vertical: true)
 
       Button {
         isShowingInquiry = true
@@ -209,14 +219,6 @@ struct SettingsView: View {
         .frame(maxWidth: .infinity, minHeight: SkyMetrics.minimumTapSize, alignment: .leading)
       }
       .buttonStyle(SkyPressStyle())
-    }
-    .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard()
-  }
-
-  private var legalCard: some View {
-    VStack(alignment: .leading, spacing: 12) {
-      SkySectionLabel(text: L10n.Settings.legalSection)
       Link(destination: URL(string: "https://hr0101.dev/apps/bustimeapp/privacy/")!) {
         Label(L10n.Settings.privacyPolicy, systemImage: "arrow.up.right.square")
           .frame(maxWidth: .infinity, alignment: .leading)
@@ -237,7 +239,7 @@ struct SettingsView: View {
     .skyCard()
   }
 
-  private var liveActivityCard: some View {
+  private var notificationsCard: some View {
     VStack(alignment: .leading, spacing: 12) {
       SkySectionLabel(text: L10n.Settings.notificationsSection)
 
@@ -260,9 +262,7 @@ struct SettingsView: View {
       .tint(sky.accent)
       .disabled(!viewModel.isLiveActivityAvailable)
 
-      if viewModel.isLiveActivityAvailable {
-        SkyNoticeRow(message: L10n.Settings.liveActivityAvailable)
-      } else {
+      if !viewModel.isLiveActivityAvailable {
         SkyNoticeRow(
           message: L10n.Options.liveActivityUnavailable,
           systemImage: "exclamationmark.circle.fill",

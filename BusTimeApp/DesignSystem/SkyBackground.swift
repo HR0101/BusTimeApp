@@ -216,10 +216,44 @@ struct SeasonalMotifs: Equatable {
   }
 }
 
-/// アプリ全体の背景です。画面いっぱいにドット絵の空を敷きます。
+/// 背景の種類です。設定画面で選べます。
+enum SkyBackgroundStyle: String, CaseIterable, Identifiable {
+  /// 時刻・季節・天気で変わるドット絵の景色です。
+  case pixel
+  /// 時刻の空の色だけを使う、動かないグラデーションです。
+  case simple
+
+  static let storageKey = "skyBackgroundStyle"
+
+  var id: Self { self }
+
+  var title: String {
+    switch self {
+    case .pixel: return L10n.Settings.backgroundPixel
+    case .simple: return L10n.Settings.backgroundSimple
+    }
+  }
+}
+
+/// 選んでいる種類の景色です。背景本体と、設定画面の見本で使います。
+struct SkyScene: View {
+  @Environment(\.sky) private var sky
+  @AppStorage(SkyBackgroundStyle.storageKey) private var style: SkyBackgroundStyle = .pixel
+
+  var body: some View {
+    switch style {
+    case .pixel:
+      SkyCanvas()
+    case .simple:
+      LinearGradient(colors: [sky.skyTop, sky.skyBottom], startPoint: .top, endPoint: .bottom)
+    }
+  }
+}
+
+/// アプリ全体の背景です。画面いっぱいに、設定で選んだ景色を敷きます。
 struct SkyBackground: View {
   var body: some View {
-    SkyCanvas()
+    SkyScene()
       .ignoresSafeArea()
       .accessibilityHidden(true)
       // 「色を反転」は文字を読みやすくするための設定です。

@@ -698,24 +698,24 @@ public enum L10n {
   }
 
   public enum Settings {
-    /// プライバシー・利用規約
-    public static var legalSection: String { String(localized: "settings.legalSection") }
     /// プライバシーポリシー
     public static var privacyPolicy: String { String(localized: "settings.privacyPolicy") }
     /// 利用規約
     public static var termsOfUse: String { String(localized: "settings.termsOfUse") }
-    /// ブラウザで開発者のWebサイトを開きます。本文は日本語で掲載しています。
+    /// ブラウザで開きます。本文は日本語です。
     public static var legalWebsiteNotice: String { String(localized: "settings.legalWebsiteNotice") }
     /// 設定
     public static var title: String { String(localized: "settings.title") }
-    /// 画面の色
+    /// 見た目
     public static var appearanceSection: String { String(localized: "settings.appearanceSection") }
-    /// 時刻に合わせて変わります
-    public static var appearanceTitle: String { String(localized: "settings.appearanceTitle") }
-    /// 朝は明るい空、夕方は夕焼け、夜は星空へと背景がゆっくり変化します。太陽と月の位置も現在時刻に合わせて動きます。
-    public static var appearanceDescription: String { String(localized: "settings.appearanceDescription") }
     /// 表示モード
     public static var appearanceMode: String { String(localized: "settings.appearanceMode") }
+    /// 背景
+    public static var backgroundStyle: String { String(localized: "settings.backgroundStyle") }
+    /// ドット絵
+    public static var backgroundPixel: String { String(localized: "settings.backgroundPixel") }
+    /// シンプル
+    public static var backgroundSimple: String { String(localized: "settings.backgroundSimple") }
     /// 時刻に合わせる
     public static var appearanceAutomatic: String { String(localized: "settings.appearanceAutomatic") }
     /// システム設定
@@ -724,8 +724,6 @@ public enum L10n {
     public static var appearanceLight: String { String(localized: "settings.appearanceLight") }
     /// ダーク
     public static var appearanceDark: String { String(localized: "settings.appearanceDark") }
-    /// 海浜幕張駅付近の天気をもとに、雨や雲などを背景に描きます。
-    public static var weatherNotice: String { String(localized: "settings.weatherNotice") }
     /// 天気データ提供：Open-Meteo
     public static var weatherAttribution: String { String(localized: "settings.weatherAttribution") }
     /// 天気は%@に更新しました
@@ -750,32 +748,24 @@ public enum L10n {
     public static var previewAccessibility: String { String(localized: "settings.previewAccessibility") }
     /// カードの濃さ
     public static var cardOpacitySection: String { String(localized: "settings.cardOpacitySection") }
-    /// 背景の風景がどれだけ透けるかを選べます。
-    public static var cardOpacityDescription: String { String(localized: "settings.cardOpacityDescription") }
     /// うすい
     public static var cardOpacityLight: String { String(localized: "settings.cardOpacityLight") }
     /// こい
     public static var cardOpacityDense: String { String(localized: "settings.cardOpacityDense") }
-    /// 時刻表のように文字が詰まった画面は、ここより少し濃く表示されます
-    public static var cardOpacityNotice: String { String(localized: "settings.cardOpacityNotice") }
     /// バスのお知らせ
     public static var notificationsSection: String { String(localized: "settings.notificationsSection") }
     /// Live Activityを使う
     public static var liveActivityToggle: String { String(localized: "settings.liveActivityToggle") }
-    /// 通常の通知と一緒に、ロック画面やDynamic Islandへ残り時間を表示します。
+    /// ロック画面やDynamic Islandに残り時間を表示します。
     public static var liveActivityDescription: String { String(localized: "settings.liveActivityDescription") }
     /// 運休の前日に知らせる
     public static var closureNoticeToggle: String { String(localized: "settings.closureNoticeToggle") }
-    /// 祝日や年末年始など、平日の運休が始まる前日の21時に1回お知らせします。毎週の土日は対象外です。
+    /// 祝日や年末年始の前日21時に1回通知します。毎週の土日は対象外です。
     public static var closureNoticeDescription: String { String(localized: "settings.closureNoticeDescription") }
-    /// 対応端末では最初からオンです。ここでいつでも変更できます。
-    public static var liveActivityAvailable: String { String(localized: "settings.liveActivityAvailable") }
     /// サポート
     public static var supportSection: String { String(localized: "settings.supportSection") }
     /// ご意見・お問い合わせ
     public static var contactButton: String { String(localized: "settings.contactButton") }
-    /// 時刻表の誤りやアプリの不具合、ご要望をアプリ内から送信できます。
-    public static var contactDescription: String { String(localized: "settings.contactDescription") }
   }
 
   public enum Tutorial {
