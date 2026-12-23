@@ -42,9 +42,23 @@ class DatabaseLimitExceeded extends Error {}
 class PayloadTooLargeError extends Error {}
 class InvalidUTF8Error extends Error {}
 
+// Reads every client depends on. Their results form a small, fixed set of cache entries,
+// so varying the request cannot use up this budget while the edge cache works.
 async function allowDatabaseRead(env) {
   const { success } = await env.DATABASE_LIMITER.limit({ key: "database-reads" });
   if (!success) throw new DatabaseLimitExceeded();
+}
+
+// Old versions are read only to build deltas, and the caller chooses which one. A separate
+// budget keeps a client that walks through versions from blocking the reads above.
+async function allowHistoryRead(env) {
+  const { success } = await env.DATABASE_LIMITER.limit({ key: "database-history" });
+  return success;
+}
+
+// Clients answer this status by fetching the full timetable, which is served from the cache.
+function versionUnavailable() {
+  return error(422, "Version unavailable. Fetch the full timetable.");
 }
 
 function sanitizeSingleLine(value) {
@@ -446,6 +460,9 @@ async function sha256(value) {
 }
 
 const etagNamespace = "r2";
+const publicCacheControl = "public, max-age=600";
+// Marks a cached lookup that found no such version. Never sent to clients.
+const missingVersionHeader = "X-Timetable-Missing-Version";
 
 async function reply(payload) {
   const body = JSON.stringify(payload);
@@ -453,7 +470,7 @@ async function reply(payload) {
   // ETags (which could pair a newer catalog ETag with stale data) no longer match and get a 200.
   const etag = '"' + etagNamespace + "-" + await sha256(body) + '"';
   return new Response(body, {
-    headers: { ...securityHeaders, "Cache-Control": "public, max-age=600", ETag: etag },
+    headers: { ...securityHeaders, "Cache-Control": publicCacheControl, ETag: etag },
   });
 }
 
@@ -462,6 +479,15 @@ function cacheKeyRequest(url) {
   // Versioned cache entries prevent catalog and route snapshots from drifting across updates.
   cacheURL.pathname = "/__timetable_cache/v6" + cacheURL.pathname;
   return new Request(cacheURL, { method: "GET" });
+}
+
+// A cache is not certain to keep a 422 (the local Workers runtime drops it), so a missing
+// version is stored as an empty 200 with a marker and turned back into the 422 here.
+function fromCacheEntry(response, hit) {
+  const result = response.headers.has(missingVersionHeader)
+    ? versionUnavailable() : new Response(response.body, response);
+  result.headers.set("X-Timetable-Cache", hit ? "HIT" : "MISS");
+  return result;
 }
 
 // The key excludes caller headers and unvalidated parameters. Store a complete
@@ -476,9 +502,7 @@ async function cached(url, ctx, load) {
       ctx.waitUntil(caches.default.put(key, response.clone()).catch(() => {}));
     }
   }
-  const result = new Response(response.body, response);
-  result.headers.set("X-Timetable-Cache", hit ? "HIT" : "MISS");
-  return result;
+  return fromCacheEntry(response, hit);
 }
 
 async function routeCatalog(url, env, ctx) {
@@ -565,7 +589,7 @@ async function currentTimetable(url, env, ctx, routeId, targetVersion = null) {
 async function cachedDelta(url, env, ctx, routeId, since, currentResponse) {
   if (currentResponse.status !== 200) return currentResponse;
   const { version } = await currentResponse.clone().json();
-  if (since > version) return error(422, "Version unavailable. Fetch the full timetable.");
+  if (since > version) return versionUnavailable();
   const deltaResponse = await cached(versionedCacheURL(url, version), ctx,
     () => timetableChanges(env, routeId, since, currentResponse));
   if (deltaResponse.headers.get("X-Timetable-Cache") !== "HIT" &&
@@ -579,14 +603,17 @@ async function cachedDelta(url, env, ctx, routeId, since, currentResponse) {
 async function timetableChanges(env, routeId, since, currentResponse) {
   if (currentResponse.status !== 200) return currentResponse;
   const { buses, ...snapshot } = await currentResponse.json();
-  if (since > snapshot.version) return error(422, "Version unavailable. Fetch the full timetable.");
+  if (since > snapshot.version) return versionUnavailable();
   if (since === 0) return reply({ ...snapshot, upserts: buses, deleted_ids: [] });
   if (since === snapshot.version) return reply({ ...snapshot, upserts: [], deleted_ids: [] });
 
-  await allowDatabaseRead(env);
+  if (!await allowHistoryRead(env)) return versionUnavailable();
   const previous = await env.DB.prepare("SELECT buses FROM timetable_revisions WHERE route_id = ? AND version = ?")
     .bind(routeId, since).first();
-  if (!previous) return error(422, "Version unavailable. Fetch the full timetable.");
+  // A gap below the current version is never filled later, so remember it like a result.
+  if (!previous) {
+    return new Response(null, { headers: { "Cache-Control": publicCacheControl, [missingVersionHeader]: "1" } });
+  }
   const oldBuses = new Map(JSON.parse(previous.buses).map(bus => [bus.id, JSON.stringify(bus)]));
   const currentIds = new Set(buses.map(bus => bus.id));
   return reply({
@@ -631,11 +658,7 @@ async function serve(url, env, ctx, match, since, targetVersion = null) {
         if (targetVersion !== null) {
           const preCached = await caches.default.match(cacheKeyRequest(versionedCacheURL(url, targetVersion)))
             .catch(() => undefined);
-          if (preCached) {
-            const hit = new Response(preCached.body, preCached);
-            hit.headers.set("X-Timetable-Cache", "HIT");
-            return hit;
-          }
+          if (preCached) return fromCacheEntry(preCached, true);
         }
         const current = await currentTimetable(url, env, ctx, match[1], targetVersion);
         return cachedDelta(url, env, ctx, match[1], since, current);
