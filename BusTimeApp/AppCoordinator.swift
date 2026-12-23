@@ -13,6 +13,8 @@ enum AppEvent {
     case notificationScheduled(String)
     case liveActivityFailed(String)
     case dismiss
+    /// SwiftUIが、指定した画面を閉じたと知らせてきました。
+    case dismissed(AppState)
     case clearError
 }
 
@@ -93,6 +95,11 @@ final class AppCoordinator: ObservableObject {
             selectedBus = nil
             selectedTripReport = nil
             state = .dashboard
+
+        case let .dismissed(screen):
+            // 次の画面へ移ったあとに届いた知らせで、新しい画面まで閉じないようにします。
+            guard state == screen else { return }
+            send(.dismiss)
 
         case .clearError:
             notificationMessage = nil

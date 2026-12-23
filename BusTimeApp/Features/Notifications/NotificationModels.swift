@@ -219,7 +219,8 @@ enum BusNotificationTimeCalculator {
         return formatter.string(from: date)
     }
 
-    private static func timeComponents(from value: String) -> (hour: Int, minute: Int)? {
+    /// "7:10" のような表記から時と分を取り出します。時刻として成り立たない値はnilです。
+    static func timeComponents(from value: String) -> (hour: Int, minute: Int)? {
         let components = value.split(separator: ":").compactMap { Int($0) }
         guard components.count == 2,
               (0...23).contains(components[0]),

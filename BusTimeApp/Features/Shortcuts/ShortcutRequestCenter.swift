@@ -21,7 +21,7 @@ enum ShortcutOutcome: Equatable {
   case succeeded(String)
   /// 失敗です。利用者へ伝える理由を持ちます。
   case failed(String)
-  /// 画面が一定時間内に処理しませんでした。
+  /// 画面が一定時間内に依頼を受け取りませんでした。
   case noResponse
 }
 
@@ -64,7 +64,7 @@ extension ShortcutOutcome {
 final class ShortcutRequestCenter: ObservableObject {
   static let shared = ShortcutRequestCenter()
 
-  /// 画面が依頼を処理するまで待つ時間の既定値です。
+  /// 画面が依頼を受け取るまで待つ時間の既定値です。
   nonisolated static let defaultResponseTimeout: Duration = .seconds(15)
 
   /// 画面がまだ受け取っていない依頼です。
@@ -101,9 +101,13 @@ final class ShortcutRequestCenter: ObservableObject {
   }
 
   /// 画面が依頼を受け取ります。受け取った依頼は、預かり中ではなくなります。
+  ///
+  /// 受け取ったあとは時間で打ち切りません。初回は通知の許可を選ぶ時間がかかり、
+  /// 打ち切ると、通知を設定できたのに「応答がない」と伝えてしまうためです。
   func takePendingRequest() -> ShortcutRequest? {
     guard let request = pendingRequest else { return nil }
     pendingRequest = nil
+    timeoutTasks.removeValue(forKey: request.id)?.cancel()
     return request
   }
 

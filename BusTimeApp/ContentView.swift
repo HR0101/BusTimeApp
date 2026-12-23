@@ -195,7 +195,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: Binding(
           get: { coordinator.isTutorialPresented },
-          set: { if !$0 { coordinator.send(.dismiss) } }
+          set: { if !$0 { coordinator.send(.dismissed(.tutorial)) } }
         )) {
           TutorialView {
             coordinator.send(.tutorialCompleted)
@@ -207,7 +207,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: Binding(
           get: { coordinator.isSettingsPresented },
-          set: { if !$0 { coordinator.send(.dismiss) } }
+          set: { if !$0 { coordinator.send(.dismissed(.settings)) } }
         )) {
           SettingsView(
             viewModel: settingsViewModel,
@@ -219,7 +219,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: Binding(
           get: { coordinator.isNotificationsPresented },
-          set: { if !$0 { coordinator.send(.dismiss) } }
+          set: { if !$0 { coordinator.send(.dismissed(.notifications)) } }
         )) {
           NotificationManagementView(
             viewModel: notificationViewModel,
@@ -233,7 +233,7 @@ struct ContentView: View {
         }
         .sheet(isPresented: Binding(
           get: { coordinator.isNotificationOptionsPresented },
-          set: { if !$0 { coordinator.send(.dismiss) } }
+          set: { if !$0 { coordinator.send(.dismissed(.notificationOptions)) } }
         )) {
           if let bus = coordinator.selectedBus {
             NotificationOptionsView(
@@ -272,7 +272,7 @@ struct ContentView: View {
         }
         .alert(L10n.Notify.resultTitle, isPresented: Binding(
           get: { coordinator.isNotificationResultPresented },
-          set: { if !$0 { coordinator.send(.dismiss) } }
+          set: { if !$0 { coordinator.send(.dismissed(.notificationResult)) } }
         )) {
           Button(L10n.Common.ok) { coordinator.send(.dismiss) }
         } message: {

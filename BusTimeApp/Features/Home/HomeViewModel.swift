@@ -724,9 +724,8 @@ class HomeViewModel: ObservableObject {
     
     // "HH:mm"形式の文字列を、日付情報を持たない純粋な「時刻」のDateオブジェクトに変換します。
     private func timeStringToDate(_ timeString: String) -> Date? {
-        let components = timeString.split(separator: ":").map { Int($0) ?? 0 }
-        guard components.count == 2 else { return nil }
-        return calendar.date(from: DateComponents(hour: components[0], minute: components[1]))
+        guard let (hour, minute) = BusNotificationTimeCalculator.timeComponents(from: timeString) else { return nil }
+        return calendar.date(from: DateComponents(hour: hour, minute: minute))
     }
     
     // Dateオブジェクトから、その日の0時からの経過分数を計算します。(例: 1:30 -> 90)

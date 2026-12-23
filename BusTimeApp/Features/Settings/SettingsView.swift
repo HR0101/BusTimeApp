@@ -78,10 +78,9 @@ struct SettingsView: View {
 
       skyPreviewStrip
 
-      SkyNoticeRow(
-        message: weatherStatusMessage,
-        systemImage: "cloud.rain"
-      )
+      if let weatherStatusMessage {
+        SkyNoticeRow(message: weatherStatusMessage, systemImage: "cloud.rain")
+      }
 
       Text(L10n.Settings.weatherNotice)
         .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
@@ -99,11 +98,10 @@ struct SettingsView: View {
     .skyCard()
   }
 
-  private var weatherStatusMessage: String {
+  /// 天気の取得状況です。まだ一度も取得していないときは、下の説明だけで足りるのでnilです。
+  private var weatherStatusMessage: String? {
     guard let lastUpdate = weatherViewModel.lastSuccessfulUpdate else {
-      return weatherViewModel.hasFailedRecently
-        ? L10n.Settings.weatherUnavailable
-        : L10n.Settings.weatherNotice
+      return weatherViewModel.hasFailedRecently ? L10n.Settings.weatherUnavailable : nil
     }
 
     let formatter = DateFormatter()

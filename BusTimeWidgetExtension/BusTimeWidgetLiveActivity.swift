@@ -4,7 +4,13 @@ import SwiftUI
 
 struct BusTimeWidgetLiveActivity: Widget {
     /// 残り時間は通常の情報色です。表示場所で警告の意味を変えません。
-    private let countdownColor = Color(red: 0.15, green: 0.50, blue: 0.75)
+    /// ロック画面では外観に合わせて濃さを変え、常に黒いDynamic Islandでは明るい色を使います。
+    private let countdownColor = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 0.45, green: 0.75, blue: 0.98, alpha: 1)
+            : UIColor(red: 0.08, green: 0.38, blue: 0.60, alpha: 1)
+    })
+    private let islandCountdownColor = Color(red: 0.45, green: 0.75, blue: 0.98)
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BusActivityAttributes.self) { context in
@@ -13,22 +19,22 @@ struct BusTimeWidgetLiveActivity: Widget {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(context.attributes.routeName)
                         .font(.caption.bold())
-                        .foregroundColor(Color.gray)
+                        .foregroundStyle(.secondary)
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                     
                     HStack(alignment: .lastTextBaseline, spacing: 6) {
                         Text(context.attributes.busDepartureTime)
                             .font(.title2.bold())
-                            .foregroundColor(Color(red: 0.20, green: 0.25, blue: 0.30)) // columbusText
+                            .foregroundStyle(.primary)
                         
                         Image(systemName: "arrow.right")
                             .font(.subheadline.bold())
-                            .foregroundColor(Color.gray)
+                            .foregroundStyle(.secondary)
                         
                         Text(context.attributes.busArrivalTime)
                             .font(.headline.weight(.semibold))
-                            .foregroundColor(Color.gray)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 
@@ -40,7 +46,7 @@ struct BusTimeWidgetLiveActivity: Widget {
                     if context.showsDeparted {
                         Text(L10n.Remaining.departed)
                             .font(.headline.bold())
-                            .foregroundColor(Color.gray)
+                            .foregroundStyle(.secondary)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)
                             .background(Color.gray.opacity(0.2))
@@ -48,7 +54,7 @@ struct BusTimeWidgetLiveActivity: Widget {
                     } else {
                         Text(L10n.Widget.untilDeparture)
                             .font(.caption2.bold())
-                            .foregroundColor(Color.gray)
+                            .foregroundStyle(.secondary)
                         
                         RemainingDepartureTimeText(
                             departureDate: context.attributes.departureDate,
@@ -62,8 +68,6 @@ struct BusTimeWidgetLiveActivity: Widget {
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 16)
-            .activityBackgroundTint(Color.white.opacity(0.8))
-            .activitySystemActionForegroundColor(Color.black)
 
         } dynamicIsland: { context in
             DynamicIsland {
@@ -78,7 +82,7 @@ struct BusTimeWidgetLiveActivity: Widget {
                             showsSeconds: context.attributes.startedFromControl == true
                         )
                             .font(.title2.bold())
-                            .foregroundColor(countdownColor)
+                            .foregroundColor(islandCountdownColor)
                     } else {
                         Text(L10n.Widget.departedShort)
                             .foregroundColor(.gray)
@@ -99,7 +103,7 @@ struct BusTimeWidgetLiveActivity: Widget {
                         departureDate: context.attributes.departureDate,
                         showsSeconds: context.attributes.startedFromControl == true
                     )
-                        .foregroundColor(countdownColor)
+                        .foregroundColor(islandCountdownColor)
                         .font(.system(size: 13, weight: .semibold).width(.condensed))
                         .monospacedDigit()
                         .lineLimit(1)
