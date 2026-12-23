@@ -593,7 +593,8 @@ class HomeViewModel: ObservableObject {
             refreshRouteAvailability()
             performSearch()
             let info = await timetableRepository.info()
-            if info.connection == .current && (!loadedTimetablesThisSession || info.didUpdate) {
+            // 一部の経路だけ更新できたときも、ウィジェットに反映します。
+            if info.didUpdate || (info.connection == .current && !loadedTimetablesThisSession) {
                 loadedTimetablesThisSession = true
                 SharedAppData.reloadWidgets()
             }

@@ -116,7 +116,7 @@ struct TimetableSnapshot: Codable, Sendable {
     }
 }
 
-private struct ClosurePeriod: Decodable {
+private struct ClosurePeriod: Decodable, Sendable {
     let from: String
     let to: String
 
@@ -148,6 +148,20 @@ private struct ClosurePeriod: Decodable {
         }
         return days.map { rule("special", date: $0) } + [rule("holiday"), rule("weekday"), rule("weekend")]
     }
+}
+
+private struct TimetableCatalog: Decodable, Sendable {
+    struct Route: Decodable, Sendable {
+        let id: String
+        let version: Int
+        let sourceRevisedOn: String?
+        let tripVersion: Int?
+        let updatedAt: String?
+    }
+    let schemaVersion: Int
+    let routes: [Route]
+    let closures: [ClosurePeriod]?
+    let calendarVersion: Int?
 }
 
 private struct TimetableDelta: Decodable {
@@ -183,6 +197,7 @@ enum TimetableRefreshOutcome: Equatable, Sendable {
 actor TimetableRepository {
     struct RefreshResult: Sendable {
         let snapshots: [String: TimetableSnapshot]
+        /// 通信を省いたときと、一部の経路しか更新できなかったときはnilです。
         let outcome: TimetableRefreshOutcome?
     }
 
@@ -191,6 +206,8 @@ actor TimetableRepository {
     private var snapshots: [String: TimetableSnapshot] = [:]
     private var catalogETag: String?
     private var needsLegacyCatalogRefresh: Bool
+    /// 前回の更新で取得できなかった経路が残っているかどうかです。残っている間は6時間を待たずに再確認します。
+    private var hasPendingRoutes: Bool
     private let cacheStore: TimetableCacheStore?
     private let nowProvider: @Sendable () -> Date
     private var inFlight: Task<RefreshResult, Error>?
@@ -221,13 +238,12 @@ actor TimetableRepository {
         #else
         let offline = false
         #endif
-        let store = TimetableCacheStore.shared ?? .standard
-        let previousCache = store.load() ?? TimetableCacheStore.standard.load()
-        return TimetableRepository(baseURL: url, cacheStore: store, fallbackCache: previousCache,
+        TimetableCacheStore.removeSupersededCopy()
+        return TimetableRepository(baseURL: url, cacheStore: .current,
                                    nowProvider: { AppDate.now() }, monitorConnection: !offline, initiallyOnline: !offline)
     }
 
-    init(baseURL: URL, session: URLSession = .shared, cacheStore: TimetableCacheStore? = nil, fallbackCache: TimetableCache? = nil,
+    init(baseURL: URL, session: URLSession = .shared, cacheStore: TimetableCacheStore? = nil,
          nowProvider: @escaping @Sendable () -> Date = { Date() }, monitorConnection: Bool = false, initiallyOnline: Bool = true,
          connectionStream: AsyncStream<Bool>? = nil) {
         self.baseURL = baseURL
@@ -235,9 +251,9 @@ actor TimetableRepository {
         self.cacheStore = cacheStore
         self.nowProvider = nowProvider
         self.isOnline = initiallyOnline
+        // 別の接続先から取得した時刻表は版番号を比べられないため、保存済みとして扱いません。
         let cache = cacheStore?.load(endpoint: baseURL)
-            ?? fallbackCache.flatMap { $0.endpoint == baseURL.absoluteString ? $0 : nil }
-        self.initialCache = cache ?? fallbackCache
+        self.initialCache = cache
         self.snapshots = cache?.snapshots ?? [:]
         // An older client could save the current ETag before it knew about posted dates.
         let needsLegacyCatalogRefresh = cache.map { storedCache in
@@ -246,6 +262,7 @@ actor TimetableRepository {
         } ?? false
         self.needsLegacyCatalogRefresh = needsLegacyCatalogRefresh
         self.catalogETag = needsLegacyCatalogRefresh ? nil : cache?.catalogETag
+        self.hasPendingRoutes = cache?.hasPendingRoutes == true
         self.syncInfo = TimetableSyncInfo(connection: initiallyOnline ? .cached : .offline,
                                           verifiedAt: initialCache?.verifiedAt, hasCache: initialCache != nil)
         var continuation: AsyncStream<Bool>.Continuation!
@@ -280,11 +297,11 @@ actor TimetableRepository {
         if let inFlight { return try await inFlight.value }
         guard isOnline else {
             syncInfo.connection = .offline
-            return RefreshResult(snapshots: snapshots.isEmpty ? initialCache?.snapshots ?? [:] : snapshots,
-                                 outcome: nil)
+            syncInfo.didUpdate = false
+            return RefreshResult(snapshots: snapshots, outcome: nil)
         }
         // Persisted verification time also throttles checks after an app restart.
-        if !force, !needsLegacyCatalogRefresh, !snapshots.isEmpty, let verifiedAt = syncInfo.verifiedAt {
+        if !force, !needsLegacyCatalogRefresh, !hasPendingRoutes, !snapshots.isEmpty, let verifiedAt = syncInfo.verifiedAt {
             let age = nowProvider().timeIntervalSince(verifiedAt)
             if age >= 0 && age < 6 * 60 * 60 {
                 syncInfo.connection = .cached
@@ -302,8 +319,7 @@ actor TimetableRepository {
                 return try await fetchUpdates()
             } catch {
                 // Publish the failure before any caller waiting on this request resumes.
-                syncInfo.connection = (!isOnline || (error as? URLError)?.code == .notConnectedToInternet)
-                    ? .offline : .unavailable
+                syncInfo.connection = connectionState(after: error)
                 throw error
             }
         }
@@ -319,8 +335,37 @@ actor TimetableRepository {
         try cacheStore?.save(cache)
         snapshots = updated
         catalogETag = etag
+        hasPendingRoutes = false
         syncInfo = TimetableSyncInfo(connection: isOnline ? .current : .offline,
                                     verifiedAt: verifiedAt, hasCache: !updated.isEmpty, didUpdate: changed)
+    }
+
+    /// 更新できた経路だけを保存します。
+    ///
+    /// 確認時刻は進めず、ETagも消します。次の確認で必ず経路一覧を受け取り、残りの経路を取り直すためです。
+    private func acceptPartially(_ updated: [String: TimetableSnapshot], failure: Error) throws {
+        let verifiedAt = syncInfo.verifiedAt ?? nowProvider()
+        try cacheStore?.save(TimetableCache(formatVersion: 1, endpoint: baseURL.absoluteString,
+                                            snapshots: updated, catalogETag: nil, verifiedAt: verifiedAt,
+                                            sourceRevisionDatesChecked: true, hasPendingRoutes: true))
+        snapshots = updated
+        catalogETag = nil
+        hasPendingRoutes = true
+        syncInfo = TimetableSyncInfo(connection: connectionState(after: failure),
+                                    verifiedAt: verifiedAt, hasCache: true, didUpdate: true)
+    }
+
+    private func connectionState(after error: Error) -> TimetableConnectionState {
+        !isOnline || Self.isOffline(error) ? .offline : .unavailable
+    }
+
+    /// 端末側の回線が原因の失敗かどうかです。タイムアウトなど、サーバー側と区別できないものは含めません。
+    private static func isOffline(_ error: Error) -> Bool {
+        switch (error as? URLError)?.code {
+        case .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed,
+             .internationalRoamingOff, .callIsActive: true
+        default: false
+        }
     }
 
     private func fetchUpdates() async throws -> RefreshResult {
@@ -335,22 +380,9 @@ actor TimetableRepository {
             return RefreshResult(snapshots: snapshots, outcome: .unchanged)
         }
         guard response.statusCode == 200 else { throw TimetableAPIError.status(response.statusCode) }
-        struct Catalog: Decodable {
-            struct Route: Decodable {
-                let id: String
-                let version: Int
-                let sourceRevisedOn: String?
-                let tripVersion: Int?
-                let updatedAt: String?
-            }
-            let schemaVersion: Int
-            let routes: [Route]
-            let closures: [ClosurePeriod]?
-            let calendarVersion: Int?
-        }
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let catalog = try decoder.decode(Catalog.self, from: data)
+        let catalog = try decoder.decode(TimetableCatalog.self, from: data)
         let knownRoutes = BusRoute.allCases.map(\.timetableID)
         let catalogRoutes = catalog.routes.filter { knownRoutes.contains($0.id) }
         guard catalog.schemaVersion == 1,
@@ -359,7 +391,6 @@ actor TimetableRepository {
               catalogRoutes.allSatisfy({ $0.version > 0 }) else {
             throw TimetableAPIError.invalidData
         }
-        // Publish the complete new set only after every changed route has passed validation.
         let days = try catalog.closures.map(ClosurePeriod.days)
         if let calendarVersion = catalog.calendarVersion {
             guard days != nil, calendarVersion > 0, catalog.routes.allSatisfy({ route in
@@ -369,71 +400,95 @@ actor TimetableRepository {
         } else if days != nil {
             throw TimetableAPIError.invalidData
         }
+        // 経路ごとに並行して取得し、1経路の失敗でほかの経路の更新まで捨てないようにします。
+        let known = snapshots
+        let results = await withTaskGroup(of: (String, Result<TimetableSnapshot, Error>).self) { group in
+            for route in catalogRoutes {
+                group.addTask {
+                    do {
+                        return (route.id, .success(try await self.latestSnapshot(
+                            for: route, previous: known[route.id], closureDays: days)))
+                    } catch {
+                        return (route.id, .failure(error))
+                    }
+                }
+            }
+            var results: [String: Result<TimetableSnapshot, Error>] = [:]
+            for await (id, result) in group { results[id] = result }
+            return results
+        }
         var updated = snapshots
-        for route in catalogRoutes {
-            let previous = snapshots[route.id]
-            if var cached = previous, cached.version == route.version {
-                if cached.sourceRevisedOn == nil, let date = route.sourceRevisedOn {
-                    cached.sourceRevisedOn = date
-                    if cached.sourceRevisionDate != nil { updated[route.id] = cached }
-                }
-                continue
+        var failures: [Error] = []
+        for id in knownRoutes {
+            switch results[id] {
+            case .success(let snapshot): updated[id] = snapshot
+            case .failure(let error): failures.append(error)
+            case nil: failures.append(TimetableAPIError.invalidData)
             }
-            if let days {
-                guard let version = route.tripVersion,
-                      let timestamp = route.updatedAt else { throw TimetableAPIError.invalidData }
-                if let previous, previous.version >= version, previous.version < route.version {
-                    let refreshed = TimetableSnapshot(schemaVersion: 1, routeId: route.id, version: route.version,
-                        updatedAt: timestamp, schedules: ClosurePeriod.schedules(route: route.id, days: days),
-                        buses: previous.buses, routeName: previous.routeName, sourceRevisedOn: route.sourceRevisedOn)
-                    try refreshed.validate(expectedRoute: route.id, expectedVersion: route.version)
-                    updated[route.id] = refreshed
-                    continue
-                }
-            }
-            let endpoint = days == nil ? "timetables" : "trips"
-            let url = baseURL.appendingPathComponent(endpoint).appendingPathComponent(route.id)
-            var snapshot: TimetableSnapshot
-            if let previous, previous.version < route.version,
-               var delta = URLComponents(url: url.appendingPathComponent("changes"), resolvingAgainstBaseURL: false) {
-                delta.queryItems = [URLQueryItem(name: "since_version", value: String(previous.version))]
-                guard let deltaURL = delta.url else { throw TimetableAPIError.invalidData }
-                let (body, status) = try await requestTimetable(deltaURL)
-                if status == 422 || status == 404 {
-                    let (full, fullStatus) = try await requestTimetable(url)
-                    guard fullStatus == 200 else { throw TimetableAPIError.status(fullStatus) }
-                    snapshot = try decoder.decode(TimetableSnapshot.self, from: full)
-                } else {
-                    guard status == 200 else { throw TimetableAPIError.status(status) }
-                    snapshot = try decoder.decode(TimetableDelta.self, from: body).applying(to: previous)
-                }
-            } else {
-                let (body, status) = try await requestTimetable(url)
-                guard status == 200 else { throw TimetableAPIError.status(status) }
-                snapshot = try decoder.decode(TimetableSnapshot.self, from: body)
-            }
-            if let days { snapshot.schedules = ClosurePeriod.schedules(route: route.id, days: days) }
-            // Catalog and timetable responses can expire at different times in the edge cache.
-            try snapshot.validate(expectedRoute: route.id, expectedVersion: route.version)
-            updated[route.id] = snapshot
         }
-        guard Set(knownRoutes).isSubset(of: updated.keys),
-              catalogRoutes.allSatisfy({ updated[$0.id]?.version == $0.version }) else {
-            throw TimetableAPIError.invalidData
-        }
-        let outcome: TimetableRefreshOutcome
-        if snapshots.isEmpty {
-            outcome = .downloaded
-        } else if updated.contains(where: { route, snapshot in
+        let changed = updated.contains { route, snapshot in
             snapshots[route]?.version != snapshot.version ||
                 snapshots[route]?.sourceRevisedOn != snapshot.sourceRevisedOn
-        }) {
-            outcome = .updated
-        } else {
-            outcome = .unchanged
         }
+        if let failure = failures.first(where: Self.isOffline) ?? failures.first {
+            // 初回は全経路がそろうまで保存しません。欠けた経路を「便なし」と見せないためです。
+            guard changed, Set(knownRoutes).isSubset(of: updated.keys) else { throw failure }
+            try acceptPartially(updated, failure: failure)
+            return RefreshResult(snapshots: snapshots, outcome: nil)
+        }
+        let outcome: TimetableRefreshOutcome = snapshots.isEmpty ? .downloaded : changed ? .updated : .unchanged
         try accept(updated, etag: response.value(forHTTPHeaderField: "ETag"), changed: outcome == .updated)
         return RefreshResult(snapshots: snapshots, outcome: outcome)
+    }
+
+    /// 1経路分の最新の時刻表です。版が同じなら通信せず、変わっていれば差分か全件を取得して検証します。
+    private func latestSnapshot(for route: TimetableCatalog.Route, previous: TimetableSnapshot?,
+                                closureDays days: [String]?) async throws -> TimetableSnapshot {
+        if var cached = previous, cached.version == route.version {
+            if cached.sourceRevisedOn == nil, let date = route.sourceRevisedOn {
+                cached.sourceRevisedOn = date
+                if cached.sourceRevisionDate == nil { cached.sourceRevisedOn = nil }
+            }
+            return cached
+        }
+        if let days {
+            guard let version = route.tripVersion,
+                  let timestamp = route.updatedAt else { throw TimetableAPIError.invalidData }
+            if let previous, previous.version >= version, previous.version < route.version {
+                let refreshed = TimetableSnapshot(schemaVersion: 1, routeId: route.id, version: route.version,
+                    updatedAt: timestamp, schedules: ClosurePeriod.schedules(route: route.id, days: days),
+                    buses: previous.buses, routeName: previous.routeName, sourceRevisedOn: route.sourceRevisedOn)
+                try refreshed.validate(expectedRoute: route.id, expectedVersion: route.version)
+                return refreshed
+            }
+        }
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let endpoint = days == nil ? "timetables" : "trips"
+        let url = baseURL.appendingPathComponent(endpoint).appendingPathComponent(route.id)
+        var snapshot: TimetableSnapshot
+        if let previous, previous.version < route.version,
+           var delta = URLComponents(url: url.appendingPathComponent("changes"), resolvingAgainstBaseURL: false) {
+            delta.queryItems = [URLQueryItem(name: "since_version", value: String(previous.version))]
+            guard let deltaURL = delta.url else { throw TimetableAPIError.invalidData }
+            let (body, status) = try await requestTimetable(deltaURL)
+            if status == 422 || status == 404 {
+                let (full, fullStatus) = try await requestTimetable(url)
+                guard fullStatus == 200 else { throw TimetableAPIError.status(fullStatus) }
+                snapshot = try decoder.decode(TimetableSnapshot.self, from: full)
+            } else {
+                guard status == 200 else { throw TimetableAPIError.status(status) }
+                snapshot = try decoder.decode(TimetableDelta.self, from: body).applying(to: previous)
+            }
+        } else {
+            let (body, status) = try await requestTimetable(url)
+            guard status == 200 else { throw TimetableAPIError.status(status) }
+            snapshot = try decoder.decode(TimetableSnapshot.self, from: body)
+        }
+        if let days { snapshot.schedules = ClosurePeriod.schedules(route: route.id, days: days) }
+        // Catalog and timetable responses can expire at different times in the edge cache.
+        try snapshot.validate(expectedRoute: route.id, expectedVersion: route.version)
+        return snapshot
     }
 
     private func requestTimetable(_ url: URL) async throws -> (Data, Int) {

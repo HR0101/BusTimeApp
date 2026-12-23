@@ -10,16 +10,21 @@ private final class APIStubState: @unchecked Sendable {
     private var _offline = false
     private var _invalid = false
     private var _staleRouteVersion: Int?
+    private var _failure: URLError.Code?
+    private var _failingRoutes: Set<String> = []
     private var _sourceRevisedOn: String?
     private var _requests: [URLRequest] = []
     var changed: Bool { get { lock.withLock { _changed } } set { lock.withLock { _changed = newValue } } }
     var offline: Bool { get { lock.withLock { _offline } } set { lock.withLock { _offline = newValue } } }
     var invalid: Bool { get { lock.withLock { _invalid } } set { lock.withLock { _invalid = newValue } } }
+    /// 指定した経路だけを失敗させます。空のときは、すべての通信が`failure`で失敗します。
+    var failure: URLError.Code? { get { lock.withLock { _failure } } set { lock.withLock { _failure = newValue } } }
+    var failingRoutes: Set<String> { get { lock.withLock { _failingRoutes } } set { lock.withLock { _failingRoutes = newValue } } }
     var staleRouteVersion: Int? { get { lock.withLock { _staleRouteVersion } } set { lock.withLock { _staleRouteVersion = newValue } } }
     var sourceRevisedOn: String? { get { lock.withLock { _sourceRevisedOn } } set { lock.withLock { _sourceRevisedOn = newValue } } }
     var requests: [URLRequest] { lock.withLock { _requests } }
     func record(_ request: URLRequest) { lock.withLock { _requests.append(request) } }
-    func reset() { lock.withLock { _requests = []; _shared = false; _changed = false; _offline = false; _invalid = false; _staleRouteVersion = nil; _sourceRevisedOn = nil } }
+    func reset() { lock.withLock { _requests = []; _shared = false; _changed = false; _offline = false; _invalid = false; _staleRouteVersion = nil; _failure = nil; _failingRoutes = []; _sourceRevisedOn = nil } }
 }
 
 private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
@@ -31,6 +36,11 @@ private final class TimetableURLProtocol: URLProtocol, @unchecked Sendable {
         do {
             Self.state.record(request)
             if Self.state.offline { throw URLError(.notConnectedToInternet) }
+            let failingRoutes = Self.state.failingRoutes
+            if let failure = Self.state.failure,
+               failingRoutes.isEmpty || failingRoutes.contains(where: { request.url!.pathComponents.contains($0) }) {
+                throw URLError(failure)
+            }
             let payload = try seedPayload()
             let snapshots = payload["snapshots"] as! [[String: Any]]
             let path = request.url!.path
@@ -619,6 +629,90 @@ struct TimetableRepositoryTests {
         #expect(updated["mansion-station"]?.version == 2)
         #expect(TimetableURLProtocol.state.requests.last?.url?.query == "since_version=1")
         #expect(store.load(endpoint: URL(string: "https://timetable.test/api/v1")!)?.snapshots["mansion-station"]?.version == 2)
+    }
+
+    @Test(arguments: [
+        (URLError.Code.notConnectedToInternet, TimetableConnectionState.offline),
+        (.networkConnectionLost, .offline), (.dataNotAllowed, .offline),
+        (.internationalRoamingOff, .offline), (.callIsActive, .offline),
+        (.timedOut, .unavailable), (.cannotFindHost, .unavailable)
+    ])
+    func connectionErrorsAreClassified(code: URLError.Code, expected: TimetableConnectionState) async throws {
+        let repo = repository()
+        TimetableURLProtocol.state.failure = code
+        await #expect(throws: URLError.self) { try await repo.refresh(force: true) }
+        #expect(await repo.info().connection == expected)
+    }
+
+    @Test func cacheFromAnotherEndpointIsNotReportedAsSaved() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        _ = try await repository(cacheStore: store).refresh(force: true)
+        let moved = TimetableRepository(baseURL: URL(string: "https://another.test/api/v1")!,
+                                        cacheStore: store, initiallyOnline: false)
+        #expect(moved.initialCache == nil)
+        #expect(await moved.info().hasCache == false)
+        #expect(await moved.info().verifiedAt == nil)
+        #expect(try await moved.refresh().isEmpty)
+    }
+
+    /// 1経路の取得に失敗しても、ほかの経路の更新は保存され、次の自動確認で残りだけを取り直します。
+    @Test @MainActor func partialFailureKeepsUpdatedRoutesAndRetriesOnlyTheRest() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let now = Date(timeIntervalSince1970: 1786496400)
+        let first = repository(cacheStore: store, now: now)
+        var older = try await first.refresh(force: true)
+        // もう1経路も古い版にして、2経路の更新が必要な状態を作ります。
+        let other = try #require(older["station-mansion"])
+        older["station-mansion"] = TimetableSnapshot(schemaVersion: 1, routeId: other.routeId, version: 9,
+            updatedAt: other.updatedAt, schedules: other.schedules, buses: other.buses)
+        try store.save(TimetableCache(formatVersion: 1, endpoint: "https://timetable.test/api/v1", snapshots: older,
+                                      catalogETag: "\"catalog-1\"", verifiedAt: now, sourceRevisionDatesChecked: true))
+
+        let repo = repository(cacheStore: store, now: now.addingTimeInterval(60))
+        let stub = TimetableURLProtocol.state
+        stub.changed = true
+        stub.failure = .networkConnectionLost
+        stub.failingRoutes = ["station-mansion"]
+        let defaults = UserDefaults(suiteName: "PartialTimetableRefresh-" + UUID().uuidString)!
+        let model = HomeViewModel(defaults: defaults, timetableRepository: repo)
+        await model.refreshTimetables(force: true)
+        #expect(model.timetableSnapshots["mansion-station"]?.version == 2)
+        #expect(model.timetableSnapshots["station-mansion"]?.version == 9)
+        #expect(model.manualTimetableRefreshNotice == nil)
+        #expect(model.timetableSyncInfo.connection == .offline)
+        #expect(model.timetableSyncInfo.verifiedAt == now)
+        let saved = try #require(store.load())
+        #expect(saved.snapshots["mansion-station"]?.version == 2)
+        #expect(saved.catalogETag == nil)
+        #expect(saved.verifiedAt == now)
+
+        // 再起動後の自動確認でも、6時間を待たずに残りの経路だけを取得します。
+        let restarted = repository(cacheStore: store, now: now.addingTimeInterval(120))
+        stub.changed = true
+        let recovered = try await restarted.refresh()
+        #expect(recovered["station-mansion"]?.version == 1)
+        #expect(stub.requests.map { $0.url!.path } == ["/api/v1/routes", "/api/v1/timetables/station-mansion"])
+        #expect(await restarted.info().connection == .current)
+        #expect(store.load()?.hasPendingRoutes == nil)
+        #expect(store.load()?.catalogETag == "\"catalog-2\"")
+        _ = try await restarted.refresh()
+        #expect(stub.requests.count == 2)
+    }
+
+    @Test func firstDownloadWaitsForEveryRoute() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let repo = repository(cacheStore: store)
+        TimetableURLProtocol.state.failure = .timedOut
+        TimetableURLProtocol.state.failingRoutes = ["station-mansion"]
+        await #expect(throws: URLError.self) { try await repo.refresh() }
+        #expect(store.load() == nil)
+        #expect(await repo.info().hasCache == false)
+        #expect(await repo.info().connection == .unavailable)
+        TimetableURLProtocol.state.failure = nil
+        #expect(try await repo.refresh().count == 5)
     }
 
     @Test func brokenCacheTriggersFullRefetchAndReplacement() async throws {
