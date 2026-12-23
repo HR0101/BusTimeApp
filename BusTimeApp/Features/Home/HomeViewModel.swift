@@ -1421,10 +1421,22 @@ class HomeViewModel: ObservableObject {
 
 extension HomeViewModel {
     func homeTrips(_ search: HomeTripSearch, at now: Date, filter: TripFilter) -> [HomeTripSearch.Trip] {
-        search.results(at: now, filter: selectedRoute.offersTripFilter ? filter : .all) { date in
-            guard suspensionReason(for: date) == nil else { return [] }
-            return timetable(for: selectedRoute, on: date)
-        }
+        search.results(at: now, filter: effectiveFilter(filter), timetable: runningTimetable)
+    }
+
+    func nextTripOutlook(_ search: HomeTripSearch, at now: Date, filter: TripFilter) -> NextTripOutlook? {
+        search.outlook(at: now, filter: effectiveFilter(filter),
+                       walkingMinutes: selectedRoute.walkingMinutes, timetable: runningTimetable)
+    }
+
+    private func effectiveFilter(_ filter: TripFilter) -> TripFilter {
+        selectedRoute.offersTripFilter ? filter : .all
+    }
+
+    /// 運休日は便なしとして扱う、選択中の経路の時刻表です。
+    private func runningTimetable(on date: Date) -> [Bus] {
+        guard suspensionReason(for: date) == nil else { return [] }
+        return timetable(for: selectedRoute, on: date)
     }
 
     func isClosed(on date: Date) -> Bool { suspensionReason(for: date) != nil }

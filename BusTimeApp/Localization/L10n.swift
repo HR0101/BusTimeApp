@@ -95,6 +95,33 @@ public enum L10n {
     public static var serviceDayOtherWeekdayName: String { String(localized: "when.serviceDayOtherWeekdayName") }
   }
 
+  public enum Outlook {
+    /// 逃すと＋%d分待ち
+    public static func wait(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "outlook.wait"), arg0)
+    }
+    /// 逃すと＋%1$d時間%2$d分待ち
+    public static func waitHours(_ arg0: Int, _ arg1: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "outlook.waitHours"), arg0, arg1)
+    }
+    /// 本日残り%d本
+    public static func remaining(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "outlook.remaining"), arg0)
+    }
+    /// 最終便です
+    public static var last: String { String(localized: "outlook.last") }
+    /// 最終便は出ました。表示は次の始発です
+    public static var ended: String { String(localized: "outlook.ended") }
+    /// 徒歩 約%d分
+    public static func walk(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "outlook.walk"), arg0)
+    }
+    /// 歩くほうが早そう（約%d分）
+    public static func walkFirst(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "outlook.walkFirst"), arg0)
+    }
+  }
+
   public enum Shortcut {
     /// 次のバスを調べる
     public static var nextBusTitle: String { String(localized: "shortcut.nextBusTitle") }

@@ -472,6 +472,7 @@ struct ContentView: View {
       }
       RecommendedTrips(showsServiceKind: viewModel.selectedRoute.offersTripFilter,
                        trips: trips, search: homeSearch, now: now,
+                       outlook: viewModel.nextTripOutlook(homeSearch, at: now, filter: tripFilter),
                        scheduled: { notificationViewModel.notification(for: $0) != nil },
                        select: { selectBus($0) })
     } else if viewModel.hasTimetableData {
