@@ -255,6 +255,7 @@ ENTRIES = [
     ('busControl.empty', '発車まで1分超・8時間未満の便がありません。', 'No buses depart in more than a minute and less than eight hours.', '没有距发车超过1分钟且不足8小时的班次。', []),
     ('busControl.stopHelp', 'この操作で追加した通知も取り消します。以前からの通知は残ります。', 'Stopping cancels only the reminder added by this control.', '结束时只取消此控件新增的提醒。', []),
     ('busControl.stop', '表示を終了', 'Stop tracking', '结束跟踪', []),
+    ('busControl.later', '1本あとの便へ', 'Next bus', '改乘下一班', []),
     ('busControl.stopped', 'Live Activityを終了しました。', 'Live Activity ended.', '实时活动已结束。', []),
     ('busControl.changed', '便が変更されました。もう一度選んでください。', 'This service has changed. Choose again.', '班次已变更，请重新选择。', []),
     ('liveActivity.otherBusShowing', '別の便のLive Activityを表示中です。先に「設定した通知」から表示を終了してください。', 'A Live Activity for another service is showing. Please end it from “Scheduled alerts” first.', '正在显示其他班次的实时活动。请先从“已设置的提醒”结束显示。', []),

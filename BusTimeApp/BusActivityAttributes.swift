@@ -19,6 +19,8 @@ public struct BusActivityAttributes: ActivityAttributes, Sendable {
     public var startedFromControl: Bool? = nil
     public var controlReminderID: UUID? = nil
     public var controlPreset: String? = nil
+    /// 「1本あとの便へ」で切り替えられる便があるかどうかです。以前の版で始めた表示にはありません。
+    public var hasLaterBus: Bool? = nil
 
     /// Live Activityで「出発済み」と表示するかどうかです。
     ///

@@ -3190,6 +3190,53 @@ private final class FakeNotificationCenter: BusNotificationCenter {
     }
 }
 
+/// Live Activityの「1本あとの便へ」で選ぶ便と通知を確かめます。
+@MainActor
+struct LaterBusTests {
+    private func date(_ hour: Int, _ minute: Int, day: Int = 16) -> Date {
+        AppCalendar.japan.date(from: DateComponents(year: 2027, month: 6, day: day, hour: hour, minute: minute))!
+    }
+
+    /// 7時、8時、9時、23時と、翌0時10分に走る平日の時刻表です。
+    private var snapshot: TimetableSnapshot {
+        let trips = [("7:00", "7:08"), ("8:00", "8:08"), ("9:00", "9:08"), ("23:00", "23:08"), ("0:10", "0:18")]
+        return TimetableSnapshot(
+            schemaVersion: 1, routeId: "mansion-station", version: 1, updatedAt: "2027-06-01T00:00:00Z",
+            schedules: [RemoteSchedule(id: "weekday", routeId: "mansion-station", kind: "weekday", serviceDate: nil,
+                                       validFrom: nil, validUntil: nil, isSuspended: false, priority: 0)],
+            buses: trips.map { departure, arrival in
+                RemoteTrip(id: departure, routeId: "mansion-station", scheduleId: "weekday", stops: [
+                    RemoteStopTime(stopId: "mansion", name: "コロンブスシティ", time: departure),
+                    RemoteStopTime(stopId: "station", name: "海浜幕張駅", time: arrival)
+                ], note: nil)
+            }
+        )
+    }
+
+    private func laterTrip(than departure: Date, at now: Date) -> BusSchedule.UpcomingBus? {
+        BusControl.laterTrip(than: departure, on: .mansionToStation, at: now, snapshot: snapshot)
+    }
+
+    @Test func choosesTheBusAfterTheOneShowing() {
+        #expect(laterTrip(than: date(7, 0), at: date(6, 50))?.departureDate == date(8, 0))
+        // 乗り遅れたあとは、すでに出た便を飛ばします。
+        #expect(laterTrip(than: date(7, 0), at: date(8, 5))?.departureDate == date(9, 0))
+        // 深夜の便は、日付をまたいでも続きとして扱います。
+        #expect(laterTrip(than: date(23, 0), at: date(22, 50))?.departureDate == date(0, 10, day: 17))
+        // 8時間以内に次の便がなければ切り替えません。
+        #expect(laterTrip(than: date(9, 0), at: date(8, 50)) == nil)
+    }
+
+    @Test func keepsTheReminderLeadWhenThereIsTime() {
+        let now = date(7, 0)
+        #expect(BusControl.reminderMinutes(previous: 15, departureDate: date(7, 30), now: now) == 15)
+        #expect(BusControl.reminderMinutes(previous: 15, departureDate: date(7, 10), now: now) == 5)
+        #expect(BusControl.reminderMinutes(previous: 5, departureDate: date(7, 4), now: now) == 1)
+        #expect(BusControl.reminderMinutes(previous: nil, departureDate: date(7, 30), now: now) == 5)
+        #expect(BusControl.reminderMinutes(previous: 5, departureDate: date(7, 1), now: now) == nil)
+    }
+}
+
 @MainActor
 struct NotificationSynchronizationTests {
     private let center = FakeNotificationCenter()

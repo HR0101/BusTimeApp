@@ -25,6 +25,26 @@ struct ChooseBusIntent: LiveActivityIntent {
   }
 }
 
+/// Live Activityのボタンから、表示中の便を1本あとの便へ切り替えます。
+struct SwitchToLaterBusIntent: LiveActivityIntent {
+  static var title: LocalizedStringResource { "busControl.later" }
+  /// 表示中のLive Activityがないと意味を持たないため、ショートカットの一覧には出しません。
+  static var isDiscoverable: Bool { false }
+
+  @Parameter(title: "busControl.later") var activityID: String
+
+  init() {}
+  init(activityID: String) { self.activityID = activityID }
+
+  @MainActor
+  func perform() async throws -> some IntentResult {
+    #if !BUS_WIDGET
+    await BusControl.switchToLaterBus(from: activityID)
+    #endif
+    return .result()
+  }
+}
+
 enum ControlDestination: String, AppEnum {
   case station, mansion
   static var typeDisplayRepresentation: TypeDisplayRepresentation { "busControl.direction" }

@@ -162,6 +162,29 @@
         }
       }
     },
+    "busControl.later": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Next bus"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1本あとの便へ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "改乘下一班"
+          }
+        }
+      }
+    },
     "busControl.mansion": {
       "extractionState": "manual",
       "localizations": {

@@ -505,6 +505,8 @@ public enum L10n {
     public static var stopHelp: String { String(localized: "busControl.stopHelp") }
     /// 表示を終了
     public static var stop: String { String(localized: "busControl.stop") }
+    /// 1本あとの便へ
+    public static var later: String { String(localized: "busControl.later") }
     /// Live Activityを終了しました。
     public static var stopped: String { String(localized: "busControl.stopped") }
     /// 便が変更されました。もう一度選んでください。

@@ -1,4 +1,5 @@
 import ActivityKit
+import AppIntents
 import WidgetKit
 import SwiftUI
 
@@ -14,60 +15,66 @@ struct BusTimeWidgetLiveActivity: Widget {
 
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: BusActivityAttributes.self) { context in
-            HStack(alignment: .center) {
-                // 左側: ルート情報と時刻
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(context.attributes.routeName)
-                        .font(.caption.bold())
-                        .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 10) {
+                HStack(alignment: .center) {
+                    // 左側: ルート情報と時刻
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(context.attributes.routeName)
+                            .font(.caption.bold())
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     
-                    HStack(alignment: .lastTextBaseline, spacing: 6) {
-                        Text(context.attributes.busDepartureTime)
-                            .font(.title2.bold())
-                            .foregroundStyle(.primary)
+                        HStack(alignment: .lastTextBaseline, spacing: 6) {
+                            Text(context.attributes.busDepartureTime)
+                                .font(.title2.bold())
+                                .foregroundStyle(.primary)
                         
-                        Image(systemName: "arrow.right")
-                            .font(.subheadline.bold())
-                            .foregroundStyle(.secondary)
+                            Image(systemName: "arrow.right")
+                                .font(.subheadline.bold())
+                                .foregroundStyle(.secondary)
                         
-                        Text(context.attributes.busArrivalTime)
-                            .font(.headline.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            Text(context.attributes.busArrivalTime)
+                                .font(.headline.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+                
+                    .layoutPriority(1)
+                    Spacer(minLength: 10)
+                
+                    // 右側: 出発までの時間を、秒を含まない時間・分表記で表示
+                    VStack(alignment: .trailing, spacing: 0) {
+                        if context.showsDeparted {
+                            Text(L10n.Remaining.departed)
+                                .font(.headline.bold())
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 8)
+                                .background(Color.gray.opacity(0.2))
+                                .clipShape(Capsule())
+                        } else {
+                            Text(L10n.Widget.untilDeparture)
+                                .font(.caption2.bold())
+                                .foregroundStyle(.secondary)
+                        
+                            RemainingDepartureTimeText(
+                                departureDate: context.attributes.departureDate,
+                                showsSeconds: context.attributes.startedFromControl == true
+                            )
+                                .font(.headline.bold())
+                                .foregroundColor(countdownColor)
+                                .multilineTextAlignment(.trailing)
+                        }
                     }
                 }
-                
-                .layoutPriority(1)
-                Spacer(minLength: 10)
-                
-                // 右側: 出発までの時間を、秒を含まない時間・分表記で表示
-                VStack(alignment: .trailing, spacing: 0) {
-                    if context.showsDeparted {
-                        Text(L10n.Remaining.departed)
-                            .font(.headline.bold())
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
-                            .background(Color.gray.opacity(0.2))
-                            .clipShape(Capsule())
-                    } else {
-                        Text(L10n.Widget.untilDeparture)
-                            .font(.caption2.bold())
-                            .foregroundStyle(.secondary)
-                        
-                        RemainingDepartureTimeText(
-                            departureDate: context.attributes.departureDate,
-                            showsSeconds: context.attributes.startedFromControl == true
-                        )
-                            .font(.headline.bold())
-                            .foregroundColor(countdownColor)
-                            .multilineTextAlignment(.trailing)
-                    }
+
+                if context.attributes.hasLaterBus == true {
+                    LaterBusButton(activityID: context.activityID, tint: countdownColor)
                 }
             }
             .padding(.horizontal, 16)
-            .padding(.vertical, 16)
+            .padding(.vertical, 14)
 
         } dynamicIsland: { context in
             DynamicIsland {
@@ -89,9 +96,14 @@ struct BusTimeWidgetLiveActivity: Widget {
                     }
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    Text(context.attributes.routeName)
-                        .font(.caption)
-                        .foregroundColor(.secondary)
+                    VStack(spacing: 8) {
+                        Text(context.attributes.routeName)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                        if context.attributes.hasLaterBus == true {
+                            LaterBusButton(activityID: context.activityID, tint: islandCountdownColor)
+                        }
+                    }
                 }
             } compactLeading: {
                 Image(systemName: "bus.fill")
@@ -119,6 +131,26 @@ struct BusTimeWidgetLiveActivity: Widget {
                     .foregroundColor(.blue)
             }
         }
+    }
+}
+
+/// 乗り遅れたときや見送るときに、アプリを開かずに1本あとの便へ切り替えるボタンです。
+/// 出発したあとも、次にアプリを開くまで表示が残るあいだは使えます。
+private struct LaterBusButton: View {
+    let activityID: String
+    let tint: Color
+
+    var body: some View {
+        Button(intent: SwitchToLaterBusIntent(activityID: activityID)) {
+            Label(L10n.BusControl.later, systemImage: "forward.end.fill")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .foregroundStyle(tint)
+                .frame(maxWidth: .infinity, minHeight: 36)
+                .background(tint.opacity(0.16), in: Capsule())
+        }
+        .buttonStyle(.plain)
     }
 }
 
