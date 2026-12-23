@@ -204,6 +204,16 @@ struct ContentView: View {
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: Binding(
+          get: { coordinator.isWhatsNewPresented },
+          set: { if !$0 { coordinator.send(.dismissed(.whatsNew)) } }
+        )) {
+          WhatsNewView()
+            .environment(\.sky, palette)
+            .environment(\.skyWeather, weatherViewModel.displayedWeather)
+            .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
+            .presentationDragIndicator(.visible)
+        }
+        .sheet(isPresented: Binding(
           get: { coordinator.isSettingsPresented },
           set: { if !$0 { coordinator.send(.dismissed(.settings)) } }
         )) {

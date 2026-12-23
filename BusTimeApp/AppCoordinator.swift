@@ -22,6 +22,7 @@ enum AppEvent {
 enum AppState: Equatable {
     case dashboard
     case tutorial
+    case whatsNew
     case settings
     case notifications
     case notificationOptions
@@ -42,11 +43,36 @@ final class AppCoordinator: ObservableObject {
     @Published private(set) var notificationMessage: String?
     @Published private(set) var liveActivityErrorMessage: String?
 
+    /// 新機能の案内を用意した版です。次の案内を作るときは、案内の内容と一緒に更新します。
+    static let whatsNewVersion = "1.3"
+    private static let seenWhatsNewKey = "lastWhatsNewVersion"
+
     private let defaults: UserDefaults
+    private let appVersion: String
     private var hasStarted = false
 
-    init(defaults: UserDefaults = .standard) {
+    init(
+        defaults: UserDefaults = .standard,
+        appVersion: String = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+    ) {
         self.defaults = defaults
+        self.appVersion = appVersion
+    }
+
+    /// 案内を用意した版以降で、まだ案内を閉じていないかどうかです。
+    private var shouldShowWhatsNew: Bool {
+        let seen = defaults.string(forKey: Self.seenWhatsNewKey) ?? ""
+        return Self.isAtLeastWhatsNewVersion(appVersion) && !Self.isAtLeastWhatsNewVersion(seen)
+    }
+
+    private static func isAtLeastWhatsNewVersion(_ version: String) -> Bool {
+        version.compare(whatsNewVersion, options: .numeric) != .orderedAscending
+    }
+
+    private func markWhatsNewSeen() {
+        // 古い版で使い方を見終えた人にも、更新後の案内を出せるように残します。
+        guard Self.isAtLeastWhatsNewVersion(appVersion) else { return }
+        defaults.set(Self.whatsNewVersion, forKey: Self.seenWhatsNewKey)
     }
 
     func send(_ event: AppEvent) {
@@ -58,7 +84,7 @@ final class AppCoordinator: ObservableObject {
             if !defaults.bool(forKey: "hasSeenTutorial") {
                 state = .tutorial
             } else {
-                state = .dashboard
+                state = shouldShowWhatsNew ? .whatsNew : .dashboard
             }
 
         case .showTutorial:
@@ -67,6 +93,8 @@ final class AppCoordinator: ObservableObject {
 
         case .tutorialCompleted:
             defaults.set(true, forKey: "hasSeenTutorial")
+            // 初めて使う人には、使い方に続けて新機能まで案内しません。
+            markWhatsNewSeen()
             state = .dashboard
 
         case .showSettings:
@@ -92,6 +120,8 @@ final class AppCoordinator: ObservableObject {
             state = .liveActivityError
 
         case .dismiss:
+            // 閉じ方によらず、一度見た案内は次から出しません。
+            if state == .whatsNew { markWhatsNewSeen() }
             selectedBus = nil
             selectedTripReport = nil
             state = .dashboard
@@ -111,6 +141,7 @@ final class AppCoordinator: ObservableObject {
     }
 
     var isTutorialPresented: Bool { state == .tutorial }
+    var isWhatsNewPresented: Bool { state == .whatsNew }
     var isSettingsPresented: Bool { state == .settings }
     var isNotificationsPresented: Bool { state == .notifications }
     var isNotificationOptionsPresented: Bool { state == .notificationOptions }

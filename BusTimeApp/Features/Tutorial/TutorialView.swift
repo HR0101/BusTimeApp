@@ -45,18 +45,33 @@ struct TutorialView: View {
   }
 
   private var advanceButton: some View {
-    Button {
+    GuideButton(
+      title: viewModel.isLastPage ? L10n.Tutorial.start : L10n.Tutorial.next,
+      systemImage: viewModel.isLastPage ? "checkmark" : "arrow.right"
+    ) {
       if viewModel.isLastPage {
         onComplete()
         dismiss()
       } else {
         viewModel.nextPage()
       }
-    } label: {
+    }
+  }
+}
+
+/// 案内の画面の下に置く、先へ進むボタンです。
+private struct GuideButton: View {
+  @Environment(\.sky) private var sky
+  let title: String
+  let systemImage: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
       HStack {
-        Text(viewModel.isLastPage ? L10n.Tutorial.start : L10n.Tutorial.next)
+        Text(title)
         Spacer()
-        Image(systemName: viewModel.isLastPage ? "checkmark" : "arrow.right")
+        Image(systemName: systemImage)
       }
       .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
       .foregroundStyle(sky.accentInk)
@@ -70,6 +85,75 @@ struct TutorialView: View {
     .buttonStyle(SkyPressStyle())
     .padding(.horizontal, SkyMetrics.screenPadding)
     .padding(.bottom, 24)
+  }
+}
+
+/// 更新して最初に開いたときだけ出す、新機能の案内です。
+///
+/// 急いでいる人がすぐ閉じられるよう、ページを分けずに1画面へまとめます。
+struct WhatsNewView: View {
+  @Environment(\.dismiss) private var dismiss
+  @Environment(\.sky) private var sky
+  @Environment(\.dynamicTypeSize) private var size
+
+  private struct Feature: Identifiable {
+    let systemImage: String
+    let title: String
+    let usage: String
+    var id: String { systemImage }
+  }
+
+  private let features = [
+    Feature(systemImage: "repeat", title: L10n.WhatsNew.routineTitle, usage: L10n.WhatsNew.routineUsage),
+    Feature(systemImage: "forward.end.fill", title: L10n.WhatsNew.laterTitle, usage: L10n.WhatsNew.laterUsage),
+    Feature(systemImage: "calendar", title: L10n.WhatsNew.closureTitle, usage: L10n.WhatsNew.closureUsage),
+    Feature(systemImage: "umbrella.fill", title: L10n.WhatsNew.rainTitle, usage: L10n.WhatsNew.rainUsage),
+    Feature(systemImage: "photo", title: L10n.WhatsNew.backgroundTitle, usage: L10n.WhatsNew.backgroundUsage)
+  ]
+
+  var body: some View {
+    VStack(spacing: 0) {
+      ScrollView {
+        VStack(alignment: .leading, spacing: 24) {
+          Text(L10n.WhatsNew.title(AppCoordinator.whatsNewVersion))
+            .font(.title2.bold())
+            .accessibilityAddTraits(.isHeader)
+          ForEach(features) { feature in
+            row(feature)
+          }
+        }
+        .foregroundStyle(sky.ink)
+        .padding(.horizontal, SkyMetrics.screenPadding)
+        .padding(.top, 32)
+        .padding(.bottom, 24)
+        .frame(maxWidth: SkyMetrics.contentMaxWidth, alignment: .leading)
+      }
+      .accessibilityIdentifier("whats-new")
+
+      GuideButton(title: L10n.WhatsNew.start, systemImage: "checkmark") { dismiss() }
+        .padding(.top, 8)
+    }
+    .background(sky.surfaceOpaque.opacity(0.86).ignoresSafeArea())
+    .background(SkyBackground())
+  }
+
+  private func row(_ feature: Feature) -> some View {
+    HStack(alignment: .firstTextBaseline, spacing: 12) {
+      // 文字を大きくしているときは、飾りの記号を省いて文章の幅を確保します。
+      if !size.isAccessibilitySize {
+        Image(systemName: feature.systemImage)
+          .font(.headline)
+          .foregroundStyle(sky.accentReadable)
+          .frame(width: 28)
+          .accessibilityHidden(true)
+      }
+      VStack(alignment: .leading, spacing: 4) {
+        Text(feature.title).font(.headline)
+        Text(feature.usage).font(.subheadline).foregroundStyle(sky.inkSecondary)
+      }
+      .fixedSize(horizontal: false, vertical: true)
+    }
+    .accessibilityElement(children: .combine)
   }
 }
 

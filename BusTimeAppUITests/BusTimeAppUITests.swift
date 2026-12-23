@@ -48,7 +48,9 @@ final class BusTimeAppUITests: XCTestCase {
             "-UITestNow", now,
             "-UITestResetState",
             "-forceWeather", weather,
-            "-hasSeenTutorial", showTutorial ? "NO" : "YES"
+            "-hasSeenTutorial", showTutorial ? "NO" : "YES",
+            // 更新後の案内で画面が隠れないよう、見終えた状態にします。
+            "-lastWhatsNewVersion", "99"
         ] + extraArguments
         app.launch()
         if !showTutorial { dismissTutorialIfNeeded(in: app) }

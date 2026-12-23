@@ -430,6 +430,20 @@ ENTRIES = [
     ('tutorial.alerts', '出発の5・10・15分前から選べます。予約の確認はホーム右上のベルから。', 'Choose 5, 10 or 15 minutes before departure. Check alerts with the bell at the top of Home.', '可选择提前5、10或15分钟提醒。轻点首页右上角的铃铛查看提醒。', []),
     ('tutorial.timetable', '「時刻表」でも同じカードで経路を変えられます。選んだ経路はホームにも反映されます。', 'Use the same route card in Timetable. Changes also apply to Home.', '在“时刻表”中也可以用相同的卡片更改路线，首页会同步更新。', []),
 
+    # ---- 新機能の案内 ----
+    ('whatsNew.title', 'バージョン%@の新機能', 'What’s new in version %@', '版本%@新功能', ['String']),
+    ('whatsNew.start', '使ってみる', 'Continue', '开始使用', []),
+    ('whatsNew.routineTitle', 'いつもの便を毎回お知らせ', 'Alerts for your regular bus', '每次提醒常坐班次', []),
+    ('whatsNew.routineUsage', '平日の便をタップし、「いつもの便に登録」から何分前かを選びます。その便が走る平日だけ通知します。', 'Tap a weekday bus, then choose the timing under Set as regular bus. You’ll be alerted only on weekdays it runs.', '轻点工作日班次，在“设为常坐班次”中选择提前几分钟。仅在该班次运行的工作日提醒。', []),
+    ('whatsNew.laterTitle', '乗り遅れたら、1本あとの便へ', 'Missed it? Switch to the next bus', '错过时改乘下一班', []),
+    ('whatsNew.laterUsage', 'Live Activityの表示中に、ロック画面の「1本あとの便へ」を押します。Dynamic Islandでは長押しすると出ます。', 'While a Live Activity is showing, tap Next bus on the Lock Screen. On the Dynamic Island, touch and hold to see it.', '显示实时活动时，在锁定屏幕上轻点“改乘下一班”。在灵动岛上长按即可看到。', []),
+    ('whatsNew.closureTitle', '運休を前日にお知らせ', 'Know about closures the day before', '停运前一天提醒', []),
+    ('whatsNew.closureUsage', '設定の「運休の前日に知らせる」をオンにします。祝日や年末年始の前日21時に通知します。', 'In Settings, turn on Alert me the day before a closure. You’ll be alerted at 9 PM Japan time before public holidays and the New Year break.', '在设置中打开“停运前一天提醒”。节假日和年末年初停运的前一天21点（日本时间）提醒。', []),
+    ('whatsNew.rainTitle', '雨が降りそうなときに一言', 'A heads-up before rain', '即将下雨时提示', []),
+    ('whatsNew.rainUsage', '1時間以内に雨が降りそうなとき、ホームに表示します。設定はいりません。', 'Home tells you when rain is likely within the hour. There’s nothing to set up.', '一小时内可能下雨时，会在首页显示，无需设置。', []),
+    ('whatsNew.backgroundTitle', '背景を選べるように', 'Choose your background', '可选择背景', []),
+    ('whatsNew.backgroundUsage', '設定の「見た目」にある「背景」で、「ドット絵」か「シンプル」を選びます。', 'In Settings, under Appearance, set Background to Pixel art or Simple.', '在设置的“外观”中，将“背景”设为“像素画”或“简洁”。', []),
+
     # ---- 天気 ----
     ('weather.rainSoon', '1時間以内に雨が降りそうです。傘があると安心です。', 'Rain is likely within the hour. Consider taking an umbrella.', '一小时内可能会下雨，建议带伞。', []),
     ('weather.invalidURL', '天気情報の取得先を組み立てられませんでした。', 'The weather request could not be built.', '无法构建天气信息的请求地址。', []),
