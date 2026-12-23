@@ -17,7 +17,7 @@ enum BusControl {
   private typealias Live = Activity<BusActivityAttributes>
 
   static func candidates(_ route: BusRoute, at now: Date, includeImminent: Bool = false) -> [BusSchedule.UpcomingBus]? {
-    let cache = TimetableCacheStore.shared?.load() ?? TimetableCacheStore.standard.load()
+    let cache = TimetableCacheStore.current.load()
     guard let snapshot = cache?.snapshots[route.timetableID] else { return nil }
     let departures = BusSchedule.upcomingDepartures(
       on: route, from: now, limit: includeImminent ? 2 : .max,

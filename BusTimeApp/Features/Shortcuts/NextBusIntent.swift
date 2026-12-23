@@ -25,7 +25,7 @@ struct NextBusIntent: AppIntent {
   func perform() async throws -> some IntentResult & ProvidesDialog & ReturnsValue<Date> {
     let now = Date()
     let resolvedRoute = route?.route ?? ShortcutRouteResolver.automaticRoute(at: now)
-    let cache = TimetableCacheStore.shared?.load() ?? TimetableCacheStore.standard.load()
+    let cache = TimetableCacheStore.current.load()
     guard let snapshot = cache?.snapshots[resolvedRoute.timetableID] else {
       throw ShortcutActionError.failed(L10n.Sync.openAppToSync)
     }

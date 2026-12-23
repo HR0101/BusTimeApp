@@ -7,6 +7,8 @@ struct TimetableCache: Codable, Sendable {
     let catalogETag: String?
     let verifiedAt: Date
     let sourceRevisionDatesChecked: Bool?
+    /// 一部の経路だけを更新できた状態です。以前の版が保存したデータにはありません。
+    var hasPendingRoutes: Bool? = nil
 }
 
 struct TimetableCacheStore: Sendable {
@@ -20,6 +22,17 @@ struct TimetableCacheStore: Sendable {
     static var shared: TimetableCacheStore? {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: SharedAppData.appGroupIdentifier)
             .map { TimetableCacheStore(url: $0.appendingPathComponent("Timetables/cache-v1.json")) }
+    }
+
+    /// 時刻表の保存先です。アプリ・ウィジェット・ショートカットはすべてここを使います。
+    ///
+    /// App Groupを使えない環境でだけ、アプリ専用の保存先へ切り替えます。
+    static var current: TimetableCacheStore { shared ?? .standard }
+
+    /// App Groupへ移る前の版がアプリ専用の保存先に残したデータを消します。
+    static func removeSupersededCopy() {
+        guard shared != nil else { return }
+        try? FileManager.default.removeItem(at: standard.url)
     }
 
     func load(endpoint: URL? = nil) -> TimetableCache? {

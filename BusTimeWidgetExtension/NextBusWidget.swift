@@ -119,7 +119,7 @@ struct NextBusProvider: TimelineProvider {
     // その場合は現在地を使わないので、測位を待ちません。
     let manualRoute = SharedAppData.manualRoute
     let location = manualRoute == nil ? await WidgetLocationProvider.shared.currentLocation() : nil
-    let cached = TimetableCacheStore.shared?.load()?.snapshots ?? [:]
+    let cached = TimetableCacheStore.current.load()?.snapshots ?? [:]
     return BusSchedule.plannedDepartures(
       at: dates,
       location: location,
