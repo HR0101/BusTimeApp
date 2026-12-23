@@ -98,7 +98,7 @@ struct NotificationOptionsView: View {
       if !bus.intermediateStops.isEmpty {
         SkyNoticeRow(
           message: L10n.Options.intermediateStops(
-            bus.intermediateStops.map(\.name).joined(separator: "、")
+            bus.intermediateStops.map(\.name).joined(separator: L10n.Common.listSeparator)
           ),
           systemImage: "mappin.and.ellipse"
         )
