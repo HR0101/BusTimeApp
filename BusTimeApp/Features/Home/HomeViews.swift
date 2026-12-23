@@ -140,19 +140,25 @@ struct RecommendedTrips: View {
     }
   }
 
-  /// 乗るか、見送るか、歩くかを選ぶための目安です。
+  /// 乗るか、見送るかを選ぶための目安です。
+  @ViewBuilder
   private func outlookSummary(_ outlook: NextTripOutlook) -> some View {
-    VStack(alignment: .leading, spacing: 2) {
-      if let warning = outlook.warning {
-        Label(warning, systemImage: "exclamationmark.triangle.fill")
-          .font(.subheadline.bold()).foregroundStyle(sky.warning)
+    // 運休日などで伝えることがなければ、空の行を残しません。
+    if outlook.warning != nil || !outlook.details.isEmpty {
+      VStack(alignment: .leading, spacing: 2) {
+        if let warning = outlook.warning {
+          Label(warning, systemImage: "exclamationmark.triangle.fill")
+            .font(.subheadline.bold()).foregroundStyle(sky.warning)
+        }
+        if !outlook.details.isEmpty {
+          Text(outlook.details.joined(separator: " · "))
+            .font(.caption).foregroundStyle(sky.inkSecondary)
+        }
       }
-      Text(outlook.details.joined(separator: " · "))
-        .font(.caption).foregroundStyle(sky.inkSecondary)
+      .fixedSize(horizontal: false, vertical: true)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("next-bus-outlook")
     }
-    .fixedSize(horizontal: false, vertical: true)
-    .accessibilityElement(children: .combine)
-    .accessibilityIdentifier("next-bus-outlook")
   }
 
   @ViewBuilder

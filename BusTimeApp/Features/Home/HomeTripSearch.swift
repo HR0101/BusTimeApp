@@ -74,8 +74,8 @@ struct HomeTripSearch: Equatable {
         }
     }
 
-    /// 次の便に乗るか、見送るか、歩くかを決めるための目安です。日時を指定した検索では返しません。
-    func outlook(at now: Date, filter: TripFilter = .all, walkingMinutes: Int,
+    /// 次の便に乗るか、見送るかを決めるための目安です。日時を指定した検索では返しません。
+    func outlook(at now: Date, filter: TripFilter = .all,
                  timetable: (Date) -> [Bus]) -> NextTripOutlook? {
         guard isLive,
               let today = BusNotificationTimeCalculator.serviceDayStart(for: now, calendar: AppCalendar.japan)
@@ -94,9 +94,7 @@ struct HomeTripSearch: Equatable {
         } else {
             status = timetable(today).isEmpty ? .noService : .ended
         }
-        let walkingArrival = now.addingTimeInterval(Double(walkingMinutes) * 60)
-        return NextTripOutlook(status: status, isFiltered: filter != .all, walkingMinutes: walkingMinutes,
-                               walkingArrivesFirst: remaining.first.map { walkingArrival < $0.arrival } ?? false)
+        return NextTripOutlook(status: status, isFiltered: filter != .all)
     }
 }
 
@@ -113,8 +111,6 @@ struct NextTripOutlook: Equatable {
     let status: Status
     /// 便の種類で絞り込んでいるときは、ほかの種類の便が残っていることがあります。
     let isFiltered: Bool
-    let walkingMinutes: Int
-    let walkingArrivesFirst: Bool
 
     /// 最終便や運行終了など、見落とすと困る案内です。
     var warning: String? {
@@ -127,13 +123,8 @@ struct NextTripOutlook: Equatable {
     }
 
     var details: [String] {
-        var details: [String] = []
-        if case let .followed(wait, remaining) = status {
-            details.append(wait < 60 ? L10n.Outlook.wait(wait) : L10n.Outlook.waitHours(wait / 60, wait % 60))
-            if !isFiltered { details.append(L10n.Outlook.remaining(remaining)) }
-        }
-        details.append(walkingArrivesFirst
-            ? L10n.Outlook.walkFirst(walkingMinutes) : L10n.Outlook.walk(walkingMinutes))
-        return details
+        guard case let .followed(wait, remaining) = status else { return [] }
+        let waitText = wait < 60 ? L10n.Outlook.wait(wait) : L10n.Outlook.waitHours(wait / 60, wait % 60)
+        return isFiltered ? [waitText] : [waitText, L10n.Outlook.remaining(remaining)]
     }
 }

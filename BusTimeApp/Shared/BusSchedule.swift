@@ -77,22 +77,6 @@ enum BusRoute: String, CaseIterable {
 
   var timetableID: String { origin.identifier + "-" + destination.identifier }
 
-  /// 停留所間を歩いたときの所要時間の目安です。
-  ///
-  /// 直線ではなく、OpenStreetMapの徒歩経路で測った距離をもとにしています。
-  var walkingMinutes: Int {
-    let meters: Double
-    switch self {
-    case .mansionToStation, .stationToMansion: meters = 1_956
-    case .mansionToYokado, .yokadoToMansion: meters = 2_020
-    case .stationToYokado: meters = 1_563
-    }
-    return Int((meters / Self.walkingMetersPerMinute).rounded(.up))
-  }
-
-  /// 不動産の徒歩所要時間の表示と同じ、分速80mで計算します。
-  private static let walkingMetersPerMinute = 80.0
-
   var guidance: String {
     switch self {
     case .stationToMansion:
