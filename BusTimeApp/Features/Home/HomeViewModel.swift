@@ -1425,8 +1425,7 @@ extension HomeViewModel {
     }
 
     func nextTripOutlook(_ search: HomeTripSearch, at now: Date, filter: TripFilter) -> NextTripOutlook? {
-        search.outlook(at: now, filter: effectiveFilter(filter),
-                       walkingMinutes: selectedRoute.walkingMinutes, timetable: runningTimetable)
+        search.outlook(at: now, filter: effectiveFilter(filter), timetable: runningTimetable)
     }
 
     private func effectiveFilter(_ filter: TripFilter) -> TripFilter {

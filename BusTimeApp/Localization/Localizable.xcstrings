@@ -2991,52 +2991,6 @@
         }
       }
     },
-    "outlook.walk": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Walk: about %d min"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "徒歩 約%d分"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "步行约%d分钟"
-          }
-        }
-      }
-    },
-    "outlook.walkFirst": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Walking may be faster (about %d min)"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "歩くほうが早そう（約%d分）"
-          }
-        },
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "步行可能更快（约%d分钟）"
-          }
-        }
-      }
-    },
     "permission.authorized": {
       "extractionState": "manual",
       "localizations": {

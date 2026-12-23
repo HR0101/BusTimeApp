@@ -50,9 +50,6 @@ ENTRIES = [
     ('outlook.remaining', '本日残り%d本', '%d left today', '今日还剩%d班', ['Int']),
     ('outlook.last', '最終便です', 'This is the last bus', '这是末班车', []),
     ('outlook.ended', '最終便は出ました。表示は次の始発です', 'The last bus has left. Showing the next first bus', '末班车已开出，显示的是下一班首班车', []),
-    ('outlook.walk', '徒歩 約%d分', 'Walk: about %d min', '步行约%d分钟', ['Int']),
-    ('outlook.walkFirst', '歩くほうが早そう（約%d分）', 'Walking may be faster (about %d min)',
-     '步行可能更快（约%d分钟）', ['Int']),
 
     # ---- ショートカット（Siri） ----
     ('shortcut.nextBusTitle', '次のバスを調べる', 'Check the next bus', '查询下一班车', []),

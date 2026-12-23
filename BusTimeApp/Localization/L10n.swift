@@ -112,14 +112,6 @@ public enum L10n {
     public static var last: String { String(localized: "outlook.last") }
     /// 最終便は出ました。表示は次の始発です
     public static var ended: String { String(localized: "outlook.ended") }
-    /// 徒歩 約%d分
-    public static func walk(_ arg0: Int) -> String {
-      String.localizedStringWithFormat(String(localized: "outlook.walk"), arg0)
-    }
-    /// 歩くほうが早そう（約%d分）
-    public static func walkFirst(_ arg0: Int) -> String {
-      String.localizedStringWithFormat(String(localized: "outlook.walkFirst"), arg0)
-    }
   }
 
   public enum Shortcut {
