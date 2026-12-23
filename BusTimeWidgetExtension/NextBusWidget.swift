@@ -90,17 +90,9 @@ struct NextBusProvider: TimelineProvider {
       let now = Date()
       // 出発までの時間は分単位で出すので、1分ごとの表示をまとめて用意します。
       // 便が出発した時点で「次」と「その次」が繰り上がるのも、この並びで表せます。
-      let calendar = Calendar.current
-      let firstMinute = calendar.date(
-        bySetting: .second,
-        value: 0,
-        of: now
-      ) ?? now
-      let laterDates = (1..<Self.plannedMinuteCount).compactMap {
-        calendar.date(byAdding: .minute, value: $0, to: firstMinute)
-      }
-
-      let planned = await makeEntries(at: [now] + laterDates)
+      let planned = await makeEntries(
+        at: BusSchedule.timelineDates(from: now, count: Self.plannedMinuteCount)
+      )
       let hasDepartures = planned.first?.next != nil
       // 案内できる便がなければ、同じ表示を並べずに1つだけ出します。
       let entries = hasDepartures ? Array(planned.prefix { $0.next != nil }) : Array(planned.prefix(1))
@@ -119,7 +111,7 @@ struct NextBusProvider: TimelineProvider {
     // その場合は現在地を使わないので、測位を待ちません。
     let manualRoute = SharedAppData.manualRoute
     let location = manualRoute == nil ? await WidgetLocationProvider.shared.currentLocation() : nil
-    let cached = TimetableCacheStore.shared?.load()?.snapshots ?? [:]
+    let cached = TimetableCacheStore.current.load()?.snapshots ?? [:]
     return BusSchedule.plannedDepartures(
       at: dates,
       location: location,

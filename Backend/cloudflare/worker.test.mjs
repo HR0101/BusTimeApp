@@ -14,13 +14,18 @@ beforeEach(() => {
   cacheEntries = new Map();
   globalThis.caches = { default: {
     async match(key) { return cacheEntries.get(key.url)?.clone(); },
-    async put(key, response) { cacheEntries.set(key.url, response); },
+    async put(key, response) {
+      // The local Workers runtime does not keep a 422, so code must not rely on caching one.
+      assert.equal(response.status, 200);
+      cacheEntries.set(key.url, response);
+    },
   } };
 });
 
 function runtime({
   requestLimit = 300,
   databaseLimit = 60,
+  historyLimit = 60,
   inquiryLimit = 5,
   inquiryWriteLimit = 30,
   version = 1,
@@ -28,7 +33,7 @@ function runtime({
 } = {}) {
   const requests = new Map();
   const inquiryRequests = new Map();
-  let databaseCalls = 0;
+  const databaseCalls = { "database-reads": 0, "database-history": 0 };
   let inquiryWriteCalls = 0;
   let reads = 0;
   const writes = [];
@@ -45,8 +50,8 @@ function runtime({
       return { success: count <= requestLimit };
     } },
     DATABASE_LIMITER: { async limit({ key }) {
-      assert.equal(key, "database-reads");
-      return { success: ++databaseCalls <= databaseLimit };
+      assert(Object.hasOwn(databaseCalls, key), key);
+      return { success: ++databaseCalls[key] <= (key === "database-reads" ? databaseLimit : historyLimit) };
     } },
     INQUIRY_LIMITER: { async limit({ key }) {
       const count = (inquiryRequests.get(key) || 0) + 1;
@@ -190,6 +195,19 @@ test("health remains available without querying D1", async () => {
   assert.deepEqual(await (await api.fetch("/health")).json(), { status: "ok", schema_version: 1 });
 });
 
+// The app accepts a snapshot only when its endpoints match "<origin>-<destination>",
+// and the Worker answers 404 for every ID missing from its own list.
+test("the Worker serves every route of the seed under its origin-destination ID", async () => {
+  const seed = JSON.parse(await readFile(new URL("../seed.json", import.meta.url)));
+  const api = runtime();
+  for (const route of seed.routes) {
+    assert.equal(route.id, `${route.origin_stop_id}-${route.destination_stop_id}`);
+    assert.equal(route.id.split("-").length, 2);
+    assert.equal((await api.fetch(`/api/v1/timetables/${route.id}`)).status, 200, route.id);
+  }
+  assert.deepEqual(routes.map(route => route.id).sort(), seed.routes.map(route => route.id).sort());
+});
+
 test("unknown and injection-shaped routes never reach D1", async () => {
   const api = runtime();
   for (const path of ["/api/v1/timetables/fake", "/api/v1/timetables/unknown/changes?since_version=1",
@@ -294,6 +312,51 @@ test("D1 budget is shared across clients and preserves cache hits", async () => 
   const denied = await api.fetch("/api/v1/stops", { headers: { "CF-Connecting-IP": "192.0.2.2" } });
   assert.equal(denied.status, 429);
   assert.equal(api.reads, 1);
+  assert.equal((await api.fetch("/api/v1/routes")).status, 200);
+});
+
+test("a missing old version is read from D1 once and then answered from the cache", async () => {
+  const api = runtime({ version: 5 });
+  const path = "/api/v1/timetables/mansion-station/changes?since_version=3";
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const response = await api.fetch(path);
+    assert.equal(response.status, 422);
+    assert.equal(response.headers.get("X-Timetable-Cache"), attempt === 0 ? "MISS" : "HIT");
+    assert.equal(response.headers.get("Cache-Control"), "no-store");
+    assert.equal(response.headers.get("X-Timetable-Missing-Version"), null);
+    assert.equal((await response.json()).detail, "Version unavailable. Fetch the full timetable.");
+  }
+  assert.equal(api.reads, 3); // Catalog, current timetable, and one lookup of the gap.
+  assert.equal((await api.fetch("/api/v1/timetables/mansion-station/changes?since_version=1")).status, 200);
+});
+
+test("walking through old versions cannot block the reads other clients need", async () => {
+  const api = runtime({ version: 100, requestLimit: 1000, databaseLimit: 7, historyLimit: 5 });
+  for (let since = 2; since < 100; since++) {
+    const response = await api.fetch(`/api/v1/timetables/mansion-station/changes?since_version=${since}`);
+    assert.equal(response.status, 422);
+  }
+  assert.equal(api.reads, 7); // Catalog, current timetable, and five old versions.
+  const other = { headers: { "CF-Connecting-IP": "192.0.2.2" } };
+  for (const path of ["/api/v1/stops", ...routes.map(route => `/api/v1/timetables/${route.id}`)]) {
+    assert.equal((await api.fetch(path, other)).status, 200, path);
+  }
+  // Without a delta the app asks for the full timetable, so its update still completes.
+  const delta = "/api/v1/timetables/mansion-station/changes?since_version=1";
+  const refused = await api.fetch(delta, other);
+  assert.equal(refused.status, 422);
+  assert.equal(refused.headers.get("Cache-Control"), "no-store");
+  const full = await api.fetch("/api/v1/timetables/mansion-station", other);
+  assert.equal((await full.json()).version, 100);
+});
+
+test("clients without a Cloudflare address share a single request budget", async () => {
+  const api = runtime({ requestLimit: 2 });
+  const anonymous = { headers: { "CF-Connecting-IP": "" } };
+  assert.equal((await api.fetch("/api/v1/routes", anonymous)).status, 200);
+  assert.equal((await api.fetch("/health", anonymous)).status, 200);
+  assert.equal((await api.fetch("/api/v1/routes", anonymous)).status, 429);
+  assert.deepEqual([...api.requests.keys()], ["unknown"]);
   assert.equal((await api.fetch("/api/v1/routes")).status, 200);
 });
 

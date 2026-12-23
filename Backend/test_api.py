@@ -1,4 +1,6 @@
+import csv
 from datetime import datetime, timedelta, timezone
+import io
 import json
 from fastapi.testclient import TestClient
 import pytest
@@ -132,6 +134,40 @@ def test_csv_preview_round_trip_and_authentication(api):
     assert client.post('/api/v1/admin/import.csv?preview=false', content=exported, headers=dict(AUTH, **{'Content-Type': 'text/csv'})).status_code == 200
     assert len(snapshot(client).json()['buses']) > 0
     assert client.post('/api/v1/admin/import.csv', content='invalid headers', headers=AUTH).status_code == 422
+
+
+@pytest.mark.parametrize('note', ['=HYPERLINK("https://example.com")', '+1', '-1', '@SUM(A1)', '\t=1', "'=1", "''+1"])
+def test_csv_marks_formulas_as_text_and_restores_them(api, note):
+    client, _, _ = api
+    assert client.post('/api/v1/timetables', json=dict(trip(), note=note), headers=AUTH).status_code == 201
+    exported = client.get('/api/v1/admin/export.csv', headers=AUTH).text
+    row = next(row for row in csv.DictReader(io.StringIO(exported)) if row['id'] == 'extra-trip')
+    assert row['note'] == "'" + note
+    assert client.post('/api/v1/admin/import.csv?preview=false', content=exported.encode(), headers=AUTH).status_code == 200
+    restored = next(bus for bus in snapshot(client).json()['buses'] if bus['id'] == 'extra-trip')
+    assert restored['note'] == note
+
+
+def test_csv_leaves_ordinary_text_unchanged(api):
+    client, _, _ = api
+    assert client.post('/api/v1/timetables', json=dict(trip(), note="'25年の臨時便"), headers=AUTH).status_code == 201
+    exported = client.get('/api/v1/admin/export.csv', headers=AUTH).text
+    assert ",'25年の臨時便" in exported and "''25年" not in exported
+
+
+@pytest.mark.parametrize('changes, status', [
+    ({'valid_from': '2026-08-13', 'valid_until': '2026-08-12'}, 422),
+    ({'valid_from': '2026-08-12', 'valid_until': '2026-08-12'}, 200),
+    ({'valid_from': '2026-02-30'}, 422),
+    ({'kind': 'special'}, 422),
+    ({'service_date': '2026-08-12'}, 422),
+    ({'priority': 101}, 422),
+])
+def test_schedule_periods_and_kinds_are_validated(api, changes, status):
+    client, _, _ = api
+    value = dict(dict(id='rule', route_id=ROUTE, kind='weekday'), **changes)
+    assert client.put('/api/v1/schedules/rule', json=value, headers=AUTH).status_code == status
+    assert snapshot(client).json()['version'] == (2 if status == 200 else 1)
 
 
 def test_restart_keeps_admin_edits(tmp_path):

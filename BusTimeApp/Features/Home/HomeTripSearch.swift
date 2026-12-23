@@ -32,12 +32,23 @@ struct HomeTripSearch: Equatable {
         let fastestDirect: Int?
     }
 
+    /// 画面に並べる便の最大件数です。
+    private static let maximumResults = 4
+
     func results(at now: Date, filter: TripFilter = .all, timetable: (Date) -> [Bus]) -> [Trip] {
+        Array(matches(at: now, filter: filter, timetable: timetable).prefix(Self.maximumResults))
+    }
+
+    /// 日時を指定せず、いま乗れる便を探しているかどうかです。
+    private var isLive: Bool { day == nil && time == nil && type == .departure }
+
+    /// 条件に合う便を、おすすめの順にすべて返します。
+    private func matches(at now: Date, filter: TripFilter, timetable: (Date) -> [Bus]) -> [Trip] {
         let calendar = AppCalendar.japan
         let target = target(at: now)
         var matches: [Trip] = []
         // 現在時刻から探すときは終バス後も次の運行日まで探す。
-        let live = day == nil && time == nil && type == .departure
+        let live = isLive
         for offset in -1...(live ? 14 : 0) {
             if offset > 0 && !matches.isEmpty { break }
             guard let date = calendar.date(byAdding: .day, value: offset, to: target),
@@ -58,8 +69,62 @@ struct HomeTripSearch: Equatable {
                 matches.append(Trip(bus: bus, departure: departure, arrival: arrival, fastestDirect: fastestDirect))
             }
         }
-        return Array(matches.sorted {
+        return matches.sorted {
             type == .arrival ? $0.arrival > $1.arrival : $0.departure < $1.departure
-        }.prefix(4))
+        }
+    }
+
+    /// 次の便に乗るか、見送るかを決めるための目安です。日時を指定した検索では返しません。
+    func outlook(at now: Date, filter: TripFilter = .all,
+                 timetable: (Date) -> [Bus]) -> NextTripOutlook? {
+        guard isLive,
+              let today = BusNotificationTimeCalculator.serviceDayStart(for: now, calendar: AppCalendar.japan)
+        else { return nil }
+        // 深夜便と翌朝の始発は別の運行日なので、残りの便に数えません。
+        let remaining = matches(at: now, filter: filter, timetable: timetable)
+            .filter { $0.bus.scheduledServiceDate == today }
+        let status: NextTripOutlook.Status
+        if let next = remaining.first {
+            if remaining.count > 1 {
+                let wait = Int(remaining[1].departure.timeIntervalSince(next.departure) / 60)
+                status = .followed(waitMinutes: wait, remaining: remaining.count)
+            } else {
+                status = .last
+            }
+        } else {
+            status = timetable(today).isEmpty ? .noService : .ended
+        }
+        return NextTripOutlook(status: status, isFiltered: filter != .all)
+    }
+}
+
+/// おすすめの便に添える「逃すとどうなるか」です。
+struct NextTripOutlook: Equatable {
+    enum Status: Equatable {
+        /// 同じ運行日に次の便があります。`remaining`はおすすめの便を含みます。
+        case followed(waitMinutes: Int, remaining: Int)
+        case last
+        case ended
+        case noService
+    }
+
+    let status: Status
+    /// 便の種類で絞り込んでいるときは、ほかの種類の便が残っていることがあります。
+    let isFiltered: Bool
+
+    /// 最終便や運行終了など、見落とすと困る案内です。
+    var warning: String? {
+        guard !isFiltered else { return nil }
+        switch status {
+        case .last: return L10n.Outlook.last
+        case .ended: return L10n.Outlook.ended
+        case .followed, .noService: return nil
+        }
+    }
+
+    var details: [String] {
+        guard case let .followed(wait, remaining) = status else { return [] }
+        let waitText = wait < 60 ? L10n.Outlook.wait(wait) : L10n.Outlook.waitHours(wait / 60, wait % 60)
+        return isFiltered ? [waitText] : [waitText, L10n.Outlook.remaining(remaining)]
     }
 }

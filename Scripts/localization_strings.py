@@ -43,6 +43,14 @@ ENTRIES = [
     ('when.noDeparture', '指定時刻以降に出発する便はありません', 'No buses depart at or after this time', '没有在指定时间或之后出发的班次', []),
     ('when.earlier', 'もう少し早い便', 'Earlier services', '更早的班次', []),
 
+    # ---- 次の便を逃したときの目安 ----
+    ('outlook.wait', '逃すと＋%d分待ち', 'Miss it: +%d min', '错过需再等%d分钟', ['Int']),
+    ('outlook.waitHours', '逃すと＋%1$d時間%2$d分待ち', 'Miss it: +%1$d hr %2$d min',
+     '错过需再等%1$d小时%2$d分钟', ['Int', 'Int']),
+    ('outlook.remaining', '本日残り%d本', '%d left today', '今日还剩%d班', ['Int']),
+    ('outlook.last', '最終便です', 'This is the last bus', '这是末班车', []),
+    ('outlook.ended', '最終便は出ました。表示は次の始発です', 'The last bus has left. Showing the next first bus', '末班车已开出，显示的是下一班首班车', []),
+
     # ---- ショートカット（Siri） ----
     ('shortcut.nextBusTitle', '次のバスを調べる', 'Check the next bus', '查询下一班车', []),
     ('shortcut.nextBusDescription', '次に出るバスの時刻と、出発までの時間を答えます。',

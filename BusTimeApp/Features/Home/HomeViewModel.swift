@@ -593,7 +593,8 @@ class HomeViewModel: ObservableObject {
             refreshRouteAvailability()
             performSearch()
             let info = await timetableRepository.info()
-            if info.connection == .current && (!loadedTimetablesThisSession || info.didUpdate) {
+            // 一部の経路だけ更新できたときも、ウィジェットに反映します。
+            if info.didUpdate || (info.connection == .current && !loadedTimetablesThisSession) {
                 loadedTimetablesThisSession = true
                 SharedAppData.reloadWidgets()
             }
@@ -724,9 +725,8 @@ class HomeViewModel: ObservableObject {
     
     // "HH:mm"形式の文字列を、日付情報を持たない純粋な「時刻」のDateオブジェクトに変換します。
     private func timeStringToDate(_ timeString: String) -> Date? {
-        let components = timeString.split(separator: ":").map { Int($0) ?? 0 }
-        guard components.count == 2 else { return nil }
-        return calendar.date(from: DateComponents(hour: components[0], minute: components[1]))
+        guard let (hour, minute) = BusNotificationTimeCalculator.timeComponents(from: timeString) else { return nil }
+        return calendar.date(from: DateComponents(hour: hour, minute: minute))
     }
     
     // Dateオブジェクトから、その日の0時からの経過分数を計算します。(例: 1:30 -> 90)
@@ -1421,10 +1421,21 @@ class HomeViewModel: ObservableObject {
 
 extension HomeViewModel {
     func homeTrips(_ search: HomeTripSearch, at now: Date, filter: TripFilter) -> [HomeTripSearch.Trip] {
-        search.results(at: now, filter: selectedRoute.offersTripFilter ? filter : .all) { date in
-            guard suspensionReason(for: date) == nil else { return [] }
-            return timetable(for: selectedRoute, on: date)
-        }
+        search.results(at: now, filter: effectiveFilter(filter), timetable: runningTimetable)
+    }
+
+    func nextTripOutlook(_ search: HomeTripSearch, at now: Date, filter: TripFilter) -> NextTripOutlook? {
+        search.outlook(at: now, filter: effectiveFilter(filter), timetable: runningTimetable)
+    }
+
+    private func effectiveFilter(_ filter: TripFilter) -> TripFilter {
+        selectedRoute.offersTripFilter ? filter : .all
+    }
+
+    /// 運休日は便なしとして扱う、選択中の経路の時刻表です。
+    private func runningTimetable(on date: Date) -> [Bus] {
+        guard suspensionReason(for: date) == nil else { return [] }
+        return timetable(for: selectedRoute, on: date)
     }
 
     func isClosed(on date: Date) -> Bool { suspensionReason(for: date) != nil }

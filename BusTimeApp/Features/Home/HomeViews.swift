@@ -82,6 +82,7 @@ struct RecommendedTrips: View {
   let trips: [HomeTripSearch.Trip]
   let search: HomeTripSearch
   let now: Date
+  let outlook: NextTripOutlook?
   let scheduled: (Bus) -> Bool
   let select: (Bus) -> Void
 
@@ -109,6 +110,7 @@ struct RecommendedTrips: View {
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("next-bus-times")
         serviceBadge(best)
+        if let outlook { outlookSummary(outlook) }
         if scheduled(best.bus) {
           SkySecondaryButton(title: L10n.Result.notifyScheduled, systemImage: "bell.fill") { select(best.bus) }
         } else {
@@ -135,6 +137,27 @@ struct RecommendedTrips: View {
           }
         }
       }.foregroundStyle(sky.ink).skyCard(padding: 16)
+    }
+  }
+
+  /// 乗るか、見送るかを選ぶための目安です。
+  @ViewBuilder
+  private func outlookSummary(_ outlook: NextTripOutlook) -> some View {
+    // 運休日などで伝えることがなければ、空の行を残しません。
+    if outlook.warning != nil || !outlook.details.isEmpty {
+      VStack(alignment: .leading, spacing: 2) {
+        if let warning = outlook.warning {
+          Label(warning, systemImage: "exclamationmark.triangle.fill")
+            .font(.subheadline.bold()).foregroundStyle(sky.warning)
+        }
+        if !outlook.details.isEmpty {
+          Text(outlook.details.joined(separator: " · "))
+            .font(.caption).foregroundStyle(sky.inkSecondary)
+        }
+      }
+      .fixedSize(horizontal: false, vertical: true)
+      .accessibilityElement(children: .combine)
+      .accessibilityIdentifier("next-bus-outlook")
     }
   }
 
