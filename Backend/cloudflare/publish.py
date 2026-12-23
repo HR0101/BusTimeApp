@@ -1,15 +1,42 @@
 """Generate a validated, repeatable D1 import from a timetable seed or public API."""
 import argparse
 import json
+import math
+import sqlite3
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from typing import Any
 from urllib.request import Request, urlopen
+
+from pydantic import BaseModel, ConfigDict, Field
 
 from Backend.database import Database
 
 
 DEFAULT_SEED = Path(__file__).resolve().parents[1] / 'seed.json'
+SEED_KEYS = {'stops', 'routes', 'schedules', 'buses'}
+
+
+class SeedModel(BaseModel):
+    """Trips and schedules are validated by Database. Stops and routes reach SQL as they are."""
+    model_config = ConfigDict(extra='forbid', strict=True, allow_inf_nan=False)
+
+    id: str = Field(pattern=r'^[A-Za-z0-9_-]{1,80}$')
+    name: str = Field(min_length=1, max_length=80, pattern=r'\S')
+
+
+class SeedStop(SeedModel):
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+
+
+class SeedRoute(SeedModel):
+    origin_stop_id: str
+    destination_stop_id: str
+    # source_revision_dates() tells an omitted date from an explicit null.
+    source_revised_on: Any = None
 
 
 def download_seed(api):
@@ -51,6 +78,11 @@ def download_seed(api):
 def sql_value(value):
     if value is None:
         return 'NULL'
+    # bool is a subclass of int. Callers convert it explicitly when a column stores 0 or 1.
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f'Unsupported SQL value: {value!r}')
+    if isinstance(value, float) and not math.isfinite(value):
+        raise ValueError(f'Number must be finite: {value!r}')
     if isinstance(value, (int, float)):
         return str(value)
     if '\0' in value:
@@ -59,7 +91,7 @@ def sql_value(value):
 
 
 def json_value(value):
-    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'))
+    return json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(',', ':'), allow_nan=False)
 
 
 def values_sql(rows):
@@ -162,14 +194,31 @@ def shared_closures(snapshot):
     return periods
 
 
-def import_sql(seed, versions):
-    expected_routes = {route['id'] for route in json.loads(DEFAULT_SEED.read_text())['routes']}
-    if {route['id'] for route in seed['routes']} != expected_routes:
+def validate_seed(seed, versions):
+    if not isinstance(seed, dict) or set(seed) != SEED_KEYS:
+        raise ValueError(f'The import needs exactly these keys: {sorted(SEED_KEYS)}')
+    for key, label in (('stops', 'Stop'), ('routes', 'Route'), ('schedules', 'Schedule'), ('buses', 'Trip')):
+        if len(seed[key]) != len({entry['id'] for entry in seed[key]}):
+            raise ValueError(f'{label} IDs must be unique')
+    for stop in seed['stops']:
+        SeedStop.model_validate(stop)
+    for route in seed['routes']:
+        SeedRoute.model_validate(route)
+    routes = {route['id'] for route in seed['routes']}
+    if routes != {route['id'] for route in json.loads(DEFAULT_SEED.read_text())['routes']}:
         raise ValueError('The import must include all routes supported by the app')
-    if len(seed['buses']) != len({bus['id'] for bus in seed['buses']}):
-        raise ValueError('Trip IDs must be unique')
-    if len(seed['schedules']) != len({schedule['id'] for schedule in seed['schedules']}):
-        raise ValueError('Schedule IDs must be unique')
+    # A route without trips would replace the published timetable with an empty one.
+    empty = routes - {bus['route_id'] for bus in seed['buses']}
+    if empty:
+        raise ValueError(f'Routes without trips: {sorted(empty)}')
+    # SQLite ranks text above every number, so MAX() would keep a version such as '2' forever.
+    for route, version in versions.items():
+        if type(version) is not int or version < 1:
+            raise ValueError(f'{route}: version must be a positive integer, not {version!r}')
+
+
+def import_sql(seed, versions):
+    validate_seed(seed, versions)
     source_dates = source_revision_dates(seed['routes'])
 
     with TemporaryDirectory() as tmp:
@@ -221,6 +270,50 @@ WHERE current.route_id IS NULL OR imported.route_name != current.route_name
 """
 
 
+def published_state(db):
+    calendar = db.execute('SELECT version, closures FROM service_calendar ORDER BY version DESC LIMIT 1').fetchone()
+    routes = {
+        route: (version, revised_on, {bus['id']: bus for bus in json.loads(buses)})
+        for route, version, revised_on, buses in db.execute(
+            'SELECT route_id, version, source_revised_on, buses FROM current_timetables ORDER BY route_id')
+    }
+    return calendar, dict(db.execute('SELECT id, json_array(name, latitude, longitude) FROM stops')), routes
+
+
+def describe_changes(before, after):
+    old_calendar, old_stops, old_routes = before
+    new_calendar, new_stops, new_routes = after
+    lines = []
+    if old_calendar != new_calendar:
+        lines.append(f'calendar: {old_calendar} -> {new_calendar}')
+    lines.extend(f'stop {stop}: {old_stops.get(stop)} -> {value}'
+                 for stop, value in sorted(new_stops.items()) if old_stops.get(stop) != value)
+    for route, (version, revised_on, buses) in new_routes.items():
+        old_version, old_revised_on, old_buses = old_routes.get(route, (None, None, {}))
+        if version == old_version:
+            lines.append(f'{route}: unchanged (version {version})')
+            continue
+        added = sorted(buses.keys() - old_buses.keys())
+        removed = sorted(old_buses.keys() - buses.keys())
+        changed = sorted(trip for trip in buses.keys() & old_buses.keys() if buses[trip] != old_buses[trip])
+        lines.append(f'{route}: version {old_version} -> {version}, {len(old_buses)} -> {len(buses)} trips')
+        lines.extend(f'  {label}: {", ".join(trips)}'
+                     for label, trips in (('added', added), ('changed', changed), ('removed', removed)) if trips)
+        if revised_on != old_revised_on:
+            lines.append(f'  source_revised_on: {old_revised_on} -> {revised_on}')
+    return lines
+
+
+def dry_run(sql, backup):
+    """Apply the import to an in-memory copy of a D1 export and describe what would change."""
+    with closing(sqlite3.connect(':memory:')) as db:
+        db.executescript(backup)
+        before = published_state(db)
+        db.execute('PRAGMA foreign_keys=ON')
+        db.executescript(sql)
+        return describe_changes(before, published_state(db))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     source = parser.add_mutually_exclusive_group()
@@ -228,15 +321,18 @@ def main():
     source.add_argument('--from-api', metavar='BASE_URL')
     source.add_argument('--calendar', type=Path, help='Replace shared closures only (JSON array)')
     parser.add_argument('--output', required=True, type=Path)
+    parser.add_argument('--dry-run', metavar='BACKUP_SQL', type=Path,
+                        help='Rehearse on a copy of this D1 export before writing the output')
     args = parser.parse_args()
     if args.calendar:
-        args.output.write_text(calendar_sql(json.loads(args.calendar.read_text())))
-        return
-    if args.from_api:
-        seed, versions = download_seed(args.from_api)
+        sql = calendar_sql(json.loads(args.calendar.read_text()))
+    elif args.from_api:
+        sql = import_sql(*download_seed(args.from_api))
     else:
-        seed, versions = json.loads(args.seed.read_text()), {}
-    args.output.write_text(import_sql(seed, versions))
+        sql = import_sql(json.loads(args.seed.read_text()), {})
+    if args.dry_run:
+        print('\n'.join(dry_run(sql, args.dry_run.read_text())))
+    args.output.write_text(sql)
 
 
 if __name__ == '__main__':

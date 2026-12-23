@@ -39,12 +39,19 @@ Workers Free と D1 を使う構成です。初期移行では3停留所・5経�
 ```
 
 1. `SELECT * FROM service_calendar ORDER BY version DESC LIMIT 1` と現行APIの全経路を照合し、closuresの**全期間**をJSONに書き出して編集します。1日だけなら両端を同じ日付にします。取り消しは該当期間を除外し、全解除は空配列にします。
-2. `python3 -m Backend.cloudflare.publish --calendar /tmp/closures.json --output /tmp/bustime-change.sql` で生成します。通常の更新と同様にローカルで現行データと変更後を確認し、本番バックアップ後に版の競合がないことを確認して適用します。
+2. `python3 -m Backend.cloudflare.publish --calendar /tmp/closures.json --output /tmp/bustime-change.sql` で生成します。本番バックアップがあれば `--dry-run "$backup_path"` を付け、変更前後の運休期間と版を確かめます。通常の更新と同様にローカルで現行データと変更後を確認し、本番バックアップ後に版の競合がないことを確認して適用します。
 3. 全経路の公開版が進みます。便の複製は発生しません。全件と旧版からの差分のschedulesが一致し、カレンダー単独更新ではupserts、deleted_idsが空であることを確認します。
 
 `--seed` と `--from-api` は共通カレンダーがない場合のみ初期化します。0005適用直後は旧設定を返します。全経路が同じ版の状態で、現行の公開APIから `--from-api` でSQLを生成し、初期化してください。全経路の運行設定が一致すれば版を維持します。初期化後に運行設定の異なる通常取込は失敗します。臨時運休の変更には必ず `--calendar` を使ってください。
 
-`publish.py` は既存の `Backend.database.Database` による入力検証を経て SQL を生成します。現在のダイヤと内容が違う経路に新しい履歴を追加し、同一内容の再取込では版を進めません。停留所は ID による upsert です。全対応経路を含む入力が必要で、入力から取り除いた便は、その経路の新しい履歴にも含まれなくなります。
+`publish.py` は既存の `Backend.database.Database` による入力検証を経て SQL を生成します。現在のダイヤと内容が違う経路に新しい履歴を追加し、同一内容の再取込では版を進めません。停留所は ID による upsert です。全対応経路を含む入力が必要で、入力から取り除いた便は、その経路の新しい履歴にも含まれなくなります。JSON 内の並び順は比較に影響しません。
+
+次の入力は SQL を作らずにエラーで止めます。
+
+- 停留所の座標が数値でない、有限でない、範囲外である（`true` や文字列の数字も含む）
+- 停留所・経路に知らない項目がある（`source_revised_on` の綴り間違いで改定日が更新されない事故を防ぐ）
+- ID が重複している、必要な項目がない、便が1本もない経路がある
+- `--from-api` で取得した版番号が正の整数でない
 
 同じ便の時刻だけを変えるときは、便の `id` を変えずに `stops` の時刻を編集します。アプリは `id` を手がかりに、登録済みの通知を新しい時刻へ移します。`id` を変えると別の便とみなし、元の便の通知を取り消します。
 
@@ -85,17 +92,21 @@ Debug の Launch Arguments に `TimetableAPIBaseURL` と `http://127.0.0.1:8787/
    from Backend.cloudflare.publish import download_seed
 
    seed, versions = download_seed('https://bustime-timetable.hararyuto0101.workers.dev/api/v1')
-   Path('/tmp/bustime-edit.json').write_text(json.dumps(seed, ensure_ascii=False, indent=2) + '\n')
+   text = json.dumps(seed, ensure_ascii=False, indent=2) + '\n'
+   Path('/tmp/bustime-original.json').write_text(text)
+   Path('/tmp/bustime-edit.json').write_text(text)
    print('編集開始時の経路別バージョン', versions)
    PY
    ```
 
+   `/tmp/bustime-original.json` は編集せず、変更を取り消すときの元データとして作業記録と一緒に保管します。
+
 3. `/tmp/bustime-edit.json` の必要な箇所を編集し、取込 SQL を生成します。出発・途中停留所・到着の順序、便 ID、運行日設定を確認します。同じ買い物便を複数経路へ展開している箇所は整合させます。掲示改定日を登録するときは、対象経路の `routes[].source_revised_on` を編集します。掲示改定日だけの変更も新しい版になります。キーを省略すると既存値を維持し、明示的な `null` で取り消します。
 
    ```sh
-   python3 -m Backend.cloudflare.publish --seed /tmp/bustime-edit.json --output /tmp/bustime-change.sql
-   npx wrangler@4.170.0 d1 migrations apply DB --local --cwd Backend/cloudflare
-   npx wrangler@4.170.0 d1 execute DB --local --cwd Backend/cloudflare --file /tmp/bustime-change.sql
+   python3 -m Backend.cloudflare.publish --seed /tmp/bustime-edit.json --output /tmp/bustime-change.sql &&
+     npx wrangler@4.170.0 d1 migrations apply DB --local --cwd Backend/cloudflare &&
+     npx wrangler@4.170.0 d1 execute DB --local --cwd Backend/cloudflare --file /tmp/bustime-change.sql
    ```
 
 4. ローカル Worker で変更後の時刻・削除・運休・深夜便を確認します。取り込む JSON は全経路を含むため、作業中に別の管理者が更新した場合は最新データへ変更を再適用します。本番の版をもう一度確認してから取り込みます。
@@ -109,11 +120,20 @@ Debug の Launch Arguments に `TimetableAPIBaseURL` と `http://127.0.0.1:8787/
      --command 'SELECT route_id, version, updated_at FROM current_timetables ORDER BY route_id'
    ```
 
-6. 生成済み SQL を本番 D1 に取り込みます。通常のダイヤ変更はデータの取込で反映できます。
+6. 手順5のバックアップの写しで予行演習をします。`--dry-run` はメモリー上の写しに SQL を適用し、経路ごとの版と、追加・変更・削除される便の ID を表示します。本番には接続しません。
+
+   ```sh
+   python3 -m Backend.cloudflare.publish --seed /tmp/bustime-edit.json \
+     --output /tmp/bustime-change.sql --dry-run "$backup_path"
+   ```
+
+   表示が意図した変更と一致し、コマンドが成功したときだけ、続けて本番 D1 に取り込みます。失敗した場合は `/tmp/bustime-change.sql` に前回の内容が残っているため、取り込まないでください。
 
    ```sh
    npx wrangler@4.170.0 d1 execute DB --remote --cwd Backend/cloudflare --file /tmp/bustime-change.sql
    ```
+
+   Wrangler は `--remote --file` の取込が途中で失敗すると DB が元の状態に戻ると案内しています（4.170.0 の表示で確認。本番で失敗させる試験はしていません）。取込全体は D1 がトランザクションにするため、SQL に `BEGIN`／`COMMIT` を書き足さないでください。
 
 7. D1 の現行版と件数を確認し、10分のキャッシュ反映を踏まえて API の全件・差分・ETag を確認します。失敗した場合も実際の現行版と停留所を読み返し、途中の状態を把握してから再試行します。変更経路の版と `updated_at`、未変更経路の維持、削除便の反映を作業記録に残します。
 
@@ -175,7 +195,13 @@ npx wrangler@4.170.0 d1 migrations apply DB --remote --cwd Backend/cloudflare
 
 ## 復旧
 
-ダイヤを戻すときは、戻したい内容の全経路 JSON を取込ツールへ渡し、変更経路の新しい版として公開します。既存履歴を残すことで、以前の版を持つ端末にも差分を返せます。
+取込が失敗したときは、まず D1 の現行版と停留所を読み返し、バックアップ時点から変わっていないことを確認します。変わっていなければ、原因を直して SQL を生成し直します。
+
+ダイヤを戻すときは、戻したい内容の全経路 JSON（更新手順で保管した `/tmp/bustime-original.json` など）を取込ツールへ渡し、変更経路の新しい版として公開します。既存履歴を残すことで、以前の版を持つ端末にも差分を返せます。
+
+その間に臨時運休を変えていると、古い JSON の運行設定が一致せず取込は失敗します。現行 API から編集用 JSON を作り直し、便だけを戻してください。臨時運休を戻すときは `--calendar` に以前の期間を渡します。
+
+D1 の [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) でも過去の時点へ戻せますが、最後の手段とします。DB 全体を上書きするため、その時点より後に届いた `inquiries` の問い合わせも消えます。戻せる期間は Workers Free で7日以内です。使う前に最新のバックアップを取り、問い合わせを控えてください。
 
 DB 全体をバックアップから復元するときは、復元先と影響範囲を確認します。端末より版番号が小さくなった場合、アプリは必要な経路を全件取得します。差分履歴が見つからず API が404／422を返した場合も、全件取得へ切り替えます。復元後は D1 の現行版、API の内容、端末の表示をそれぞれ確認します。
 
