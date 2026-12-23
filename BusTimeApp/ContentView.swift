@@ -767,6 +767,8 @@ private struct NotificationTimetableSync: ViewModifier {
     content
       .task(id: Trigger(isActive: isActive, versions: viewModel.timetableSnapshots.mapValues(\.version))) {
         guard isActive else { return }
+        // 画面に残った古い時刻表で、バックグラウンドで直した通知を元へ戻さないようにします。
+        await viewModel.adoptRefreshedTimetables()
         await notificationViewModel.synchronize(with: viewModel.timetableSnapshots)
       }
       .onChange(of: notificationViewModel.timetableChangeMessage) { _, _ in presentChanges() }

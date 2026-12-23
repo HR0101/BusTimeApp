@@ -217,6 +217,13 @@ actor TimetableRepository {
     nonisolated let connectionUpdates: AsyncStream<Bool>
     nonisolated let initialCache: TimetableCache?
 
+    /// 画面とバックグラウンドの確認で共有します。
+    /// 別々に持つと、画面側に残った古い時刻表で、更新した通知を元の時刻へ戻してしまうためです。
+    static let shared: TimetableRepository? = configured
+
+    /// 自動で更新を確認する間隔です。
+    static let automaticRefreshInterval: TimeInterval = 6 * 60 * 60
+
     static var configured: TimetableRepository? {
         var endpoint = Bundle.main.object(forInfoDictionaryKey: "TimetableAPIBaseURL") as? String
         #if DEBUG
@@ -289,6 +296,12 @@ actor TimetableRepository {
 
     func info() -> TimetableSyncInfo { syncInfo }
 
+    /// いま保持している、検証済みの時刻表です。
+    func currentSnapshots() -> [String: TimetableSnapshot] { snapshots }
+
+    /// 進行中の更新確認を中止します。保存済みの時刻表は変わりません。
+    func cancelRefresh() { inFlight?.cancel() }
+
     func refresh(force: Bool = false) async throws -> [String: TimetableSnapshot] {
         try await refreshWithOutcome(force: force).snapshots
     }
@@ -303,7 +316,7 @@ actor TimetableRepository {
         // Persisted verification time also throttles checks after an app restart.
         if !force, !needsLegacyCatalogRefresh, !hasPendingRoutes, !snapshots.isEmpty, let verifiedAt = syncInfo.verifiedAt {
             let age = nowProvider().timeIntervalSince(verifiedAt)
-            if age >= 0 && age < 6 * 60 * 60 {
+            if age >= 0 && age < Self.automaticRefreshInterval {
                 syncInfo.connection = .cached
                 syncInfo.didUpdate = false
                 return RefreshResult(snapshots: snapshots, outcome: nil)

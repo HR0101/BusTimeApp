@@ -27,5 +27,14 @@
 			</array>
 		</dict>
 	</array>
+	<!-- 時刻表を裏で確認するための設定です。IDはBackgroundTimetableRefreshと同じ値にします。 -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>com.hara.BusTimeApp.timetable-refresh</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 </dict>
 </plist>

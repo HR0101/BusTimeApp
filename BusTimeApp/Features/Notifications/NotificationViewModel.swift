@@ -64,6 +64,7 @@ final class NotificationViewModel: ObservableObject {
     private let storageKey = "scheduledBusNotifications"
     private static let closureNoticeKey = "wantsClosureNotice"
     private static let routineStorageKey = "routineBusNotices"
+    private static let changeMessageKey = "timetableChangeMessage"
     private let loadSnapshots: () -> [String: TimetableSnapshot]
     /// 最後に照合した時刻表です。通知を設定・解除した直後の計算にも使います。
     private var latestSnapshots: [String: TimetableSnapshot] = [:]
@@ -97,6 +98,7 @@ final class NotificationViewModel: ObservableObject {
         self.defaults = defaults
         self.calendar = calendar
         wantsClosureNotice = defaults.bool(forKey: Self.closureNoticeKey)
+        timetableChangeMessage = defaults.string(forKey: Self.changeMessageKey)
         loadNotifications()
         loadRoutines()
         refreshPermissionStatus()
@@ -105,6 +107,11 @@ final class NotificationViewModel: ObservableObject {
     func refresh() {
         loadNotifications()
         refreshPermissionStatus()
+    }
+
+    /// 時刻表の変更に合わせ続ける必要がある通知を、1つでも登録しているかどうかです。
+    var hasAlertsToMaintain: Bool {
+        !routineNotices.isEmpty || !scheduledNotifications.isEmpty || wantsClosureNotice
     }
 
     func notification(for bus: Bus) -> ScheduledBusNotification? {
@@ -495,6 +502,7 @@ final class NotificationViewModel: ObservableObject {
 
     func clearTimetableChangeMessage() {
         timetableChangeMessage = nil
+        defaults.removeObject(forKey: Self.changeMessageKey)
     }
 
     private func applyTimetable(_ snapshots: [String: TimetableSnapshot], now: Date) async -> [String] {
@@ -585,6 +593,8 @@ final class NotificationViewModel: ObservableObject {
         // まだ見せていないお知らせがあれば、上書きせずに続けます。
         timetableChangeMessage = timetableChangeMessage.map { $0 + "\n" + lines }
             ?? L10n.Notify.timetableChanged(lines)
+        // 画面を出さずに照合したあとアプリが終了しても、次に開いたときに伝えます。
+        defaults.set(timetableChangeMessage, forKey: Self.changeMessageKey)
     }
 
     func cancelNotification(for item: ScheduledBusNotification) {

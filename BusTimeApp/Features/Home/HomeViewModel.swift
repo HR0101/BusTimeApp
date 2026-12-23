@@ -187,7 +187,7 @@ class HomeViewModel: ObservableObject {
         nowProvider: @escaping () -> Date = AppDate.now,
         defaults: UserDefaults = .standard,
         calendar: Calendar = AppCalendar.japan,
-        timetableRepository: TimetableRepository? = .configured,
+        timetableRepository: TimetableRepository? = .shared,
         locationService: (any HomeLocationManaging)? = nil
     ) {
         let resolvedLocationService = locationService ?? SystemHomeLocationService()
@@ -615,6 +615,17 @@ class HomeViewModel: ObservableObject {
         } else if let message = timetableSyncInfo.failureMessage {
             UIAccessibility.post(notification: .announcement, argument: message)
         }
+    }
+
+    /// 画面を表示していないあいだに更新された時刻表を取り込みます。通信はしません。
+    func adoptRefreshedTimetables() async {
+        guard let timetableRepository else { return }
+        let latest = await timetableRepository.currentSnapshots()
+        guard !latest.isEmpty, latest.mapValues(\.version) != remoteTimetables.mapValues(\.version) else { return }
+        remoteTimetables = latest
+        refreshRouteAvailability()
+        performSearch()
+        timetableSyncInfo = await timetableRepository.info()
     }
 
     /// Latest data revision reported by the API, independent of local sync time.
