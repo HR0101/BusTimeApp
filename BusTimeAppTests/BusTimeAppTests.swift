@@ -3071,6 +3071,62 @@ struct HomeTripSearchTests {
         let service = try #require(trip.bus.scheduledServiceDate)
         #expect(service < date)
     }
+
+    /// 平日だけ、指定した時刻に出る便がある時刻表です。
+    private func outlook(at hour: Int, _ minute: Int, day: Int = 14, filter: TripFilter = .all,
+                         search: HomeTripSearch = HomeTripSearch()) throws -> NextTripOutlook? {
+        let now = try #require(calendar.date(from: DateComponents(
+            year: 2026, month: 12, day: day, hour: hour, minute: minute)))
+        return search.outlook(at: now, filter: filter, walkingMinutes: 25) { date in
+            guard BusServiceCalendar.isServiceDay(date, calendar: calendar) else { return [] }
+            return [("6:03", "6:11"), ("10:00", "10:08"), ("10:15", "10:23"), ("12:00", "12:08"), ("0:13", "0:21")].map {
+                Bus(departure: $0.0, arrival: $0.1, originName: "A", destinationName: "B")
+            }
+        }
+    }
+
+    @Test func outlookShowsTheWaitAndRemainingServices() throws {
+        let soon = try #require(try outlook(at: 9, 50))
+        #expect(soon.status == .followed(waitMinutes: 15, remaining: 4))
+        #expect(!soon.walkingArrivesFirst)
+        #expect(soon.warning == nil)
+        #expect(soon.details == [L10n.Outlook.wait(15), L10n.Outlook.remaining(4), L10n.Outlook.walk(25)])
+        // 次の便まで1時間45分あるので、25分歩くほうが先に着きます。
+        let longWait = try #require(try outlook(at: 10, 15))
+        #expect(longWait.status == .followed(waitMinutes: 733, remaining: 2))
+        #expect(longWait.walkingArrivesFirst)
+        #expect(longWait.details.first == L10n.Outlook.waitHours(12, 13))
+    }
+
+    @Test func outlookTreatsTheLateNightBusAsTheLastOne() throws {
+        // 0:13発は前日の運行日の最終便です。同じ朝の始発を「次の便」に数えません。
+        let last = try #require(try outlook(at: 0, 5, day: 15))
+        #expect(last.status == .last)
+        #expect(last.warning == L10n.Outlook.last)
+        let ended = try #require(try outlook(at: 0, 30, day: 15))
+        #expect(ended.status == .ended)
+        #expect(ended.warning == L10n.Outlook.ended)
+        #expect(ended.details == [L10n.Outlook.walk(25)])
+        // 4時を過ぎると、その日の始発から数え直します。
+        #expect(try outlook(at: 4, 0, day: 15)?.status == .followed(waitMinutes: 237, remaining: 5))
+    }
+
+    @Test func outlookIsQuietOnClosedDaysAndForChosenTimes() throws {
+        let saturday = try #require(try outlook(at: 10, 0, day: 19))
+        #expect(saturday.status == .noService)
+        #expect(saturday.warning == nil)
+        #expect(try outlook(at: 9, 50, search: HomeTripSearch(day: Date())) == nil)
+        #expect(try outlook(at: 9, 50, search: HomeTripSearch(type: .arrival)) == nil)
+        // 絞り込み中は、ほかの種類の便が残っていても「最終便」と言い切りません。
+        let filtered = try #require(try outlook(at: 0, 5, day: 15, filter: .direct))
+        #expect(filtered.status == .last)
+        #expect(filtered.warning == nil)
+        #expect(filtered.details == [L10n.Outlook.walk(25)])
+    }
+
+    @Test func walkingEstimatesCoverEveryRoute() {
+        #expect(BusRoute.allCases.map(\.walkingMinutes) == [25, 25, 26, 20, 26])
+    }
 }
 
 struct TripFilterTests {
