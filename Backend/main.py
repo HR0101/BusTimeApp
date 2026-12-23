@@ -4,6 +4,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import secrets
 from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Query, Request
@@ -16,6 +17,17 @@ from .security import RequestProtection, secure_response
 
 
 CSV_FIELDS = ['id', 'route_id', 'schedule_id', 'stops_json', 'note']
+# Spreadsheet apps run cells that start with these characters as formulas. One leading
+# apostrophe marks the cell as text, and also protects values that already start with one.
+CSV_FORMULA = re.compile(r"'*[=+\-@\t\r]")
+
+
+def csv_escape(value):
+    return "'" + value if isinstance(value, str) and CSV_FORMULA.match(value) else value
+
+
+def csv_unescape(value):
+    return value[1:] if value and value[0] == "'" and CSV_FORMULA.match(value) else value
 
 
 def create_app(database_path=None, admin_key=None, now=None, protection=None):
@@ -140,7 +152,7 @@ def create_app(database_path=None, admin_key=None, now=None, protection=None):
         target = io.StringIO(newline='')
         writer = csv.DictWriter(target, fieldnames=CSV_FIELDS)
         writer.writeheader()
-        writer.writerows(store.csv_rows())
+        writer.writerows({field: csv_escape(value) for field, value in row.items()} for row in store.csv_rows())
         return Response(target.getvalue(), media_type='text/csv',
                         headers={'Content-Disposition': 'attachment; filename="timetables.csv"'})
 
@@ -150,7 +162,7 @@ def create_app(database_path=None, admin_key=None, now=None, protection=None):
             reader = csv.DictReader(io.StringIO((await request.body()).decode('utf-8-sig')))
             if reader.fieldnames != CSV_FIELDS:
                 raise ValueError('CSV headers must be: ' + ','.join(CSV_FIELDS))
-            rows = list(reader)
+            rows = [{field: csv_unescape(value) for field, value in row.items()} for row in reader]
             batch = Batch(changes=[Operation(operation='upsert', trip=Trip.model_validate(
                 dict(id=row['id'], route_id=row['route_id'], schedule_id=row['schedule_id'],
                      stops=json.loads(row['stops_json']), note=row['note'] or None))) for row in rows])
