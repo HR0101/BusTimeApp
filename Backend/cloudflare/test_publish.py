@@ -253,6 +253,15 @@ def test_api_export_can_be_imported_again(tmp_path, monkeypatch, seed, published
         publish.download_seed(base)
 
 
+@pytest.mark.parametrize('url', [
+    'file:///etc', 'ftp://example.com/api', 'http://example.com/api/v1', 'http://localhost.example.com', 'example.com', '',
+])
+def test_export_accepts_only_https_or_a_local_api(monkeypatch, url):
+    monkeypatch.setattr(publish, 'urlopen', lambda *_, **__: pytest.fail('must not connect'))
+    with pytest.raises(ValueError, match='must use https'):
+        publish.download_seed(url)
+
+
 def test_dry_run_describes_changes_without_touching_the_source(seed, published):
     backup = '\n'.join(published.iterdump())
     assert all('unchanged (version 1)' in line for line in publish.dry_run(import_sql(seed, {}), backup))

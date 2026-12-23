@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import Any
+from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -39,7 +40,17 @@ class SeedRoute(SeedModel):
     source_revised_on: Any = None
 
 
+def validate_api_url(api):
+    """urlopen() also accepts file: and ftp:. Plain HTTP is only for a local API."""
+    url = urlsplit(api)
+    local = url.hostname in ('localhost', '127.0.0.1', '::1')
+    if not url.hostname or not (url.scheme == 'https' or (url.scheme == 'http' and local)):
+        raise ValueError(f'The API URL must use https, or http on this computer: {api!r}')
+
+
 def download_seed(api):
+    validate_api_url(api)
+
     def read(path):
         request = Request(f'{api.rstrip("/")}/{path}', headers={
             'Accept': 'application/json',
