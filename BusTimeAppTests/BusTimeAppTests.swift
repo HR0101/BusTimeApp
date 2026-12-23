@@ -58,6 +58,39 @@ struct BusTimeAppTests {
     }
 
     @Test @MainActor
+    func aLateDismissalDoesNotCloseTheNextScreen() {
+        let coordinator = AppCoordinator(defaults: makeIsolatedDefaults())
+        coordinator.send(.selectBus(Bus(departure: "8:00", arrival: "8:08", originName: "A", destinationName: "B")))
+        coordinator.send(.notificationScheduled("設定しました"))
+        // シートが閉じた知らせが、完了のアラートを出したあとに届いた場合です。
+        coordinator.send(.dismissed(.notificationOptions))
+        #expect(coordinator.state == .notificationResult)
+        #expect(coordinator.notificationMessage == "設定しました")
+        coordinator.send(.dismissed(.notificationResult))
+        #expect(coordinator.state == .dashboard)
+        #expect(coordinator.selectedBus == nil)
+    }
+
+    @Test
+    func invalidTimesAreRejectedInsteadOfBecomingMidnight() {
+        #expect(BusNotificationTimeCalculator.timeComponents(from: "0:04")?.minute == 4)
+        for value in ["", "8", "x:30", "8:xx", "24:00", "8:60", "-1:00"] {
+            #expect(BusNotificationTimeCalculator.timeComponents(from: value) == nil, "\(value)")
+        }
+    }
+
+    @Test
+    func widgetTimelineIncludesEveryMinuteAfterNow() {
+        let minute = Date(timeIntervalSince1970: 1_786_496_400)
+        for seconds in [0.0, 0.5, 20, 59.9] {
+            let now = minute.addingTimeInterval(seconds)
+            let dates = BusSchedule.timelineDates(from: now, count: 4)
+            #expect(dates == [now] + [60.0, 120, 180].map { minute.addingTimeInterval($0) })
+        }
+        #expect(BusSchedule.timelineDates(from: minute, count: 1) == [minute])
+    }
+
+    @Test @MainActor
     func tutorialIsOnlyMarkedSeenAfterCompletion() {
         let defaults = makeIsolatedDefaults()
         let first = AppCoordinator(defaults: defaults)
@@ -2546,6 +2579,20 @@ struct BusTimeAppTests {
 
         #expect(outcome == .noResponse)
         #expect(center.pendingRequest == nil)
+    }
+
+    /// 通知の許可を選ぶあいだなど、受け取ったあとの処理が長引いても「応答なし」にしません。
+    @Test @MainActor
+    func aTakenShortcutRequestIsNotTimedOut() async throws {
+        let center = ShortcutRequestCenter(responseTimeout: .milliseconds(200))
+        let waiting = Task { @MainActor in
+            await center.submit(.openRoute(.mansionToStation))
+        }
+        await waitUntilPending(center)
+        let request = try #require(center.takePendingRequest())
+        try await Task.sleep(for: .milliseconds(400))
+        center.finish(request.id, with: .succeeded("開きました"))
+        #expect(await waiting.value == .succeeded("開きました"))
     }
 
     @Test @MainActor

@@ -375,6 +375,18 @@ enum BusSchedule {
     let departures: [UpcomingBus]
   }
 
+  /// ウィジェットに用意する表示の時刻です。いまと、続く毎分ちょうどの時刻を返します。
+  ///
+  /// 便は毎分ちょうどに出発するため、次の1分から欠かさず並べます。
+  static func timelineDates(from now: Date, count: Int) -> [Date] {
+    let secondsPerMinute: TimeInterval = 60
+    let elapsed = now.timeIntervalSinceReferenceDate
+    let currentMinute = (elapsed / secondsPerMinute).rounded(.down) * secondsPerMinute
+    return [now] + (1..<max(count, 1)).map {
+      Date(timeIntervalSinceReferenceDate: currentMinute + Double($0) * secondsPerMinute)
+    }
+  }
+
   /// 並んだ時刻のそれぞれで案内する経路と便を求めます。ウィジェットの先の表示に使います。
   ///
   /// 経路が変わりうるのは、案内中の便が出たときと時間帯が変わったときだけなので、
