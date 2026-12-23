@@ -14,6 +14,7 @@ enum AppTestSupport {
             "preferredPartnerStop",
             "scheduledBusNotifications",
             "routineBusNotices",
+            "timetableChangeMessage",
             "weatherCache.v1",
             "appearancePreference",
             "skyCardOpacity",
