@@ -30,6 +30,11 @@ vendor/bundle
 __pycache__/
 *.pyc
 
+# Local tools and generated files
+.wrangler/
+/.cursor/
+/BusTimeApp-screenshots/
+
 # Timetable service
 /Backend/data/
 /data/
