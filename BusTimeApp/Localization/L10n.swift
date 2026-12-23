@@ -384,6 +384,16 @@ public enum L10n {
     public static func serviceDayNotice(_ arg0: String) -> String {
       String.localizedStringWithFormat(String(localized: "holiday.serviceDayNotice"), arg0)
     }
+    /// 明日はシャトルバスが運休です
+    public static var noticeTitle: String { String(localized: "holiday.noticeTitle") }
+    /// 明日%@は運休です
+    public static func tomorrowClosed(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "holiday.tomorrowClosed"), arg0)
+    }
+    /// 明日%1$@から%2$@まで運休です
+    public static func tomorrowClosedUntil(_ arg0: String, _ arg1: String) -> String {
+      String.localizedStringWithFormat(String(localized: "holiday.tomorrowClosedUntil"), arg0, arg1)
+    }
   }
 
   public enum Notify {
@@ -750,6 +760,10 @@ public enum L10n {
     public static var liveActivityToggle: String { String(localized: "settings.liveActivityToggle") }
     /// 通常の通知と一緒に、ロック画面やDynamic Islandへ残り時間を表示します。
     public static var liveActivityDescription: String { String(localized: "settings.liveActivityDescription") }
+    /// 運休の前日に知らせる
+    public static var closureNoticeToggle: String { String(localized: "settings.closureNoticeToggle") }
+    /// 祝日や年末年始など、平日の運休が始まる前日の21時に1回お知らせします。毎週の土日は対象外です。
+    public static var closureNoticeDescription: String { String(localized: "settings.closureNoticeDescription") }
     /// 対応端末では最初からオンです。ここでいつでも変更できます。
     public static var liveActivityAvailable: String { String(localized: "settings.liveActivityAvailable") }
     /// サポート

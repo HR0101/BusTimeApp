@@ -691,6 +691,29 @@
         }
       }
     },
+    "holiday.noticeTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No shuttle service tomorrow"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明日はシャトルバスが運休です"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天班车停运"
+          }
+        }
+      }
+    },
     "holiday.publicHoliday": {
       "extractionState": "manual",
       "localizations": {
@@ -756,6 +779,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "今日因%@停运。以下为工作日时刻表。"
+          }
+        }
+      }
+    },
+    "holiday.tomorrowClosed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No service tomorrow, %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明日%@は運休です"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天%@停运"
+          }
+        }
+      }
+    },
+    "holiday.tomorrowClosedUntil": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No service from tomorrow, %1$@, through %2$@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明日%1$@から%2$@まで運休です"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "明天%1$@起至%2$@停运"
           }
         }
       }
@@ -5354,6 +5423,52 @@
           "stringUnit": {
             "state": "translated",
             "value": "卡片浓度"
+          }
+        }
+      }
+    },
+    "settings.closureNoticeDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sends one alert at 9 PM Japan time the day before a weekday closure, such as a public holiday or the New Year break. Regular weekends are not included."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "祝日や年末年始など、平日の運休が始まる前日の21時に1回お知らせします。毎週の土日は対象外です。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在节假日、年末年初等工作日停运开始的前一天21点（日本时间）提醒一次。不包括每周的周末。"
+          }
+        }
+      }
+    },
+    "settings.closureNoticeToggle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alert me the day before a closure"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運休の前日に知らせる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停运前一天提醒"
           }
         }
       }

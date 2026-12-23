@@ -3280,6 +3280,64 @@ struct NotificationSynchronizationTests {
         #expect(viewModel.timetableChangeMessage == nil)
     }
 
+    // MARK: 運休の前日のお知らせ
+
+    /// 2026年12月30日（水）から2027年1月3日（日）まで運休する時刻表です。
+    private func newYearClosure() -> [String: TimetableSnapshot] {
+        let days = ["2026-12-30", "2026-12-31", "2027-01-01", "2027-01-02", "2027-01-03"]
+        let schedules = ["weekday", "weekend", "holiday"].map {
+            RemoteSchedule(id: $0, routeId: "mansion-station", kind: $0, serviceDate: nil, validFrom: nil,
+                           validUntil: nil, isSuspended: $0 != "weekday", priority: 0)
+        } + days.map {
+            RemoteSchedule(id: $0, routeId: "mansion-station", kind: "special", serviceDate: $0, validFrom: nil,
+                           validUntil: nil, isSuspended: true, priority: 10)
+        }
+        return ["mansion-station": TimetableSnapshot(schemaVersion: 1, routeId: "mansion-station", version: 1,
+                                                      updatedAt: "2026-12-01T00:00:00Z", schedules: schedules, buses: [])]
+    }
+
+    private func day(_ year: Int, _ month: Int, _ day: Int, hour: Int = 0) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+    }
+
+    @Test func closureIsAnnouncedOnlyOnItsEve() throws {
+        let snapshots = newYearClosure()
+        let eve = try #require(ClosurePeriodNotice.startingTomorrow(in: snapshots, now: day(2026, 12, 29, hour: 12)))
+        #expect(eve == ClosurePeriodNotice(firstDay: day(2026, 12, 30), lastDay: day(2027, 1, 3)))
+        #expect(eve.notificationDate == day(2026, 12, 29, hour: 21))
+        // 前々日、運休中、毎週の土日の前日には出しません。
+        for now in [day(2026, 12, 28), day(2026, 12, 30), day(2026, 12, 25, hour: 12)] {
+            #expect(ClosurePeriodNotice.startingTomorrow(in: snapshots, now: now) == nil)
+        }
+        // 祝日の月曜へ続く土日は、金曜に知らせます。
+        #expect(ClosurePeriodNotice.startingTomorrow(in: snapshots, now: day(2027, 1, 8))
+            == ClosurePeriodNotice(firstDay: day(2027, 1, 9), lastDay: day(2027, 1, 11)))
+        #expect(ClosurePeriodNotice.startingTomorrow(in: [:], now: day(2026, 12, 29)) == nil)
+    }
+
+    @Test func closureNoticesFollowTheSettingAndTimetable() async {
+        let viewModel = NotificationViewModel(center: center, defaults: defaults)
+        let now = day(2026, 12, 24, hour: 12)
+        let newYear = "closure_notice_2026-12-30"
+        await viewModel.synchronize(with: newYearClosure(), now: now)
+        #expect(center.requests.isEmpty)
+
+        await viewModel.setClosureNoticeEnabled(true, snapshots: newYearClosure(), now: now)
+        #expect(Set(center.requests.keys) == [newYear, "closure_notice_2027-01-09", "closure_notice_2027-02-11"])
+        #expect(NotificationViewModel(center: center, defaults: defaults).wantsClosureNotice)
+
+        // 時刻表を読めないあいだは残し、運休が取り消されたら外します。
+        await viewModel.synchronize(with: [:], now: now)
+        #expect(center.requests[newYear] != nil)
+        await viewModel.synchronize(with: snapshots([]), now: now)
+        #expect(center.requests.isEmpty)
+
+        await viewModel.synchronize(with: newYearClosure(), now: now)
+        #expect(center.requests[newYear] != nil)
+        await viewModel.setClosureNoticeEnabled(false, snapshots: newYearClosure(), now: now)
+        #expect(center.requests.isEmpty)
+    }
+
     @Test func fullNotificationCenterIsReported() async throws {
         let original = snapshots([trip("a", "8:00", "8:08")])
         let viewModel = NotificationViewModel(center: center, defaults: defaults)
