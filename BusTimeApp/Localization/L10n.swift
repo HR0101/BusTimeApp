@@ -812,6 +812,8 @@ public enum L10n {
   }
 
   public enum Weather {
+    /// 1時間以内に雨が降りそうです。傘があると安心です。
+    public static var rainSoon: String { String(localized: "weather.rainSoon") }
     /// 天気情報の取得先を組み立てられませんでした。
     public static var invalidURL: String { String(localized: "weather.invalidURL") }
     /// 天気情報を取得できませんでした。通信状態を確認してください。

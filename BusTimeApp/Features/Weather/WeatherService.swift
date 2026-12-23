@@ -1,6 +1,6 @@
 import Foundation
 
-/// 現在の天気を取得する役割です。テストで差し替えられるようにプロトコルにしています。
+/// 現在の天気と、まもなく降る雨の予報を取得する役割です。テストで差し替えられるようにプロトコルにしています。
 protocol WeatherFetching: Sendable {
   func fetchCurrentWeather() async throws -> SkyWeather
 }
@@ -16,6 +16,8 @@ struct OpenMeteoWeatherService: WeatherFetching, @unchecked Sendable {
   private static let longitude = 140.0416924
   /// 応答を待つ上限です。バスの表示を妨げないよう短めにします。
   private static let timeout: TimeInterval = 8
+  /// 取得する15分ごとの予報の数です。次の取得の直前でも、1時間先まで分かる長さです。
+  private static let forecastSlots = 8
 
   private let session: URLSession
 
@@ -53,17 +55,31 @@ struct OpenMeteoWeatherService: WeatherFetching, @unchecked Sendable {
     }
 
     do {
-      let decoded = try JSONDecoder().decode(OpenMeteoResponse.self, from: data)
-      return WeatherCodeInterpreter.weather(
-        code: decoded.current.weatherCode,
-        precipitation: decoded.current.precipitation,
-        cloudCover: decoded.current.cloudCover,
-        windSpeed: decoded.current.windSpeed
-      )
+      return try Self.weather(from: data)
     } catch {
       AppLogger.weather.error("Weather response decoding failed")
       throw WeatherServiceError.invalidResponse
     }
+  }
+
+  /// 応答から空模様を組み立てます。予報だけが読めないときも、現在の天気は使います。
+  static func weather(from data: Data) throws -> SkyWeather {
+    let decoded = try JSONDecoder().decode(OpenMeteoResponse.self, from: data)
+    var weather = WeatherCodeInterpreter.weather(
+      code: decoded.current.weatherCode,
+      precipitation: decoded.current.precipitation,
+      cloudCover: decoded.current.cloudCover,
+      windSpeed: decoded.current.windSpeed
+    )
+    if let observedAt = decoded.current.time, let forecast = decoded.forecast {
+      weather.rainExpectedAt = RainForecast.onset(
+        times: forecast.time,
+        precipitation: forecast.precipitation,
+        codes: forecast.weatherCode,
+        observedAt: observedAt
+      )
+    }
+    return weather
   }
 
   private static func makeURL() -> URL? {
@@ -75,6 +91,9 @@ struct OpenMeteoWeatherService: WeatherFetching, @unchecked Sendable {
         name: "current",
         value: "weather_code,precipitation,cloud_cover,wind_speed_10m"
       ),
+      URLQueryItem(name: "minutely_15", value: "precipitation,weather_code"),
+      URLQueryItem(name: "forecast_minutely_15", value: String(forecastSlots)),
+      URLQueryItem(name: "timeformat", value: "unixtime"),
       URLQueryItem(name: "timezone", value: "Asia/Tokyo")
     ]
     return components?.url
@@ -85,7 +104,7 @@ struct OpenMeteoWeatherService: WeatherFetching, @unchecked Sendable {
 /// 開発中に雨の見た目を確認するためのスタブです。
 ///
 /// 起動引数 `-forceWeather` に値を渡すと、通信せずにその空模様を返します。
-/// 指定できる値は `clear` `rain-light` `rain-moderate` `rain-heavy` です。
+/// 指定できる値は `clear` `rain-soon` `rain-light` `rain-moderate` `rain-heavy` `snow` です。
 ///
 /// Xcodeで使う場合は Product → Scheme → Edit Scheme → Run → Arguments の
 /// 「Arguments Passed On Launch」に `-forceWeather rain-heavy` を追加します。
@@ -119,6 +138,9 @@ struct DebugWeatherService: WeatherFetching {
     switch value.lowercased() {
     case "clear":
       return .clear
+    case "rain-soon":
+      // 晴れた空から、30分後に降り始める予報です。
+      return SkyWeather(rainExpectedAt: AppDate.now().addingTimeInterval(30 * 60))
     case "rain", "rain-moderate":
       return .rain(.moderate)
     case "rain-light":
@@ -137,8 +159,35 @@ struct DebugWeatherService: WeatherFetching {
 /// Open-Meteo の応答のうち、必要な項目だけを取り出す入れ物です。
 private struct OpenMeteoResponse: Decodable {
   let current: Current
+  let forecast: Forecast?
+
+  private enum CodingKeys: String, CodingKey {
+    case current
+    case forecast = "minutely_15"
+  }
+
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    current = try container.decode(Current.self, forKey: .current)
+    forecast = try? container.decodeIfPresent(Forecast.self, forKey: .forecast)
+  }
+
+  /// 15分ごとの予報です。値が欠けた時刻はnullで届きます。
+  struct Forecast: Decodable {
+    let time: [TimeInterval]
+    let precipitation: [Double?]
+    let weatherCode: [Int?]
+
+    private enum CodingKeys: String, CodingKey {
+      case time
+      case precipitation
+      case weatherCode = "weather_code"
+    }
+  }
 
   struct Current: Decodable {
+    /// 観測した時刻です。1970年からの秒数で届きます。
+    let time: TimeInterval?
     let weatherCode: Int
     let precipitation: Double
     /// 空を覆う雲の割合です。百分率で届きます。
@@ -147,6 +196,7 @@ private struct OpenMeteoResponse: Decodable {
     let windSpeed: Double
 
     private enum CodingKeys: String, CodingKey {
+      case time
       case weatherCode = "weather_code"
       case precipitation
       case cloudCover = "cloud_cover"

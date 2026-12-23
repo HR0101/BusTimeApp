@@ -201,7 +201,7 @@ struct ContentView: View {
             coordinator.send(.tutorialCompleted)
           }
             .environment(\.sky, palette)
-            .environment(\.skyWeather, weatherViewModel.weather)
+            .environment(\.skyWeather, weatherViewModel.displayedWeather)
             .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
             .presentationDragIndicator(.visible)
         }
@@ -216,7 +216,7 @@ struct ContentView: View {
             timetableSnapshots: viewModel.timetableSnapshots
           )
             .environment(\.sky, palette)
-            .environment(\.skyWeather, weatherViewModel.weather)
+            .environment(\.skyWeather, weatherViewModel.displayedWeather)
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: Binding(
@@ -229,7 +229,7 @@ struct ContentView: View {
             onEndLiveActivity: viewModel.endLiveActivity
           )
           .environment(\.sky, palette)
-          .environment(\.skyWeather, weatherViewModel.weather)
+          .environment(\.skyWeather, weatherViewModel.displayedWeather)
           .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
           .presentationDragIndicator(.visible)
         }
@@ -267,7 +267,7 @@ struct ContentView: View {
               }
             )
             .environment(\.sky, palette)
-            .environment(\.skyWeather, weatherViewModel.weather)
+            .environment(\.skyWeather, weatherViewModel.displayedWeather)
             .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
             .presentationDragIndicator(.visible)
           }
@@ -330,7 +330,7 @@ struct ContentView: View {
       isPickerPresented: busPicker.isPresented
     ))
     .environment(\.sky, palette)
-    .environment(\.skyWeather, weatherViewModel.weather)
+    .environment(\.skyWeather, weatherViewModel.displayedWeather)
     .environment(\.skyCardOpacity, settingsViewModel.cardOpacity)
     // バスの運行時刻は海浜幕張の日本時間です。端末が海外にあっても
     // DatePickerと時刻表示が運行地域の時刻からずれないよう固定します。
@@ -448,6 +448,12 @@ struct ContentView: View {
               .skyCaptionSurface(palette)
               .accessibilityElement(children: .combine)
               .accessibilityIdentifier("closure-notice")
+          }
+          if weatherViewModel.weather.expectsRain(at: now) {
+            SkyNoticeRow(message: L10n.Weather.rainSoon, systemImage: "umbrella.fill")
+              .skyCaptionSurface(palette)
+              .accessibilityElement(children: .combine)
+              .accessibilityIdentifier("rain-notice")
           }
           departuresSection(at: now)
         }
