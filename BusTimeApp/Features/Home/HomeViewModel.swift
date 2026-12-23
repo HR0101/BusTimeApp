@@ -1324,6 +1324,12 @@ class HomeViewModel: ObservableObject {
             return
         }
 
+        let activityRouteName = routeName ?? selectedRoute.rawValue
+        let laterTrip = BusRoute(rawValue: activityRouteName).flatMap { route in
+            BusControl.laterTrip(
+                than: departureDate, on: route, at: currentDate, snapshot: timetableSnapshots[route.timetableID]
+            )
+        }
         let attributes = BusActivityAttributes(
             busID: bus.id,
             busDepartureTime: bus.departure,
@@ -1331,7 +1337,8 @@ class HomeViewModel: ObservableObject {
             originName: bus.originName,
             destinationName: bus.destinationName,
             departureDate: departureDate,
-            routeName: routeName ?? selectedRoute.rawValue
+            routeName: activityRouteName,
+            hasLaterBus: laterTrip != nil
         )
 
         let remaining = max(0, Int(ceil(departureDate.timeIntervalSince(currentDate) / 60)))
