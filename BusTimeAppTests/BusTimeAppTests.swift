@@ -91,6 +91,44 @@ struct BusTimeAppTests {
     }
 
     @Test @MainActor
+    func whatsNewAppearsOnceAfterUpdating() {
+        let defaults = makeIsolatedDefaults()
+        func launch(_ version: String) -> AppCoordinator {
+            let coordinator = AppCoordinator(defaults: defaults, appVersion: version)
+            coordinator.send(.launch)
+            return coordinator
+        }
+        // 1.2で使い方を見終えた人には、1.3へ更新したときに一度だけ出します。
+        launch("1.2").send(.tutorialCompleted)
+        #expect(launch("1.2").state == .dashboard)
+        let updated = launch("1.3")
+        #expect(updated.state == .whatsNew)
+        updated.send(.dismissed(.whatsNew))
+        #expect(updated.state == .dashboard)
+        for version in ["1.3", "1.3.1", "1.10"] {
+            #expect(launch(version).state == .dashboard, "\(version)")
+        }
+    }
+
+    @Test @MainActor
+    func whatsNewReachesPeopleWhoSkipAVersionButNotNewUsers() {
+        let updating = makeIsolatedDefaults()
+        updating.set(true, forKey: "hasSeenTutorial")
+        let skipped = AppCoordinator(defaults: updating, appVersion: "1.4")
+        skipped.send(.launch)
+        #expect(skipped.state == .whatsNew)
+
+        let new = makeIsolatedDefaults()
+        let first = AppCoordinator(defaults: new, appVersion: "1.3")
+        first.send(.launch)
+        #expect(first.state == .tutorial)
+        first.send(.tutorialCompleted)
+        let second = AppCoordinator(defaults: new, appVersion: "1.3")
+        second.send(.launch)
+        #expect(second.state == .dashboard)
+    }
+
+    @Test @MainActor
     func tutorialIsOnlyMarkedSeenAfterCompletion() {
         let defaults = makeIsolatedDefaults()
         let first = AppCoordinator(defaults: defaults)

@@ -8567,6 +8567,282 @@
         }
       }
     },
+    "whatsNew.backgroundTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose your background"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "背景を選べるように"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可选择背景"
+          }
+        }
+      }
+    },
+    "whatsNew.backgroundUsage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Settings, under Appearance, set Background to Pixel art or Simple."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定の「見た目」にある「背景」で、「ドット絵」か「シンプル」を選びます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在设置的“外观”中，将“背景”设为“像素画”或“简洁”。"
+          }
+        }
+      }
+    },
+    "whatsNew.closureTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Know about closures the day before"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "運休を前日にお知らせ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停运前一天提醒"
+          }
+        }
+      }
+    },
+    "whatsNew.closureUsage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Settings, turn on Alert me the day before a closure. You’ll be alerted at 9 PM Japan time before public holidays and the New Year break."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "設定の「運休の前日に知らせる」をオンにします。祝日や年末年始の前日21時に通知します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在设置中打开“停运前一天提醒”。节假日和年末年初停运的前一天21点（日本时间）提醒。"
+          }
+        }
+      }
+    },
+    "whatsNew.laterTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Missed it? Switch to the next bus"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "乗り遅れたら、1本あとの便へ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "错过时改乘下一班"
+          }
+        }
+      }
+    },
+    "whatsNew.laterUsage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "While a Live Activity is showing, tap Next bus on the Lock Screen. On the Dynamic Island, touch and hold to see it."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live Activityの表示中に、ロック画面の「1本あとの便へ」を押します。Dynamic Islandでは長押しすると出ます。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "显示实时活动时，在锁定屏幕上轻点“改乘下一班”。在灵动岛上长按即可看到。"
+          }
+        }
+      }
+    },
+    "whatsNew.rainTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A heads-up before rain"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "雨が降りそうなときに一言"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即将下雨时提示"
+          }
+        }
+      }
+    },
+    "whatsNew.rainUsage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Home tells you when rain is likely within the hour. There’s nothing to set up."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1時間以内に雨が降りそうなとき、ホームに表示します。設定はいりません。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一小时内可能下雨时，会在首页显示，无需设置。"
+          }
+        }
+      }
+    },
+    "whatsNew.routineTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alerts for your regular bus"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "いつもの便を毎回お知らせ"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每次提醒常坐班次"
+          }
+        }
+      }
+    },
+    "whatsNew.routineUsage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap a weekday bus, then choose the timing under Set as regular bus. You’ll be alerted only on weekdays it runs."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平日の便をタップし、「いつもの便に登録」から何分前かを選びます。その便が走る平日だけ通知します。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "轻点工作日班次，在“设为常坐班次”中选择提前几分钟。仅在该班次运行的工作日提醒。"
+          }
+        }
+      }
+    },
+    "whatsNew.start": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Continue"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使ってみる"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "开始使用"
+          }
+        }
+      }
+    },
+    "whatsNew.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What’s new in version %@"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "バージョン%@の新機能"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "版本%@新功能"
+          }
+        }
+      }
+    },
     "when.after": {
       "extractionState": "manual",
       "localizations": {

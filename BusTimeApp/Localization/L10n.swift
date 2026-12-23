@@ -852,6 +852,35 @@ public enum L10n {
     public static var timetable: String { String(localized: "tutorial.timetable") }
   }
 
+  public enum WhatsNew {
+    /// バージョン%@の新機能
+    public static func title(_ arg0: String) -> String {
+      String.localizedStringWithFormat(String(localized: "whatsNew.title"), arg0)
+    }
+    /// 使ってみる
+    public static var start: String { String(localized: "whatsNew.start") }
+    /// いつもの便を毎回お知らせ
+    public static var routineTitle: String { String(localized: "whatsNew.routineTitle") }
+    /// 平日の便をタップし、「いつもの便に登録」から何分前かを選びます。その便が走る平日だけ通知します。
+    public static var routineUsage: String { String(localized: "whatsNew.routineUsage") }
+    /// 乗り遅れたら、1本あとの便へ
+    public static var laterTitle: String { String(localized: "whatsNew.laterTitle") }
+    /// Live Activityの表示中に、ロック画面の「1本あとの便へ」を押します。Dynamic Islandでは長押しすると出ます。
+    public static var laterUsage: String { String(localized: "whatsNew.laterUsage") }
+    /// 運休を前日にお知らせ
+    public static var closureTitle: String { String(localized: "whatsNew.closureTitle") }
+    /// 設定の「運休の前日に知らせる」をオンにします。祝日や年末年始の前日21時に通知します。
+    public static var closureUsage: String { String(localized: "whatsNew.closureUsage") }
+    /// 雨が降りそうなときに一言
+    public static var rainTitle: String { String(localized: "whatsNew.rainTitle") }
+    /// 1時間以内に雨が降りそうなとき、ホームに表示します。設定はいりません。
+    public static var rainUsage: String { String(localized: "whatsNew.rainUsage") }
+    /// 背景を選べるように
+    public static var backgroundTitle: String { String(localized: "whatsNew.backgroundTitle") }
+    /// 設定の「見た目」にある「背景」で、「ドット絵」か「シンプル」を選びます。
+    public static var backgroundUsage: String { String(localized: "whatsNew.backgroundUsage") }
+  }
+
   public enum Weather {
     /// 1時間以内に雨が降りそうです。傘があると安心です。
     public static var rainSoon: String { String(localized: "weather.rainSoon") }
