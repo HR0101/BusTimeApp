@@ -262,6 +262,100 @@ extension ScheduledBusNotification {
     }
 }
 
+/// 運行のある平日に毎回知らせる、いつもの便です。
+struct RoutineBusNotice: Identifiable, Codable, Equatable {
+    static let notificationPrefix = "routine_notice_"
+    /// 登録できる便の数です。1件あたりの登録日数が短くなりすぎないようにします。
+    static let maximumCount = 4
+    /// 何日先までの平日を調べるかです。長い連休をはさんでも次の運行日が見つかる長さです。
+    private static let searchDays = 31
+
+    let id: UUID
+    let routeName: String
+    var tripID: String?
+    var departure: String
+    var stopSummary: String
+    var minutesBefore: Int
+    /// 便がなくなったことを、すでに画面で伝えたかどうかです。
+    var isMissing = false
+
+    var busDescription: String { L10n.Notify.busDescription(departure, stopSummary) }
+
+    /// この便の通知だけに付く、通知IDの先頭部分です。
+    var identifierPrefix: String { Self.notificationPrefix + id.uuidString + "_" }
+
+    func matches(_ bus: Bus, routeName: String) -> Bool {
+        guard self.routeName == routeName else { return false }
+        return (tripID != nil && tripID == bus.tripID) || departure == bus.departure
+    }
+
+    /// これから鳴らす通知を、日付の早い順に返します。
+    ///
+    /// 土日・祝日と、この便が走らない日は含めません。
+    /// 便がなくなったときに、近い時刻の別の便へ推測で移すこともしません。
+    func alerts(in snapshot: TimetableSnapshot, now: Date) -> [RoutineAlert] {
+        let calendar = AppCalendar.japan
+        guard let today = BusNotificationTimeCalculator.serviceDayStart(for: now) else { return [] }
+        return (0..<Self.searchDays).compactMap { offset in
+            guard let day = calendar.date(byAdding: .day, value: offset, to: today),
+                  BusServiceCalendar.isServiceDay(day),
+                  let bus = bus(in: snapshot.timetable(on: day)),
+                  let departureDate = BusNotificationTimeCalculator.departureDate(
+                    for: bus.departure, onServiceDay: day
+                  ) else { return nil }
+            let date = departureDate.addingTimeInterval(-TimeInterval(minutesBefore * 60))
+            guard date > now else { return nil }
+            return RoutineAlert(notice: self, bus: bus, serviceDay: day, notificationDate: date)
+        }
+    }
+
+    /// 便IDか出発時刻が変わった便に合わせます。便の時刻が変わったときだけtrueを返します。
+    mutating func follow(_ snapshot: TimetableSnapshot) -> Bool {
+        if let trip = snapshot.buses.first(where: { $0.id == tripID }) {
+            let bus = trip.bus
+            let isMoved = bus.departure != departure
+            departure = bus.departure
+            stopSummary = bus.stopSummary
+            return isMoved
+        }
+        // 時刻表の改定で便IDだけが変わった場合に、次の変更も追えるようにします。
+        let weekdays = Set(snapshot.schedules.filter { $0.kind == "weekday" }.map(\.id))
+        if let trip = snapshot.buses.first(where: {
+            weekdays.contains($0.scheduleId) && $0.bus.departure == departure
+        }) { tripID = trip.id }
+        return false
+    }
+
+    private func bus(in timetable: [Bus]) -> Bus? {
+        timetable.first { tripID != nil && $0.tripID == tripID }
+            ?? timetable.first { $0.departure == departure }
+    }
+}
+
+/// いつもの便のお知らせを、1日分の通知に直したものです。
+struct RoutineAlert: Equatable {
+    let noticeID: UUID
+    /// 日付ごとに1つのIDにし、時刻が変わったときは同じIDで上書きします。
+    let identifier: String
+    let busID: String
+    let busDescription: String
+    let minutesBefore: Int
+    let serviceDay: Date
+    let notificationDate: Date
+
+    init(notice: RoutineBusNotice, bus: Bus, serviceDay: Date, notificationDate: Date) {
+        noticeID = notice.id
+        identifier = notice.identifierPrefix + serviceDay.formatted(
+            Date.ISO8601FormatStyle(timeZone: AppCalendar.timeZone).year().month().day()
+        )
+        busID = bus.id
+        busDescription = L10n.Notify.busDescription(bus.departure, bus.stopSummary)
+        minutesBefore = notice.minutesBefore
+        self.serviceDay = serviceDay
+        self.notificationDate = notificationDate
+    }
+}
+
 /// 平日を含む連続した運休です。毎週の土日だけの運休は含めません。
 struct ClosurePeriodNotice: Equatable {
     /// 運休が始まる日と終わる日の、日本時間の午前0時です。

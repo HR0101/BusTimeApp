@@ -43,18 +43,32 @@ final class NotificationViewModel: ObservableObject {
     /// 運休の前日に知らせるかどうかです。希望した人にだけ届けるため、最初はオフです。
     @Published private(set) var wantsClosureNotice: Bool
 
+    /// 運行のある平日に毎回知らせる便です。
+    @Published private(set) var routineNotices: [RoutineBusNotice] = []
+    /// いつもの便のうち、実際に登録できている通知です。日付の早い順です。
+    @Published private(set) var routineAlerts: [RoutineAlert] = []
+
     /// iOSが保留できる通知の上限です。超えた分は何も知らされずに失われます。
     static let maximumPendingNotifications = 64
     /// この秒数以内に鳴る通知は、照合中に鳴って一覧との差が出ても登録し直しません。
     private static let imminentAlertMargin: TimeInterval = 60
     /// 変更のお知らせに並べる件数の上限です。
     private static let maximumListedChanges = 5
+    /// いつもの便の通知を、全体で何件先まで登録するかです。
+    /// 1便なら約1か月、4便なら約1週間分で、便ごとの通知を設定する余地も残します。
+    static let maximumRoutineAlerts = 20
 
     private let center: any BusNotificationCenter
     private let defaults: UserDefaults
     private let calendar: Calendar
     private let storageKey = "scheduledBusNotifications"
     private static let closureNoticeKey = "wantsClosureNotice"
+    private static let routineStorageKey = "routineBusNotices"
+    private let loadSnapshots: () -> [String: TimetableSnapshot]
+    /// 最後に照合した時刻表です。通知を設定・解除した直後の計算にも使います。
+    private var latestSnapshots: [String: TimetableSnapshot] = [:]
+    /// 保存内容を読めなかったときは、登録済みの通知を不要と判断して消さないようにします。
+    private var isRoutineStorageReadable = true
     /// 保存内容を読めなかったときは、OS側の通知を不要と判断して消さないようにします。
     private var isStorageReadable = true
     /// 登録と照合が同時に進むと互いの途中経過を消してしまうため、順番に実行します。
@@ -65,16 +79,26 @@ final class NotificationViewModel: ObservableObject {
         let notifications: [ScheduledBusNotification]
     }
 
+    private struct StoredRoutines: Codable {
+        let version: Int
+        let notices: [RoutineBusNotice]
+    }
+
     init(
         center: any BusNotificationCenter = UNUserNotificationCenter.current(),
         defaults: UserDefaults = .standard,
-        calendar: Calendar = AppCalendar.japan
+        calendar: Calendar = AppCalendar.japan,
+        loadSnapshots: @escaping () -> [String: TimetableSnapshot] = {
+            TimetableCacheStore.current.load()?.snapshots ?? [:]
+        }
     ) {
+        self.loadSnapshots = loadSnapshots
         self.center = center
         self.defaults = defaults
         self.calendar = calendar
         wantsClosureNotice = defaults.bool(forKey: Self.closureNoticeKey)
         loadNotifications()
+        loadRoutines()
         refreshPermissionStatus()
     }
 
@@ -88,6 +112,15 @@ final class NotificationViewModel: ObservableObject {
         return scheduledNotifications.first { $0.busID == bus.id && $0.isOnServiceDay(day) }
     }
 
+    /// その日に通知が鳴る便のIDです。便ごとの通知と、いつもの便の両方を含みます。
+    func alertedBusIDs(on day: Date) -> Set<String> {
+        Set(scheduledNotifications.filter { $0.isOnServiceDay(day) }.map(\.busID))
+            .union(routineAlerts.filter { calendar.isDate($0.serviceDay, inSameDayAs: day) }.map(\.busID))
+    }
+
+    func hasAlert(for bus: Bus) -> Bool {
+        bus.scheduledServiceDate.map { alertedBusIDs(on: $0).contains(bus.id) } ?? false
+    }
 
     func scheduleNotification(
         for bus: Bus,
@@ -107,9 +140,11 @@ final class NotificationViewModel: ObservableObject {
 
             enqueue { [weak self] in
                 guard let self else { return }
-                completion(await register(
+                let result = await register(
                     bus: bus, routeName: routeName, minutesBefore: minutesBefore, now: now
-                ))
+                )
+                announce(await updateRoutineAlerts(now: now))
+                completion(result)
             }
         }
     }
@@ -216,11 +251,173 @@ final class NotificationViewModel: ObservableObject {
     func synchronize(with snapshots: [String: TimetableSnapshot], now: Date = AppDate.now()) async {
         await enqueue { [weak self] in
             guard let self else { return }
+            if !snapshots.isEmpty { latestSnapshots = snapshots }
             await updateClosureNotices(snapshots, now: now)
-            guard isStorageReadable else { return }
-            let changes = await applyTimetable(snapshots, now: now) + reconcileWithSystem(now: now)
+            var changes: [String] = []
+            if isStorageReadable {
+                changes = await applyTimetable(snapshots, now: now) + reconcileWithSystem(now: now)
+            }
+            // 便ごとの通知が決まったあとで、同じ日の同じ便へ二重に登録しないようにします。
+            changes += await updateRoutineAlerts(now: now)
             announce(changes)
         }.value
+    }
+
+    // MARK: - いつもの便
+
+    var canAddRoutine: Bool { routineNotices.count < RoutineBusNotice.maximumCount }
+
+    func routine(for bus: Bus, routeName: String) -> RoutineBusNotice? {
+        routineNotices.first { $0.matches(bus, routeName: routeName) }
+    }
+
+    func nextRoutineAlert(for notice: RoutineBusNotice) -> RoutineAlert? {
+        let now = AppDate.now()
+        return routineAlerts.first { $0.noticeID == notice.id && $0.notificationDate > now }
+    }
+
+    /// 通知が許可されていなくても登録は残し、許可されたあとの照合で通知を登録します。
+    func setRoutine(
+        for bus: Bus, routeName: String, minutesBefore: Int, now: Date = AppDate.now()
+    ) async {
+        _ = await resolvePermission()
+        await refreshRoutineAlerts(now: now) { [weak self] in
+            guard let self else { return }
+            isRoutineStorageReadable = true
+            if let index = routineNotices.firstIndex(where: { $0.matches(bus, routeName: routeName) }) {
+                routineNotices[index].minutesBefore = minutesBefore
+            } else if canAddRoutine {
+                routineNotices.append(RoutineBusNotice(
+                    id: UUID(), routeName: routeName, tripID: bus.tripID, departure: bus.departure,
+                    stopSummary: bus.stopSummary, minutesBefore: minutesBefore
+                ))
+            }
+        }.value
+    }
+
+    func removeRoutine(_ notice: RoutineBusNotice, now: Date = AppDate.now()) async {
+        await refreshRoutineAlerts(now: now) { [weak self] in
+            self?.routineNotices.removeAll { $0.id == notice.id }
+        }.value
+    }
+
+    @discardableResult
+    private func refreshRoutineAlerts(
+        now: Date, applying change: @escaping @MainActor () -> Void = {}
+    ) -> Task<Void, Never> {
+        enqueue { [weak self] in
+            guard let self else { return }
+            announce(await updateRoutineAlerts(now: now, applying: change))
+        }
+    }
+
+    /// いつもの便の通知を、最新の時刻表・運休日・便ごとの通知に合わせて登録し直します。
+    /// - Parameter change: 登録内容への変更です。画面に途中の状態を見せないよう、次回の日時と同時に反映します。
+    /// - Returns: 画面で伝える変更です。
+    private func updateRoutineAlerts(
+        now: Date, applying change: @MainActor () -> Void = {}
+    ) async -> [String] {
+        var pending = await center.pendingIdentifiers()
+        let isAuthorized = Self.permissionStatus(from: await center.authorizationStatus()).isAuthorized
+        change()
+        guard isRoutineStorageReadable else { return [] }
+        // コントロールから起動したときなど、画面での照合より前は保存済みの時刻表を使います。
+        if latestSnapshots.isEmpty, !routineNotices.isEmpty { latestSnapshots = loadSnapshots() }
+
+        var changes: [String] = []
+        var alerts: [RoutineAlert] = []
+        // 時刻表をまだ読めていない経路では、登録済みの通知を消しません。
+        var keptPrefixes: [String] = []
+        for index in routineNotices.indices {
+            var notice = routineNotices[index]
+            guard let route = BusRoute(rawValue: notice.routeName),
+                  let snapshot = latestSnapshots[route.timetableID] else {
+                keptPrefixes.append(notice.identifierPrefix)
+                continue
+            }
+            let previousDescription = notice.busDescription
+            if notice.follow(snapshot) {
+                changes.append(L10n.Notify.movedByTimetable(previousDescription, notice.departure))
+            }
+            let upcoming = notice.alerts(in: snapshot, now: now)
+            if upcoming.isEmpty, !notice.isMissing {
+                changes.append(L10n.Routine.stopped(notice.busDescription))
+            }
+            notice.isMissing = upcoming.isEmpty
+            routineNotices[index] = notice
+            // 同じ日の同じ便に個別の通知があれば、そちらだけを鳴らします。
+            alerts += upcoming.filter { alert in
+                !scheduledNotifications.contains { $0.busID == alert.busID && $0.isOnServiceDay(alert.serviceDay) }
+            }
+        }
+        persistRoutines()
+
+        alerts.sort { $0.notificationDate < $1.notificationDate }
+        alerts = Array(alerts.prefix(Self.maximumRoutineAlerts))
+        routineAlerts = isAuthorized ? alerts : []
+        let wanted = Set(alerts.map(\.identifier))
+        let outdated = pending.filter { id in
+            id.hasPrefix(RoutineBusNotice.notificationPrefix) && !wanted.contains(id)
+                && !keptPrefixes.contains(where: id.hasPrefix)
+        }
+        if !outdated.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: Array(outdated))
+            pending.subtract(outdated)
+        }
+
+        let earliest = now.addingTimeInterval(Self.imminentAlertMargin)
+        for (index, alert) in alerts.enumerated() where isAuthorized {
+            // まもなく鳴る通知を登録し直すと、鳴る時刻を逃すことがあります。
+            if pending.contains(alert.identifier), alert.notificationDate <= earliest { continue }
+            guard pending.contains(alert.identifier) || pending.count < Self.maximumPendingNotifications else { continue }
+            let isLast = !alerts[(index + 1)...].contains { $0.noticeID == alert.noticeID }
+            if await add(alert, isLast: isLast) { pending.insert(alert.identifier) }
+        }
+        // 件数の上限などで登録できなかった分は、鳴る予定として見せません。
+        let registered = alerts.filter { isAuthorized && pending.contains($0.identifier) }
+        if registered != routineAlerts { routineAlerts = registered }
+        return changes
+    }
+
+    private func add(_ alert: RoutineAlert, isLast: Bool) async -> Bool {
+        let content = UNMutableNotificationContent()
+        content.title = L10n.Notify.pushTitle
+        content.body = L10n.Notify.pushBody(alert.busDescription, alert.minutesBefore)
+        // 続きはアプリを開いたときに登録するため、最後の1件では途切れることを伝えます。
+        if isLast { content.body += "\n" + L10n.Routine.lastAlert }
+        content.sound = .default
+        var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: alert.notificationDate)
+        components.timeZone = calendar.timeZone
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+        do {
+            try await center.add(UNNotificationRequest(identifier: alert.identifier, content: content, trigger: trigger))
+            return true
+        } catch {
+            AppLogger.notifications.error(
+                "Routine alert registration failed: \(error.localizedDescription, privacy: .public)"
+            )
+            return false
+        }
+    }
+
+    private func loadRoutines() {
+        guard let data = defaults.data(forKey: Self.routineStorageKey) else { return }
+        if let stored = try? JSONDecoder().decode(StoredRoutines.self, from: data), stored.version == 1 {
+            routineNotices = stored.notices
+        } else {
+            isRoutineStorageReadable = false
+            AppLogger.persistence.error("Routine storage could not be decoded")
+        }
+    }
+
+    private func persistRoutines() {
+        guard isRoutineStorageReadable else { return }
+        do {
+            let stored = StoredRoutines(version: 1, notices: routineNotices)
+            defaults.set(try JSONEncoder().encode(stored), forKey: Self.routineStorageKey)
+        } catch {
+            AppLogger.persistence.error("Routine storage could not be encoded")
+        }
     }
 
     // MARK: - 運休の前日のお知らせ
@@ -289,7 +486,7 @@ final class NotificationViewModel: ObservableObject {
             case .unchanged:
                 continue
             case .removed:
-                cancelNotification(for: item)
+                remove(item)
                 changes.append(L10n.Notify.cancelledByTimetable(item.busDescription))
             case let .moved(bus):
                 let moved = makeItem(
@@ -297,7 +494,7 @@ final class NotificationViewModel: ObservableObject {
                     now: now, registrationID: item.registrationID
                 )
                 // 上限に達していても入れ替えられるよう、先に古い通知を外します。
-                cancelNotification(for: item)
+                remove(item)
                 guard let moved, moved.notificationDate > now, await restore(moved) else {
                     changes.append(L10n.Notify.cancelledByTimetable(item.busDescription))
                     continue
@@ -334,7 +531,7 @@ final class NotificationViewModel: ObservableObject {
                     center.removePendingNotificationRequests(withIdentifiers: [item.id])
                 }
             } else {
-                cancelNotification(for: item)
+                remove(item)
                 changes.append(L10n.Notify.cancelledByTimetable(item.busDescription))
             }
         }
@@ -371,16 +568,23 @@ final class NotificationViewModel: ObservableObject {
     }
 
     func cancelNotification(for item: ScheduledBusNotification) {
+        remove(item)
+        // 同じ日に止めていた、いつもの便の通知を戻します。
+        if !routineNotices.isEmpty { refreshRoutineAlerts(now: AppDate.now()) }
+    }
+
+    private func remove(_ item: ScheduledBusNotification) {
         center.removePendingNotificationRequests(withIdentifiers: [item.id])
         scheduledNotifications.removeAll { $0.id == item.id }
         persistNotifications()
     }
 
-
+    /// 便ごとの通知をすべて外します。いつもの便の登録は残します。
     func cancelAllNotifications() {
         center.removePendingNotificationRequests(withIdentifiers: scheduledNotifications.map(\.id))
         scheduledNotifications.removeAll()
         persistNotifications()
+        if !routineNotices.isEmpty { refreshRoutineAlerts(now: AppDate.now()) }
     }
 
     func openNotificationSettings() {

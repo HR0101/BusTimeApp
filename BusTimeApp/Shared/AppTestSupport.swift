@@ -13,6 +13,7 @@ enum AppTestSupport {
             "home.searchTime",
             "preferredPartnerStop",
             "scheduledBusNotifications",
+            "routineBusNotices",
             "weatherCache.v1",
             "appearancePreference",
             "skyCardOpacity",
