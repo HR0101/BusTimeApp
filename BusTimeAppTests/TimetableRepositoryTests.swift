@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+@preconcurrency import UserNotifications
 @testable import BusTimeApp
 
 private final class APIStubState: @unchecked Sendable {
@@ -116,8 +117,27 @@ private func seedPayload() throws -> [String: Any] {
 }
 private final class FixtureBundleAnchor: NSObject {}
 
+@MainActor
+private final class StubNotificationCenter: BusNotificationCenter {
+    private(set) var identifiers: Set<String> = []
+    func authorizationStatus() async -> UNAuthorizationStatus { .authorized }
+    func requestAuthorization() async throws -> Bool { true }
+    func pendingIdentifiers() async -> Set<String> { identifiers }
+    func add(_ request: UNNotificationRequest) async throws { identifiers.insert(request.identifier) }
+    func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
+        self.identifiers.subtract(identifiers)
+    }
+}
+
 @Suite(.serialized)
 struct TimetableRepositoryTests {
+    private func makeIsolatedDefaults() -> UserDefaults {
+        let suiteName = "TimetableRepositoryTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defaults.removePersistentDomain(forName: suiteName)
+        return defaults
+    }
+
     private func repository(cacheStore: TimetableCacheStore? = nil,
                             now: Date = Date(), connectionStream: AsyncStream<Bool>? = nil) -> TimetableRepository {
         TimetableURLProtocol.state.reset()
@@ -127,6 +147,66 @@ struct TimetableRepositoryTests {
                                    cacheStore: cacheStore, nowProvider: { now }, connectionStream: connectionStream)
     }
 
+
+    @MainActor
+    @Test func backgroundRefreshUpdatesAlertsWithoutTheScreen() async throws {
+        let store = temporaryCache()
+        defer { try? FileManager.default.removeItem(at: store.url.deletingLastPathComponent()) }
+        let start = Date(timeIntervalSince1970: 1786496400)
+        let saved = try await repository(cacheStore: store, now: start).refresh()
+        let snapshot = try #require(saved["mansion-station"])
+        let trip = try #require(snapshot.buses.first)
+        let center = StubNotificationCenter()
+        let defaults = makeIsolatedDefaults()
+        let notifications = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { saved })
+        await notifications.setRoutine(
+            for: trip.bus, routeName: BusRoute.mansionToStation.rawValue, minutesBefore: 5, now: start
+        )
+        let registered = center.identifiers
+        #expect(!registered.isEmpty)
+
+        // 6時間たつまでは通信せず、通信に失敗したときは登録済みの通知を残します。
+        let early = repository(cacheStore: store, now: start)
+        await BackgroundTimetableRefresh.run(repository: early, notifications: notifications, now: start)
+        #expect(TimetableURLProtocol.state.requests.isEmpty)
+        #expect(center.identifiers == registered)
+        let later = start.addingTimeInterval(TimetableRepository.automaticRefreshInterval)
+        let repo = repository(cacheStore: store, now: later)
+        TimetableURLProtocol.state.offline = true
+        await BackgroundTimetableRefresh.run(repository: repo, notifications: notifications, now: start)
+        #expect(!TimetableURLProtocol.state.requests.isEmpty)
+        #expect(center.identifiers == registered)
+
+        // 便がなくなったら通知を外し、アプリが終了しても次の起動で伝えます。
+        TimetableURLProtocol.state.offline = false
+        TimetableURLProtocol.state.changed = true
+        await BackgroundTimetableRefresh.run(repository: repo, notifications: notifications, now: later)
+        #expect(center.identifiers.isEmpty)
+        let relaunched = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { [:] })
+        #expect(relaunched.timetableChangeMessage?.contains(trip.bus.departure) == true)
+        relaunched.clearTimetableChangeMessage()
+        #expect(NotificationViewModel(center: center, defaults: defaults).timetableChangeMessage == nil)
+    }
+
+    @MainActor
+    @Test func backgroundRefreshSkipsTheNetworkWithoutAlerts() async {
+        let repo = repository()
+        let notifications = NotificationViewModel(center: StubNotificationCenter(), defaults: makeIsolatedDefaults())
+        await BackgroundTimetableRefresh.run(repository: repo, notifications: notifications)
+        #expect(TimetableURLProtocol.state.requests.isEmpty)
+    }
+
+    @MainActor
+    @Test func screenAdoptsTimetablesRefreshedInTheBackground() async throws {
+        let repo = repository()
+        let viewModel = HomeViewModel(defaults: makeIsolatedDefaults(), timetableRepository: repo)
+        #expect(viewModel.timetableSnapshots.isEmpty)
+        let latest = try await repo.refresh()
+        let requests = TimetableURLProtocol.state.requests.count
+        await viewModel.adoptRefreshedTimetables()
+        #expect(viewModel.timetableSnapshots.mapValues(\.version) == latest.mapValues(\.version))
+        #expect(TimetableURLProtocol.state.requests.count == requests)
+    }
 
     @Test func calendarOnlyRefreshReusesTripsAcrossAllRoutes() async throws {
         let repo = repository()
