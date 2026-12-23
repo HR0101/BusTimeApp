@@ -594,6 +594,41 @@ struct SkyCanvas: View {
   private static let shipHullWidth = 6
   /// 船の濃さです。明るい海面の上でも影として見えるところまで落とします。
   private static let shipDarkening: Double = 0.5
+
+  // MARK: 通り過ぎるもの
+
+  /// 昼の生き物や飛行機雲を出す、空の暗さの上限です。
+  private static let daytimeNightnessLimit: Double = 0.3
+  /// カモメと飛行機が現れる周期です。
+  /// 同じ高さで重ならないよう、周期をそろえて交互に出します。
+  private static let flightPeriod: Double = 160
+  /// カモメの群れが空を渡りきるまでの時間です。
+  private static let gullDuration: Double = 44
+  /// 群れの並びです。先頭からの(横, 縦)のずれをセル数で指定します。
+  private static let gullFormation: [(dx: Int, dy: Int)] = [(0, 0), (-12, 1), (-22, 0)]
+  /// 群れの先頭が飛ぶ高さです。画面高さに対する割合です。
+  /// Dynamic Islandの下から見出しの上までの、空がはっきり見えるところに収めます。
+  private static let gullHeightRatio: Double = 0.068
+  /// カモメの羽の先の色です。淡い空でも形が分かるよう暗くします。
+  private static let gullWingTipColor = Color(red: 0.24, green: 0.28, blue: 0.34)
+
+  /// 周期の始まりから飛行機が現れるまでの時間です。カモメが渡りきったあとにします。
+  private static let planeStart: Double = 80
+  /// 飛行機と飛行機雲が空を渡りきるまでの時間です。
+  private static let planeDuration: Double = 60
+  /// 飛行機が飛び始める高さです。画面高さに対する割合です。
+  private static let planeHeightRatio: Double = 0.075
+  /// 画面を渡るあいだに飛行機が昇る高さです。画面高さに対する割合です。
+  private static let planeClimbRatio: Double = 0.05
+  /// 飛行機雲の長さです。セル数で指定します。
+  private static let contrailLength = 48
+  /// 飛行機雲の、機体に近いところの濃さです。
+  private static let contrailOpacity: Double = 0.72
+  /// 夜の飛行機で瞬く灯りの色です。
+  private static let planeBeaconColor = Color(red: 0.86, green: 0.20, blue: 0.16)
+  /// 飛行機が雲に隠れて見えなくなる雲量です。
+  private static let planeCloudLimit: Double = 0.8
+
   /// バス停の標識の一辺です。セル数で指定します。
   private static let signSize = 11
   /// バス停の支柱の高さです。セル数で指定します。
@@ -732,8 +767,11 @@ struct SkyCanvas: View {
 
   /// 海と岸辺の一場面を描きます。動かす場合も止める場合も、同じ絵を使います。
   private func drawSeaScene(in context: inout GraphicsContext, size: CGSize, tick: Int) {
+    // 飛行機は雲の向こう、カモメは雲の手前を飛びます。
+    drawPlane(in: &context, size: size, tick: tick)
     // 雲は風で流れるので、静止した層ではなくここで描きます。
     drawClouds(in: &context, size: size, tick: tick)
+    drawGulls(in: &context, size: size, tick: tick)
     drawWater(in: &context, size: size, tick: tick)
     drawSwell(in: &context, size: size, tick: tick)
     drawReflectionPath(in: &context, size: size, tick: tick)
@@ -826,6 +864,106 @@ struct SkyCanvas: View {
 
     context.fill(path, with: .color(sky.skyBottom))
     context.fill(path, with: .color(Color.black.opacity(Self.shipDarkening)))
+  }
+
+  // MARK: - 通り過ぎるもの
+
+  /// 海辺を飛ぶカモメの群れです。昼の、雨や雪の降っていないときにだけ現れます。
+  private func drawGulls(in context: inout GraphicsContext, size: CGSize, tick: Int) {
+    guard sky.nightness < Self.daytimeNightnessLimit, isFlyingWeather else { return }
+
+    let elapsed = Double(tick) * Self.animationInterval
+    let phase = elapsed.truncatingRemainder(dividingBy: Self.flightPeriod)
+    guard phase < Self.gullDuration else { return }
+
+    let columnCount = Int(ceil(size.width / Self.cellSize))
+    // 群れの端から端までが画面の外へ抜けるよう、群れの長さだけ余分に進みます。
+    let margin = 4 - (Self.gullFormation.map(\.dx).min() ?? 0)
+    let travelled = Int(phase / Self.gullDuration * Double(columnCount + margin + 4)) - 4
+    // 現れるたびに、飛ぶ向きを変えます。
+    let isHeadingRight = Int(elapsed / Self.flightPeriod) % 2 == 0
+    let baseRow = Int(Self.gullHeightRatio * size.height / Self.cellSize)
+
+    var wings = Path()
+    var tips = Path()
+    for (index, position) in Self.gullFormation.enumerated() {
+      let distance = travelled + position.dx
+      let column = isHeadingRight ? distance : columnCount - distance
+      let sway = sin(phase * 0.7 + Double(index) * 1.9) * 0.9
+      let row = baseRow + position.dy + Int(sway.rounded())
+
+      // 羽を上げる、広げる、下げる、広げるの4コマを繰り返します。
+      let wingLift = [-1, 0, 1, 0][(tick + index) % 4]
+      wings.addRect(cellRect(column: column - 1, row: row, width: 3, height: 1))
+      for side in [-1, 1] {
+        wings.addRect(cellRect(column: column + side * 2, row: row + wingLift))
+        tips.addRect(cellRect(column: column + side * 3, row: row + wingLift * 2))
+      }
+    }
+    context.fill(wings, with: .color(.white.opacity(0.95)))
+    context.fill(tips, with: .color(Self.gullWingTipColor.opacity(0.8)))
+  }
+
+  /// 空高くを渡る飛行機です。昼は飛行機雲を引き、夜は灯りだけが瞬きます。
+  private func drawPlane(in context: inout GraphicsContext, size: CGSize, tick: Int) {
+    guard isFlyingWeather, weather.cloudCover < Self.planeCloudLimit else { return }
+
+    let elapsed = Double(tick) * Self.animationInterval
+    let phase = elapsed.truncatingRemainder(dividingBy: Self.flightPeriod) - Self.planeStart
+    guard phase >= 0, phase < Self.planeDuration else { return }
+
+    let columnCount = Int(ceil(size.width / Self.cellSize))
+    let travel = Double(columnCount + Self.contrailLength + 10)
+    let nose = Int(phase / Self.planeDuration * travel) - 5
+
+    /// その列を飛ぶときの高さです。機体と飛行機雲で同じ道筋を使います。
+    func row(atColumn column: Int) -> Int {
+      let progress = Double(column) / Double(max(columnCount, 1))
+      let ratio = Self.planeHeightRatio - Self.planeClimbRatio * progress
+      return Int(ratio * size.height / Self.cellSize)
+    }
+
+    let planeRow = row(atColumn: nose)
+
+    guard sky.nightness < Self.daytimeNightnessLimit else {
+      // 夜は機体が見えないので、白い灯りと、瞬く赤い灯りだけを描きます。
+      context.fill(Path(cellRect(column: nose, row: planeRow)), with: .color(.white.opacity(0.85)))
+      if tick.isMultiple(of: 3) {
+        context.fill(
+          Path(cellRect(column: nose - 3, row: planeRow)),
+          with: .color(Self.planeBeaconColor)
+        )
+      }
+      return
+    }
+
+    for offset in 0..<Self.contrailLength {
+      let column = nose - 6 - offset
+      guard column >= 0, column < columnCount else { continue }
+      let fade = 1 - Double(offset) / Double(Self.contrailLength)
+      // 後ろへ行くほど、太く淡く散らします。
+      context.fill(
+        Path(cellRect(column: column, row: row(atColumn: column), width: 1, height: offset < 14 ? 1 : 2)),
+        with: .color(.white.opacity(Self.contrailOpacity * fade))
+      )
+    }
+
+    let fuselage = Path { path in
+      path.addRect(cellRect(column: nose - 4, row: planeRow, width: 9, height: 1))
+      path.addRect(cellRect(column: nose - 4, row: planeRow - 1, width: 2, height: 1))
+      path.addRect(cellRect(column: nose - 4, row: planeRow - 2))
+    }
+    let wing = Path { path in
+      path.addRect(cellRect(column: nose - 1, row: planeRow + 1, width: 2, height: 1))
+      path.addRect(cellRect(column: nose - 2, row: planeRow + 2, width: 2, height: 1))
+    }
+    context.fill(fuselage, with: .color(.white))
+    context.fill(wing, with: .color(Self.gullWingTipColor.opacity(0.75)))
+  }
+
+  /// カモメや飛行機が見える空模様かどうかです。
+  private var isFlyingWeather: Bool {
+    weather.precipitation == .none && !weather.isFoggy && !weather.hasThunder
   }
 
   /// 濡れた路面で光がどれだけ強く映るかです。
@@ -2356,12 +2494,12 @@ struct SkyCanvas: View {
   }
 
   /// 指定したマスの矩形です。
-  private func cellRect(column: Int, row: Int) -> CGRect {
+  private func cellRect(column: Int, row: Int, width: Int = 1, height: Int = 1) -> CGRect {
     CGRect(
       x: CGFloat(column) * Self.cellSize,
       y: CGFloat(row) * Self.cellSize,
-      width: Self.cellSize,
-      height: Self.cellSize
+      width: CGFloat(width) * Self.cellSize,
+      height: CGFloat(height) * Self.cellSize
     )
   }
 
