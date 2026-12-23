@@ -286,6 +286,8 @@ final class NotificationViewModel: ObservableObject {
             isRoutineStorageReadable = true
             if let index = routineNotices.firstIndex(where: { $0.matches(bus, routeName: routeName) }) {
                 routineNotices[index].minutesBefore = minutesBefore
+                // 選び直した便は、見送った日でも鳴らします。
+                routineNotices[index].skippedServiceDay = nil
             } else if canAddRoutine {
                 routineNotices.append(RoutineBusNotice(
                     id: UUID(), routeName: routeName, tripID: bus.tripID, departure: bus.departure,
@@ -298,6 +300,22 @@ final class NotificationViewModel: ObservableObject {
     func removeRoutine(_ notice: RoutineBusNotice, now: Date = AppDate.now()) async {
         await refreshRoutineAlerts(now: now) { [weak self] in
             self?.routineNotices.removeAll { $0.id == notice.id }
+        }.value
+    }
+
+    /// 見送った便がいつもの便なら、その運行日の通知だけを止めます。登録は残します。
+    /// - Parameter departureDate: 見送った便の出発日時です。深夜の便は前日の運行日として扱います。
+    func skipRoutine(
+        routeName: String, departure: String, departureDate: Date, now: Date = AppDate.now()
+    ) async {
+        guard let serviceDay = BusNotificationTimeCalculator.serviceDayStart(for: departureDate),
+              routineNotices.contains(where: { $0.routeName == routeName && $0.departure == departure }) else { return }
+        await refreshRoutineAlerts(now: now) { [weak self] in
+            guard let self else { return }
+            for index in routineNotices.indices
+            where routineNotices[index].routeName == routeName && routineNotices[index].departure == departure {
+                routineNotices[index].skippedServiceDay = serviceDay
+            }
         }.value
     }
 
@@ -345,9 +363,11 @@ final class NotificationViewModel: ObservableObject {
             }
             notice.isMissing = upcoming.isEmpty
             routineNotices[index] = notice
-            // 同じ日の同じ便に個別の通知があれば、そちらだけを鳴らします。
+            // 同じ日の同じ便に個別の通知があれば、そちらだけを鳴らします。見送った日は鳴らしません。
             alerts += upcoming.filter { alert in
-                !scheduledNotifications.contains { $0.busID == alert.busID && $0.isOnServiceDay(alert.serviceDay) }
+                !notice.isSkipped(on: alert.serviceDay) && !scheduledNotifications.contains {
+                    $0.busID == alert.busID && $0.isOnServiceDay(alert.serviceDay)
+                }
             }
         }
         persistRoutines()

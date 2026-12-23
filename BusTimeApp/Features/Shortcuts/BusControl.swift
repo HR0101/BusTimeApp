@@ -202,6 +202,10 @@ enum BusControl {
       return
     }
     await current.end(nil, dismissalPolicy: .immediate)
+    // 個別の通知を取り消すと、いつもの便の通知が戻ります。見送った日に鳴らないよう、先に止めます。
+    await alerts.skipRoutine(
+      routeName: old.routeName, departure: old.busDepartureTime, departureDate: old.departureDate
+    )
     if let oldAlert { alerts.cancelNotification(for: oldAlert) }
   }
 
