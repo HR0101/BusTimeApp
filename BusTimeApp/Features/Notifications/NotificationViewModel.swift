@@ -40,6 +40,9 @@ final class NotificationViewModel: ObservableObject {
     /// 時刻表の変更で通知を動かした・取り消したときに、画面で伝える文です。
     @Published private(set) var timetableChangeMessage: String?
 
+    /// 運休の前日に知らせるかどうかです。希望した人にだけ届けるため、最初はオフです。
+    @Published private(set) var wantsClosureNotice: Bool
+
     /// iOSが保留できる通知の上限です。超えた分は何も知らされずに失われます。
     static let maximumPendingNotifications = 64
     /// この秒数以内に鳴る通知は、照合中に鳴って一覧との差が出ても登録し直しません。
@@ -51,6 +54,7 @@ final class NotificationViewModel: ObservableObject {
     private let defaults: UserDefaults
     private let calendar: Calendar
     private let storageKey = "scheduledBusNotifications"
+    private static let closureNoticeKey = "wantsClosureNotice"
     /// 保存内容を読めなかったときは、OS側の通知を不要と判断して消さないようにします。
     private var isStorageReadable = true
     /// 登録と照合が同時に進むと互いの途中経過を消してしまうため、順番に実行します。
@@ -69,6 +73,7 @@ final class NotificationViewModel: ObservableObject {
         self.center = center
         self.defaults = defaults
         self.calendar = calendar
+        wantsClosureNotice = defaults.bool(forKey: Self.closureNoticeKey)
         loadNotifications()
         refreshPermissionStatus()
     }
@@ -210,10 +215,65 @@ final class NotificationViewModel: ObservableObject {
     /// 登録済みの通知を、最新の時刻表とOSに実際に登録されている通知へ合わせます。
     func synchronize(with snapshots: [String: TimetableSnapshot], now: Date = AppDate.now()) async {
         await enqueue { [weak self] in
-            guard let self, isStorageReadable else { return }
+            guard let self else { return }
+            await updateClosureNotices(snapshots, now: now)
+            guard isStorageReadable else { return }
             let changes = await applyTimetable(snapshots, now: now) + reconcileWithSystem(now: now)
             announce(changes)
         }.value
+    }
+
+    // MARK: - 運休の前日のお知らせ
+
+    /// 通知が許可されていなくても希望は残し、許可されたあとの照合で登録します。
+    func setClosureNoticeEnabled(
+        _ isEnabled: Bool, snapshots: [String: TimetableSnapshot], now: Date = AppDate.now()
+    ) async {
+        wantsClosureNotice = isEnabled
+        defaults.set(isEnabled, forKey: Self.closureNoticeKey)
+        if isEnabled { _ = await resolvePermission() }
+        await enqueue { [weak self] in
+            await self?.updateClosureNotices(snapshots, now: now)
+        }.value
+    }
+
+    /// 登録済みの前日のお知らせを、最新の運休日に合わせます。
+    private func updateClosureNotices(_ snapshots: [String: TimetableSnapshot], now: Date) async {
+        // 時刻表をまだ読めていないときは、登録済みのお知らせを消しません。
+        guard !wantsClosureNotice || !snapshots.isEmpty else { return }
+        let notices = wantsClosureNotice
+            ? ClosurePeriodNotice.upcoming(in: snapshots, now: now).filter { ($0.notificationDate ?? now) > now }
+            : []
+        var pending = await center.pendingIdentifiers()
+        let wanted = Set(notices.map(\.notificationIdentifier))
+        let outdated = pending.filter { $0.hasPrefix(ClosurePeriodNotice.notificationPrefix) && !wanted.contains($0) }
+        if !outdated.isEmpty {
+            center.removePendingNotificationRequests(withIdentifiers: Array(outdated))
+            pending.subtract(outdated)
+        }
+        guard !notices.isEmpty,
+              Self.permissionStatus(from: await center.authorizationStatus()).isAuthorized else { return }
+        for notice in notices {
+            // 同じ運休の期間や表示言語が変わったときは、同じIDで上書きします。
+            let id = notice.notificationIdentifier
+            guard pending.contains(id) || pending.count < Self.maximumPendingNotifications,
+                  let date = notice.notificationDate else { continue }
+            let content = UNMutableNotificationContent()
+            content.title = L10n.Holiday.noticeTitle
+            content.body = notice.message
+            content.sound = .default
+            var components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+            components.timeZone = calendar.timeZone
+            let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
+            do {
+                try await center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger))
+                pending.insert(id)
+            } catch {
+                AppLogger.notifications.error(
+                    "Closure notice registration failed: \(error.localizedDescription, privacy: .public)"
+                )
+            }
+        }
     }
 
     func clearTimetableChangeMessage() {

@@ -16,7 +16,8 @@ enum AppTestSupport {
             "weatherCache.v1",
             "appearancePreference",
             "skyCardOpacity",
-            "prefersLiveActivity"
+            "prefersLiveActivity",
+            "wantsClosureNotice"
         ].forEach { defaults.removeObject(forKey: $0) }
 #endif
     }

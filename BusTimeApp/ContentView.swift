@@ -211,7 +211,9 @@ struct ContentView: View {
         )) {
           SettingsView(
             viewModel: settingsViewModel,
-            weatherViewModel: weatherViewModel
+            weatherViewModel: weatherViewModel,
+            notificationViewModel: notificationViewModel,
+            timetableSnapshots: viewModel.timetableSnapshots
           )
             .environment(\.sky, palette)
             .environment(\.skyWeather, weatherViewModel.weather)
@@ -441,6 +443,12 @@ struct ContentView: View {
             .onChange(of: AppCalendar.japan.startOfDay(for: now)) { _, today in
               if let day = homeSearch.day, day < today { homeSearch = HomeTripSearch() }
             }
+          if let closure = ClosurePeriodNotice.startingTomorrow(in: viewModel.timetableSnapshots, now: now) {
+            SkyNoticeRow(message: closure.message, systemImage: "calendar.badge.exclamationmark", isWarning: true)
+              .skyCaptionSurface(palette)
+              .accessibilityElement(children: .combine)
+              .accessibilityIdentifier("closure-notice")
+          }
           departuresSection(at: now)
         }
         TimetableSyncBanner(viewModel: viewModel)

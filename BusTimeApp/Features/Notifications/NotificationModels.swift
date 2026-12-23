@@ -262,6 +262,85 @@ extension ScheduledBusNotification {
     }
 }
 
+/// 平日を含む連続した運休です。毎週の土日だけの運休は含めません。
+struct ClosurePeriodNotice: Equatable {
+    /// 運休が始まる日と終わる日の、日本時間の午前0時です。
+    let firstDay: Date
+    let lastDay: Date
+
+    static let notificationPrefix = "closure_notice_"
+    /// 前日の何時に知らせるかです。
+    private static let notificationHour = 21
+    /// 何日先に始まる運休まで、前もって通知を登録するかです。
+    private static let searchDays = 60
+    /// 1回の運休として数える最長の日数です。
+    private static let maximumLength = 31
+
+    var notificationIdentifier: String {
+        Self.notificationPrefix + firstDay.formatted(
+            Date.ISO8601FormatStyle(timeZone: AppCalendar.timeZone).year().month().day()
+        )
+    }
+
+    var notificationDate: Date? {
+        let calendar = AppCalendar.japan
+        return calendar.date(byAdding: .day, value: -1, to: firstDay).flatMap {
+            calendar.date(bySettingHour: Self.notificationHour, minute: 0, second: 0, of: $0)
+        }
+    }
+
+    var message: String {
+        firstDay == lastDay
+            ? L10n.Holiday.tomorrowClosed(Self.dayText(firstDay))
+            : L10n.Holiday.tomorrowClosedUntil(Self.dayText(firstDay), Self.dayText(lastDay))
+    }
+
+    /// 明日から始まる運休です。
+    static func startingTomorrow(
+        in snapshots: [String: TimetableSnapshot], now: Date
+    ) -> ClosurePeriodNotice? {
+        starting(daysAfter: 1, now: now, in: snapshots)
+    }
+
+    /// 前日の通知を登録する対象の、これから始まる運休です。
+    static func upcoming(in snapshots: [String: TimetableSnapshot], now: Date) -> [ClosurePeriodNotice] {
+        guard !snapshots.isEmpty else { return [] }
+        return (1...searchDays).compactMap { starting(daysAfter: $0, now: now, in: snapshots) }
+    }
+
+    private static func starting(
+        daysAfter offset: Int, now: Date, in snapshots: [String: TimetableSnapshot]
+    ) -> ClosurePeriodNotice? {
+        let calendar = AppCalendar.japan
+        let today = calendar.startOfDay(for: now)
+        guard let firstDay = calendar.date(byAdding: .day, value: offset, to: today),
+              let previousDay = calendar.date(byAdding: .day, value: -1, to: firstDay),
+              isClosed(firstDay, in: snapshots), !isClosed(previousDay, in: snapshots) else { return nil }
+        var lastDay = firstDay
+        var includesWeekday = !calendar.isDateInWeekend(firstDay)
+        for length in 1..<maximumLength {
+            guard let day = calendar.date(byAdding: .day, value: length, to: firstDay),
+                  isClosed(day, in: snapshots) else { break }
+            lastDay = day
+            includesWeekday = includesWeekday || !calendar.isDateInWeekend(day)
+        }
+        return includesWeekday ? ClosurePeriodNotice(firstDay: firstDay, lastDay: lastDay) : nil
+    }
+
+    /// 一部の経路だけの運休を全体の運休と案内しないよう、全経路が運休の日だけを数えます。
+    private static func isClosed(_ day: Date, in snapshots: [String: TimetableSnapshot]) -> Bool {
+        !snapshots.isEmpty && snapshots.values.allSatisfy { $0.schedule(on: day)?.isSuspended == true }
+    }
+
+    private static func dayText(_ day: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = .current
+        formatter.calendar = AppCalendar.japan
+        formatter.timeZone = AppCalendar.timeZone
+        formatter.setLocalizedDateFormatFromTemplate("MMMdE")
+        return formatter.string(from: day)
+    }
+}
 
 extension Bus {
     func activityReminderLead(at now: Date) -> Int? {

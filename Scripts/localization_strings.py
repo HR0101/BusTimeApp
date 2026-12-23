@@ -223,6 +223,9 @@ ENTRIES = [
     ('holiday.publicHoliday', '祝日', 'a public holiday', '节假日', []),
     ('holiday.message', '本日は%@のため運休です。', 'There is no service today (%@).', '今日因%@停运。', ['String']),
     ('holiday.serviceDayNotice', '本日は%@のため運休です。以下は平日ダイヤの時刻です。', 'There is no service today (%@). The times below are from the weekday timetable.', '今日因%@停运。以下为工作日时刻表。', ['String']),
+    ('holiday.noticeTitle', '明日はシャトルバスが運休です', 'No shuttle service tomorrow', '明天班车停运', []),
+    ('holiday.tomorrowClosed', '明日%@は運休です', 'No service tomorrow, %@', '明天%@停运', ['String']),
+    ('holiday.tomorrowClosedUntil', '明日%1$@から%2$@まで運休です', 'No service from tomorrow, %1$@, through %2$@', '明天%1$@起至%2$@停运', ['String', 'String']),
 
     # ---- 通知 ----
     ('notify.unavailableSuspended', '運休日のため通知は設定できません。平日になると設定できます', 'No service today, so alerts cannot be set. You can set them on a weekday.', '今日停运，无法设置提醒。工作日可以设置。', []),
@@ -389,6 +392,8 @@ ENTRIES = [
     ('settings.notificationsSection', 'バスのお知らせ', 'Bus alerts', '巴士提醒', []),
     ('settings.liveActivityToggle', 'Live Activityを使う', 'Use Live Activities', '使用实时活动', []),
     ('settings.liveActivityDescription', '通常の通知と一緒に、ロック画面やDynamic Islandへ残り時間を表示します。', 'Shows the time remaining on the Lock Screen and Dynamic Island alongside the standard alert.', '在普通提醒之外，于锁定屏幕和灵动岛上显示剩余时间。', []),
+    ('settings.closureNoticeToggle', '運休の前日に知らせる', 'Alert me the day before a closure', '停运前一天提醒', []),
+    ('settings.closureNoticeDescription', '祝日や年末年始など、平日の運休が始まる前日の21時に1回お知らせします。毎週の土日は対象外です。', 'Sends one alert at 9 PM Japan time the day before a weekday closure, such as a public holiday or the New Year break. Regular weekends are not included.', '在节假日、年末年初等工作日停运开始的前一天21点（日本时间）提醒一次。不包括每周的周末。', []),
     ('settings.liveActivityAvailable', '対応端末では最初からオンです。ここでいつでも変更できます。', 'On supported devices this is on by default. You can change it here at any time.', '在支持的设备上默认开启。可随时在此更改。', []),
 
     # ---- チュートリアル ----

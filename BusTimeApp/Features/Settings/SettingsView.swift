@@ -6,6 +6,8 @@ struct SettingsView: View {
   @Environment(\.skyWeather) private var skyWeather
   @ObservedObject var viewModel: SettingsViewModel
   @ObservedObject var weatherViewModel: WeatherViewModel
+  @ObservedObject var notificationViewModel: NotificationViewModel
+  let timetableSnapshots: [String: TimetableSnapshot]
   @State private var isShowingInquiry = false
 
   var body: some View {
@@ -267,8 +269,48 @@ struct SettingsView: View {
           isWarning: true
         )
       }
+
+      closureNoticeToggle
     }
     .frame(maxWidth: .infinity, alignment: .leading)
     .skyCard()
+  }
+
+  @ViewBuilder
+  private var closureNoticeToggle: some View {
+    Toggle(
+      isOn: Binding(
+        get: { notificationViewModel.wantsClosureNotice },
+        set: { isEnabled in
+          Task {
+            await notificationViewModel.setClosureNoticeEnabled(isEnabled, snapshots: timetableSnapshots)
+          }
+        }
+      )
+    ) {
+      VStack(alignment: .leading, spacing: 4) {
+        Text(L10n.Settings.closureNoticeToggle)
+          .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
+          .foregroundStyle(sky.ink)
+        Text(L10n.Settings.closureNoticeDescription)
+          .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
+          .foregroundStyle(sky.inkSecondary)
+          .fixedSize(horizontal: false, vertical: true)
+      }
+    }
+    .tint(sky.accent)
+    .accessibilityIdentifier("closure-notice-toggle")
+
+    if notificationViewModel.wantsClosureNotice, notificationViewModel.permissionStatus == .denied {
+      SkyNoticeRow(
+        message: L10n.Permission.denied,
+        systemImage: "exclamationmark.circle.fill",
+        isWarning: true
+      )
+      Button(L10n.LiveActivity.openSettings, action: notificationViewModel.openNotificationSettings)
+        .font(.subheadline.weight(.semibold))
+        .foregroundStyle(sky.accentReadable)
+        .frame(minHeight: SkyMetrics.minimumTapSize)
+    }
   }
 }
