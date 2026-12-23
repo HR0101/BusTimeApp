@@ -3338,6 +3338,112 @@ struct NotificationSynchronizationTests {
         #expect(center.requests.isEmpty)
     }
 
+    // MARK: いつもの便
+
+    /// 2026年12月24日（木）の正午です。年末年始の運休をはさんで確かめます。
+    private var beforeNewYear: Date { day(2026, 12, 24, hour: 12) }
+
+    private func closedNewYear(_ trips: [RemoteTrip]) -> [String: TimetableSnapshot] {
+        let base = newYearClosure()["mansion-station"]!
+        return ["mansion-station": TimetableSnapshot(
+            schemaVersion: 1, routeId: base.routeId, version: 1, updatedAt: base.updatedAt,
+            schedules: base.schedules, buses: trips
+        )]
+    }
+
+    private func routineDays(_ viewModel: NotificationViewModel, _ count: Int) -> [String] {
+        viewModel.routineAlerts.prefix(count).map { String($0.identifier.suffix(10)) }
+    }
+
+    @Test func routineAlertsSkipHolidaysAndClosures() async throws {
+        let viewModel = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { [:] })
+        let snapshots = closedNewYear([trip("a", "8:00", "8:08")])
+        await viewModel.synchronize(with: snapshots, now: beforeNewYear)
+        let bus = snapshots["mansion-station"]!.timetable(on: day(2026, 12, 25))[0]
+        let route = BusRoute.mansionToStation.rawValue
+        await viewModel.setRoutine(for: bus, routeName: route, minutesBefore: 10, now: beforeNewYear)
+
+        // 土日、12月30日からの運休、1月11日の成人の日を飛ばします。
+        #expect(routineDays(viewModel, 8) == [
+            "2026-12-25", "2026-12-28", "2026-12-29", "2027-01-04",
+            "2027-01-05", "2027-01-06", "2027-01-07", "2027-01-08"
+        ])
+        #expect(!viewModel.routineAlerts.contains { $0.identifier.hasSuffix("2027-01-11") })
+        let first = try #require(viewModel.routineAlerts.first)
+        #expect(first.notificationDate == calendar.date(byAdding: .minute, value: -10, to: day(2026, 12, 25, hour: 8)))
+        #expect(Set(center.requests.keys) == Set(viewModel.routineAlerts.map(\.identifier)))
+        // 途切れることは、登録した最後の1件でだけ伝えます。
+        let reminders = viewModel.routineAlerts.filter {
+            center.requests[$0.identifier]?.content.body.contains(L10n.Routine.lastAlert) == true
+        }
+        #expect(reminders == [try #require(viewModel.routineAlerts.last)])
+
+        // 選び直すと時刻だけが変わり、保存した登録は次の起動でも残ります。
+        await viewModel.setRoutine(for: bus, routeName: route, minutesBefore: 5, now: beforeNewYear)
+        #expect(viewModel.routineNotices.map(\.minutesBefore) == [5])
+        #expect(NotificationViewModel(center: center, defaults: defaults).routineNotices == viewModel.routineNotices)
+
+        await viewModel.removeRoutine(viewModel.routineNotices[0], now: beforeNewYear)
+        #expect(center.requests.isEmpty)
+    }
+
+    @Test func routineFollowsItsTripAndReportsWhenItDisappears() async throws {
+        let viewModel = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { [:] })
+        let original = snapshots([trip("a", "8:00", "8:08")])
+        let now = date(6, 0)
+        await viewModel.synchronize(with: original, now: now)
+        let bus = original["mansion-station"]!.timetable(on: serviceDay)[0]
+        await viewModel.setRoutine(
+            for: bus, routeName: BusRoute.mansionToStation.rawValue, minutesBefore: 10, now: now
+        )
+        let identifiers = Set(center.requests.keys)
+
+        // 時刻が変わっても、日付ごとに1件のままです。
+        let updated = snapshots([trip("b", "8:02", "8:10"), trip("a", "8:05", "8:13")])
+        await viewModel.synchronize(with: updated, now: now)
+        #expect(viewModel.routineAlerts.first?.notificationDate == date(7, 55))
+        #expect(Set(center.requests.keys) == identifiers)
+        #expect(viewModel.timetableChangeMessage?.contains("8:05") == true)
+
+        // 時刻表を読めないあいだは残します。
+        viewModel.clearTimetableChangeMessage()
+        await viewModel.synchronize(with: [:], now: now)
+        #expect(Set(center.requests.keys) == identifiers)
+
+        // 近い時刻の便があっても移さず、止めたことを一度だけ伝えます。
+        let removed = snapshots([trip("b", "8:02", "8:10")])
+        await viewModel.synchronize(with: removed, now: now)
+        #expect(center.requests.isEmpty)
+        #expect(viewModel.routineNotices.map(\.isMissing) == [true])
+        #expect(viewModel.timetableChangeMessage != nil)
+        viewModel.clearTimetableChangeMessage()
+        await viewModel.synchronize(with: removed, now: now)
+        #expect(viewModel.timetableChangeMessage == nil)
+    }
+
+    @Test func oneOffAlertReplacesTheRoutineOnThatDayOnly() async throws {
+        let viewModel = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { [:] })
+        let original = snapshots([trip("a", "8:00", "8:08")])
+        let now = date(6, 0)
+        await viewModel.synchronize(with: original, now: now)
+        let bus = original["mansion-station"]!.timetable(on: serviceDay)[0]
+        await viewModel.setRoutine(
+            for: bus, routeName: BusRoute.mansionToStation.rawValue, minutesBefore: 5, now: now
+        )
+        #expect(viewModel.routineAlerts.count == NotificationViewModel.maximumRoutineAlerts)
+        #expect(routineDays(viewModel, 2) == ["2027-06-16", "2027-06-17"])
+
+        let oneOff = try await schedule(viewModel, from: original).get()
+        await viewModel.synchronize(with: original, now: now)
+        #expect(routineDays(viewModel, 1) == ["2027-06-17"])
+        #expect(center.requests[oneOff.id] != nil)
+        #expect(viewModel.hasAlert(for: bus))
+
+        viewModel.cancelNotification(for: oneOff)
+        await viewModel.synchronize(with: original, now: now)
+        #expect(routineDays(viewModel, 1) == ["2027-06-16"])
+    }
+
     @Test func fullNotificationCenterIsReported() async throws {
         let original = snapshots([trip("a", "8:00", "8:08")])
         let viewModel = NotificationViewModel(center: center, defaults: defaults)
