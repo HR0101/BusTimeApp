@@ -62,13 +62,14 @@
 		<dict>
 			<!--
 				表示言語・カードの濃さ・通知の設定などを端末に保存するために
-				UserDefaults を使います。読み書きするのは自アプリの設定だけです。
+				UserDefaults を使います。経路設定は App Group でウィジェットと共有します。
 			-->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>

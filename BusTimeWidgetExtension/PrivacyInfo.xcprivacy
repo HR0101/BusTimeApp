@@ -18,13 +18,14 @@
 		<dict>
 			<!--
 				アプリで選んだ行き先や経路を読むために UserDefaults を使います。
-				読み書きするのは自分たちのApp Groupの中だけです。
+				App Group が使えない場合はウィジェット自身の設定を使います。
 			-->
 			<key>NSPrivacyAccessedAPIType</key>
 			<string>NSPrivacyAccessedAPICategoryUserDefaults</string>
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+				<string>1C8F.1</string>
 			</array>
 		</dict>
 	</array>
