@@ -1279,6 +1279,18 @@ class HomeViewModel: ObservableObject {
     
     // MARK: - Live Activity 関連のメソッド
 
+    /// 表示中のLive Activityの便です。コントロールセンターやショートカットから始めた分も含みます。
+    var trackedTripDescription: String? {
+        trackedBusId == nil ? nil : currentActivity?.attributes.tripDescription
+    }
+
+    /// 画面を開いたまま、コントロールセンターなどアプリの外の操作で始まった表示も追跡します。
+    func watchLiveActivities() async {
+        for await _ in Activity<BusActivityAttributes>.activityUpdates {
+            restoreLiveActivity()
+        }
+    }
+
     var isLiveActivityActive: Bool {
         trackedBusId != nil
     }

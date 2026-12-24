@@ -136,6 +136,7 @@ struct ContentView: View {
           await weatherViewModel.refreshIfNeeded()
         }
         .task { await viewModel.watchTimetableConnectivity() }
+        .task { await viewModel.watchLiveActivities() }
         .onChange(of: homeSearch) { _, search in search.persist(at: AppDate.now()) }
         .onOpenURL { url in
           // ウィジェットのタップで開かれたときは、その経路に合わせます。
@@ -170,7 +171,9 @@ struct ContentView: View {
           handlePendingShortcutRequest()
         }
         // 説明画面などを閉じて通常のホームへ戻ったら、預かっていた依頼を実行します。
-        .onChange(of: coordinator.state) { _, _ in
+        .onChange(of: coordinator.state) { _, state in
+          // アプリの外で始めた・止めた表示も、通知の管理画面に正しく出します。
+          if state == .notifications { viewModel.restoreLiveActivity() }
           handlePendingShortcutRequest()
         }
         // 経路・検索方法・時刻のいずれを変えても、その場で結果へ反映します。
@@ -233,7 +236,7 @@ struct ContentView: View {
         )) {
           NotificationManagementView(
             viewModel: notificationViewModel,
-            liveActivityBusID: viewModel.trackedBusId,
+            liveActivityTrip: viewModel.trackedTripDescription,
             onEndLiveActivity: viewModel.endLiveActivity
           )
           .environment(\.sky, palette)

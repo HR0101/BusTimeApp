@@ -2,7 +2,7 @@ import SwiftUI
 
 struct NotificationManagementView: View {
   @ObservedObject var viewModel: NotificationViewModel
-  let liveActivityBusID: String?
+  let liveActivityTrip: String?
   let onEndLiveActivity: () -> Void
 
   @Environment(\.dismiss) private var dismiss
@@ -72,7 +72,13 @@ struct NotificationManagementView: View {
     VStack(alignment: .leading, spacing: 12) {
       SkySectionLabel(text: "Live Activity")
 
-      if liveActivityBusID != nil {
+      if let liveActivityTrip {
+        // 通知が鳴ったあとは下の一覧から消えるため、どの便の表示かをここでも示します。
+        Text(liveActivityTrip)
+          .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
+          .foregroundStyle(sky.ink)
+          .fixedSize(horizontal: false, vertical: true)
+
         Text(L10n.Manage.liveActivityShowing)
           .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
           .foregroundStyle(sky.inkSecondary)
