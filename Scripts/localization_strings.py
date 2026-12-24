@@ -344,6 +344,7 @@ ENTRIES = [
     ('routine.section', 'いつもの便', 'Regular bus', '常坐班次', []),
     ('routine.description', 'この便が走る平日に、毎回お知らせします。土日・祝日・運休日は鳴りません。', 'Alerts you every weekday this bus runs. No alerts on weekends, holidays or days without service.', '在该班次运行的工作日每次提醒。周末、节假日和停运日不提醒。', []),
     ('routine.register', 'いつもの便に登録', 'Set as regular bus', '设为常坐班次', []),
+    ('routine.requested', '希望：%lld分前', 'Requested: %lld min before', '希望提前%lld分钟', ['Int']),
     ('routine.current', '登録済み：%lld分前', 'On: %lld min before', '已设置：提前%lld分钟', ['Int']),
     ('routine.rowTiming', '平日の%lld分前', '%lld min before on weekdays', '工作日提前%lld分钟', ['Int']),
     ('routine.next', '次回のお知らせ：%@', 'Next alert: %@', '下次提醒：%@', ['String']),

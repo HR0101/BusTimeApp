@@ -4989,6 +4989,29 @@
         }
       }
     },
+    "routine.requested": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requested: %lld min before"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希望：%lld分前"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希望提前%lld分钟"
+          }
+        }
+      }
+    },
     "routine.rolling": {
       "extractionState": "manual",
       "localizations": {

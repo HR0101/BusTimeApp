@@ -273,7 +273,7 @@ struct NotificationOptionsView: View {
         Button {
           onSetRoutine(minutes)
         } label: {
-          if routine?.minutesBefore == minutes {
+          if !routineUpdateFailed && routine?.minutesBefore == minutes {
             Label(L10n.Options.minutesBefore(minutes), systemImage: "checkmark")
           } else {
             Text(L10n.Options.minutesBefore(minutes))
@@ -286,8 +286,10 @@ struct NotificationOptionsView: View {
       }
     } label: {
       Label(
-        routine.map { L10n.Routine.current($0.minutesBefore) } ?? L10n.Routine.register,
-        systemImage: routine == nil ? "repeat" : "checkmark.circle.fill"
+        routine.map {
+          routineUpdateFailed ? L10n.Routine.requested($0.minutesBefore) : L10n.Routine.current($0.minutesBefore)
+        } ?? L10n.Routine.register,
+        systemImage: routineUpdateFailed ? "exclamationmark.triangle" : (routine == nil ? "repeat" : "checkmark.circle.fill")
       )
       .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
       .foregroundStyle(routine == nil ? sky.ink : sky.accentReadable)
