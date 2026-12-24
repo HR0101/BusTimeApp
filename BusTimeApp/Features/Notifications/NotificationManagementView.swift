@@ -123,7 +123,8 @@ struct NotificationManagementView: View {
           .fixedSize(horizontal: false, vertical: true)
         RoutineStatusText(
           notice: notice,
-          nextDate: viewModel.nextRoutineAlert(for: notice)?.notificationDate
+          nextDate: viewModel.nextRoutineAlert(for: notice)?.notificationDate,
+          updateFailed: viewModel.unconfirmedRoutineIDs.contains(notice.id)
         )
       }
       .frame(maxWidth: .infinity, alignment: .leading)

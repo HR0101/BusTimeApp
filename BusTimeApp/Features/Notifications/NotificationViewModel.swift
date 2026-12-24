@@ -9,6 +9,7 @@ protocol BusNotificationCenter: AnyObject, Sendable {
     func authorizationStatus() async -> UNAuthorizationStatus
     func requestAuthorization() async throws -> Bool
     func pendingIdentifiers() async -> Set<String>
+    func pendingCalendarDates() async -> [String: Date]
     func add(_ request: UNNotificationRequest) async throws
     func removePendingNotificationRequests(withIdentifiers identifiers: [String])
 }
@@ -22,6 +23,19 @@ extension UNUserNotificationCenter: BusNotificationCenter {
 
     func requestAuthorization() async throws -> Bool {
         try await requestAuthorization(options: [.alert, .sound, .badge])
+    }
+
+    func pendingCalendarDates() async -> [String: Date] {
+        await withCheckedContinuation { continuation in
+            getPendingNotificationRequests { requests in
+                var dates: [String: Date] = [:]
+                for request in requests {
+                    let trigger = request.trigger as? UNCalendarNotificationTrigger
+                    dates[request.identifier] = trigger?.nextTriggerDate()
+                }
+                continuation.resume(returning: dates)
+            }
+        }
     }
 
     func pendingIdentifiers() async -> Set<String> {
@@ -47,6 +61,9 @@ final class NotificationViewModel: ObservableObject {
     @Published private(set) var routineNotices: [RoutineBusNotice] = []
     /// いつもの便のうち、実際に登録できている通知です。日付の早い順です。
     @Published private(set) var routineAlerts: [RoutineAlert] = []
+
+    /// 希望した時刻と実際の予約が一致しなかった便です。
+    @Published private(set) var unconfirmedRoutineIDs: Set<UUID> = []
 
     /// iOSが保留できる通知の上限です。超えた分は何も知らされずに失われます。
     static let maximumPendingNotifications = 64
@@ -381,7 +398,6 @@ final class NotificationViewModel: ObservableObject {
 
         alerts.sort { $0.notificationDate < $1.notificationDate }
         alerts = Array(alerts.prefix(Self.maximumRoutineAlerts))
-        routineAlerts = isAuthorized ? alerts : []
         let wanted = Set(alerts.map(\.identifier))
         let outdated = pending.filter { id in
             id.hasPrefix(RoutineBusNotice.notificationPrefix) && !wanted.contains(id)
@@ -393,15 +409,45 @@ final class NotificationViewModel: ObservableObject {
         }
 
         let earliest = now.addingTimeInterval(Self.imminentAlertMargin)
+        var registered: [RoutineAlert] = []
+        var uncertain: [RoutineAlert] = []
         for (index, alert) in alerts.enumerated() where isAuthorized {
-            // まもなく鳴る通知を登録し直すと、鳴る時刻を逃すことがあります。
-            if pending.contains(alert.identifier), alert.notificationDate <= earliest { continue }
-            guard pending.contains(alert.identifier) || pending.count < Self.maximumPendingNotifications else { continue }
+            let exists = pending.contains(alert.identifier)
+            // 直前の予約は上書きせず、OSに残っている時刻を確認します。
+            if exists && alert.notificationDate <= earliest {
+                uncertain.append(alert)
+                continue
+            }
+            guard exists || pending.count < Self.maximumPendingNotifications else {
+                uncertain.append(alert)
+                continue
+            }
             let isLast = !alerts[(index + 1)...].contains { $0.noticeID == alert.noticeID }
-            if await add(alert, isLast: isLast) { pending.insert(alert.identifier) }
+            if await add(alert, isLast: isLast) {
+                pending.insert(alert.identifier)
+                registered.append(alert)
+            } else {
+                uncertain.append(alert)
+            }
         }
-        // 件数の上限などで登録できなかった分は、鳴る予定として見せません。
-        let registered = alerts.filter { isAuthorized && pending.contains($0.identifier) }
+        // 同じIDでの更新に失敗しても、変更前の予約が残っていることがあります。
+        var unconfirmed: Set<UUID> = []
+        if !uncertain.isEmpty {
+            let dates = await center.pendingCalendarDates()
+            for var alert in uncertain {
+                guard let actual = dates[alert.identifier], actual > now else {
+                    unconfirmed.insert(alert.noticeID)
+                    continue
+                }
+                if actual != alert.notificationDate {
+                    unconfirmed.insert(alert.noticeID)
+                    alert.notificationDate = actual
+                }
+                registered.append(alert)
+            }
+            registered.sort { $0.notificationDate < $1.notificationDate }
+        }
+        if unconfirmed != unconfirmedRoutineIDs { unconfirmedRoutineIDs = unconfirmed }
         if registered != routineAlerts { routineAlerts = registered }
         return changes
     }

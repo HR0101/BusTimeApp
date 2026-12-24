@@ -6,6 +6,7 @@ struct NotificationOptionsView: View {
   let tripReport: TimetableTripReport?
   let scheduledNotification: ScheduledBusNotification?
   let routine: RoutineBusNotice?
+  let routineUpdateFailed: Bool
   let nextRoutineDate: Date?
   let canAddRoutine: Bool
   let permissionStatus: BusNotificationPermission
@@ -253,7 +254,7 @@ struct NotificationOptionsView: View {
         .fixedSize(horizontal: false, vertical: true)
 
       if let routine {
-        RoutineStatusText(notice: routine, nextDate: nextRoutineDate)
+        RoutineStatusText(notice: routine, nextDate: nextRoutineDate, updateFailed: routineUpdateFailed)
       }
 
       if routine != nil || canAddRoutine {
@@ -388,6 +389,7 @@ struct RoutineStatusText: View {
 
   let notice: RoutineBusNotice
   let nextDate: Date?
+  let updateFailed: Bool
 
   var body: some View {
     if notice.isMissing {
@@ -397,6 +399,7 @@ struct RoutineStatusText: View {
         Text(L10n.Routine.next(BusNotificationTimeCalculator.displayString(nextDate)))
           .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium)
           .foregroundStyle(sky.accentReadable)
+        if updateFailed { warning(L10n.Routine.updateFailed) }
         Text(L10n.Routine.rolling)
           .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
           .foregroundStyle(sky.inkSecondary)

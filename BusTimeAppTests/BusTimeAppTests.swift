@@ -3273,6 +3273,12 @@ private final class FakeNotificationCenter: BusNotificationCenter {
     func authorizationStatus() async -> UNAuthorizationStatus { status }
     func requestAuthorization() async throws -> Bool { status == .authorized }
     func pendingIdentifiers() async -> Set<String> { Set(requests.keys) }
+    func pendingCalendarDates() async -> [String: Date] {
+        requests.compactMapValues { request in
+            guard let trigger = request.trigger as? UNCalendarNotificationTrigger else { return nil }
+            return AppCalendar.japan.date(from: trigger.dateComponents)
+        }
+    }
     func add(_ request: UNNotificationRequest) async throws {
         if failsToAdd { throw URLError(.unknown) }
         requests[request.identifier] = request
@@ -3565,6 +3571,28 @@ struct NotificationSynchronizationTests {
         viewModel.clearTimetableChangeMessage()
         await viewModel.synchronize(with: removed, now: now)
         #expect(viewModel.timetableChangeMessage == nil)
+    }
+
+    @Test func failedRoutineChangeReportsActualTimeUntilRetry() async throws {
+        let original = snapshots([trip("a", "8:00", "8:08")])
+        let model = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { original })
+        let bus = original["mansion-station"]!.timetable(on: serviceDay)[0]
+        let route = BusRoute.mansionToStation.rawValue
+        let now = date(6, 0)
+        await model.setRoutine(for: bus, routeName: route, minutesBefore: 5, now: now)
+        let first = try #require(model.routineAlerts.first)
+        center.failsToAdd = true
+        await model.setRoutine(for: bus, routeName: route, minutesBefore: 10, now: now)
+        #expect(model.routineAlerts.first?.notificationDate == date(7, 55))
+        #expect(model.unconfirmedRoutineIDs == [first.noticeID])
+        center.requests[first.identifier] = nil
+        await model.synchronize(with: original, now: now)
+        #expect(routineDays(model, 1) == ["2027-06-17"])
+
+        center.failsToAdd = false
+        await model.synchronize(with: original, now: now)
+        #expect(model.routineAlerts.first?.notificationDate == date(7, 50))
+        #expect(model.unconfirmedRoutineIDs.isEmpty)
     }
 
     @Test func oneOffAlertReplacesTheRoutineOnThatDayOnly() async throws {

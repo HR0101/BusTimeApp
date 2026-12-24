@@ -351,6 +351,7 @@ ENTRIES = [
     ('routine.missing', 'この便が時刻表に見つかりません。登録を解除して、別の便を選び直してください。', 'This bus is no longer in the timetable. Remove it and choose another one.', '时刻表中找不到该班次。请取消后重新选择其他班次。', []),
     ('routine.notRegistered', '通知をまだ登録できていません。通知の許可と、設定済みの通知の数を確認してください。', 'The alert has not been set yet. Check the notification permission and how many alerts are already set.', '尚未设置提醒。请检查通知权限和已设置的提醒数量。', []),
     ('routine.limit', 'いつもの便は%lld件まで登録できます。追加するには、「設定した通知」で不要な便を解除してください。', 'You can set up to %lld regular buses. To add another, remove one in Scheduled alerts.', '最多可设置%lld个常坐班次。如需添加，请在“已设置的提醒”中取消不需要的班次。', ['Int']),
+    ('routine.updateFailed', '一部の通知に設定を反映できませんでした。次回の通知時刻をご確認ください。', 'Some alerts could not be updated. Check the next alert time.', '部分提醒未能更新。请确认下次提醒时间。', []),
     ('routine.rolling', '先の日付の通知は、アプリを開いたときに追加します。', 'Alerts for later dates are added when you open the app.', '之后日期的提醒会在打开App时添加。', []),
     ('routine.lastAlert', '続けて受け取るには、アプリを一度開いてください。', 'Open the app once to keep receiving these alerts.', '如需继续接收提醒，请打开一次App。', []),
     ('routine.stopped', '%@：時刻表に便が見つからないため、いつもの便のお知らせを止めました', '%@: no longer in the timetable, so its regular alerts have stopped', '%@：时刻表中找不到该班次，已停止常坐班次提醒', ['String']),

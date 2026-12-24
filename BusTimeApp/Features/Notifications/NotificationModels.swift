@@ -347,7 +347,7 @@ struct RoutineAlert: Equatable {
     let busDescription: String
     let minutesBefore: Int
     let serviceDay: Date
-    let notificationDate: Date
+    var notificationDate: Date
 
     init(notice: RoutineBusNotice, bus: Bus, serviceDay: Date, notificationDate: Date) {
         noticeID = notice.id

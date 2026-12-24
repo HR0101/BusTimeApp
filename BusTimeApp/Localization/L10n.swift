@@ -679,6 +679,8 @@ public enum L10n {
     public static func limit(_ arg0: Int) -> String {
       String.localizedStringWithFormat(String(localized: "routine.limit"), arg0)
     }
+    /// 一部の通知に設定を反映できませんでした。次回の通知時刻をご確認ください。
+    public static var updateFailed: String { String(localized: "routine.updateFailed") }
     /// 先の日付の通知は、アプリを開いたときに追加します。
     public static var rolling: String { String(localized: "routine.rolling") }
     /// 続けて受け取るには、アプリを一度開いてください。

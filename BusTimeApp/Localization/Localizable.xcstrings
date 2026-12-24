@@ -5081,6 +5081,29 @@
         }
       }
     },
+    "routine.updateFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some alerts could not be updated. Check the next alert time."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部の通知に設定を反映できませんでした。次回の通知時刻をご確認ください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分提醒未能更新。请确认下次提醒时间。"
+          }
+        }
+      }
+    },
     "scheduleError.limitReached": {
       "extractionState": "manual",
       "localizations": {
