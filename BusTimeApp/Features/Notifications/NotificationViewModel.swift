@@ -398,6 +398,8 @@ final class NotificationViewModel: ObservableObject {
 
         alerts.sort { $0.notificationDate < $1.notificationDate }
         alerts = Array(alerts.prefix(Self.maximumRoutineAlerts))
+        // 登録を待つあいだに古い時刻や未登録の警告を見せないよう、先に予定を反映し、最後に実際の予約へ直します。
+        routineAlerts = isAuthorized ? alerts : []
         let wanted = Set(alerts.map(\.identifier))
         let outdated = pending.filter { id in
             id.hasPrefix(RoutineBusNotice.notificationPrefix) && !wanted.contains(id)
