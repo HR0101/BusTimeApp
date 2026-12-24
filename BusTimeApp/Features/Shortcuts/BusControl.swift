@@ -54,11 +54,13 @@ enum BusControl {
     for activity in Live.ongoing {
       await activity.endIfDeparted(at: now)
     }
-    if let active = Live.ongoing.first(where: { $0.attributes.departureDate > now }) {
-      // 便の順番が繰り上がっても、開始したボタンから停止できるようにする。
-      if let preset, active.attributes.controlPreset != route.timetableID + "." + preset.rawValue {
-        return L10n.LiveActivity.otherBusShowing
-      }
+    let active = Live.ongoing.first { $0.attributes.departureDate > now }
+    // 別のボタンやアプリから始めた表示が残っていても、押した便へ切り替える。
+    let replaced = preset.flatMap { preset in
+      active?.attributes.controlPreset == route.timetableID + "." + preset.rawValue ? nil : active
+    }
+    // 便の順番が繰り上がっても、開始したボタンから停止できるようにする。
+    if let active, replaced == nil {
       guard selected == nil, stopping == nil || stopping == active.id else { return L10n.BusControl.changed }
       // 通常画面で登録・変更された通知は解除しない。
       if let item = alerts.scheduledNotifications.first(where: {
@@ -114,17 +116,28 @@ enum BusControl {
       busID: bus.id, busDepartureTime: bus.departure, busArrivalTime: bus.arrival,
       originName: bus.originName, destinationName: bus.destinationName,
       departureDate: trip.departureDate, routeName: route.rawValue, startedFromControl: true,
-      controlReminderID: previous == nil ? item.registrationID : nil,
+      // 切り替え前のコントロールが付けた通知を引き継ぐときは、停止時に一緒に取り消せるようにする。
+      controlReminderID: previous == nil || item.belongsToControl(replaced?.attributes.controlReminderID)
+        ? item.registrationID : nil,
       controlPreset: preset.map { route.timetableID + "." + $0.rawValue },
       hasLaterBus: laterTrip(than: trip.departureDate, on: route, at: start) != nil
     )
     do {
       guard item.departureDate == trip.departureDate, item.notificationDate > Date(),
-            Live.activities.allSatisfy({ $0.attributes.departureDate <= Date() }) else {
+            Live.ongoing.allSatisfy({ $0.id == replaced?.id || $0.attributes.departureDate <= Date() }) else {
         throw BusNotificationSchedulingError.tooLate
       }
       let remaining = Int(ceil(trip.departureDate.timeIntervalSinceNow / 60))
       _ = try Live.request(attributes: attributes, content: attributes.content(remainingMinutes: remaining, isDeparted: false))
+      // 新しい表示を始められたときだけ、前の表示と、それに付けた通知を外す。
+      if let replaced {
+        await replaced.end(nil, dismissalPolicy: .immediate)
+        if let old = alerts.scheduledNotifications.first(where: {
+          $0.id != item.id && $0.belongsToControl(replaced.attributes.controlReminderID)
+        }) {
+          alerts.cancelNotification(for: old)
+        }
+      }
       return L10n.Shortcut.alertScheduled(route.rawValue, bus.departure, item.minutesBefore)
     } catch {
       if previous == nil, alerts.notification(for: bus)?.belongsToControl(item.registrationID) == true {

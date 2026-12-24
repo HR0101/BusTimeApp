@@ -4,6 +4,7 @@ struct NotificationManagementView: View {
   @ObservedObject var viewModel: NotificationViewModel
   let liveActivityTrip: String?
   let onEndLiveActivity: () -> Void
+  let onCancel: ([ScheduledBusNotification]) -> Void
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.sky) private var sky
@@ -159,7 +160,7 @@ struct NotificationManagementView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
           if !viewModel.scheduledNotifications.isEmpty {
             Button {
-              viewModel.cancelAllNotifications()
+              onCancel(viewModel.scheduledNotifications)
             } label: {
               Text(L10n.Manage.clearAll)
                 .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
@@ -208,7 +209,7 @@ struct NotificationManagementView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
 
       Button {
-        viewModel.cancelNotification(for: item)
+        onCancel([item])
       } label: {
         Image(systemName: "trash")
           .dynamicFont(size: 16, relativeTo: .body, weight: .regular)

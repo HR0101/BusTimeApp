@@ -106,6 +106,23 @@ struct ContentView: View {
     )
   }
 
+  /// 表示を終了します。コントロールセンターが付けた通知は、表示と一緒に取り消します。
+  private func endLiveActivity() {
+    let reminder = notificationViewModel.scheduledNotifications.first {
+      $0.belongsToControl(viewModel.trackedControlReminderID)
+    }
+    if let reminder { notificationViewModel.cancelNotification(for: reminder) }
+    viewModel.endLiveActivity()
+  }
+
+  /// 通知を取り消します。同じ便のLive Activityだけが残らないよう、一緒に終了します。
+  private func cancelNotifications(_ items: [ScheduledBusNotification]) {
+    items.forEach(notificationViewModel.cancelNotification)
+    viewModel.endLiveActivity { activity in
+      items.contains { $0.busID == activity.busID && $0.departureDate == activity.departureDate }
+    }
+  }
+
   private func scheduledBusIDs(on date: Date) -> Set<String> {
     notificationViewModel.alertedBusIDs(on: date)
   }
@@ -237,7 +254,8 @@ struct ContentView: View {
           NotificationManagementView(
             viewModel: notificationViewModel,
             liveActivityTrip: viewModel.trackedTripDescription,
-            onEndLiveActivity: viewModel.endLiveActivity
+            onEndLiveActivity: endLiveActivity,
+            onCancel: cancelNotifications
           )
           .environment(\.sky, palette)
           .environment(\.skyWeather, weatherViewModel.displayedWeather)
@@ -283,9 +301,7 @@ struct ContentView: View {
                   coordinator.send(.dismiss)
                 }
               },
-              onEndLiveActivity: {
-                viewModel.endLiveActivity()
-              }
+              onEndLiveActivity: endLiveActivity
             )
             .environment(\.sky, palette)
             .environment(\.skyWeather, weatherViewModel.displayedWeather)
