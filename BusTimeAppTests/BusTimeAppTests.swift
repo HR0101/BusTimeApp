@@ -3590,6 +3590,29 @@ struct NotificationSynchronizationTests {
         #expect(routineDays(viewModel, 1) == ["2027-06-16"])
     }
 
+    @Test func elapsedOneOffStillSuppressesRoutineUntilDeparture() async throws {
+        let original = snapshots([trip("a", "8:00", "8:08")])
+        let model = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { original })
+        let bus = original["mansion-station"]!.timetable(on: serviceDay)[0]
+        await model.setRoutine(
+            for: bus, routeName: BusRoute.mansionToStation.rawValue, minutesBefore: 5, now: date(6, 0)
+        )
+        let today = try #require(model.routineAlerts.first?.identifier)
+        let item = try await schedule(model, from: original).get()
+        center.requests[item.id] = nil
+
+        // 7:50の個別通知を受け取ってアプリを開いても、7:55の予約は復活しない。
+        for minute in [51, 52] {
+            let current = minute == 51 ? model : NotificationViewModel(center: center, defaults: defaults)
+            let now = date(7, minute)
+            current.refresh(now: now)
+            await current.synchronize(with: original, now: now)
+            #expect(current.scheduledNotifications.isEmpty)
+            #expect(center.requests[today] == nil)
+            #expect(routineDays(current, 1) == ["2027-06-17"])
+        }
+    }
+
     @Test func skippedRoutineStaysSilentOnThatDayOnly() async throws {
         let original = snapshots([trip("a", "8:00", "8:08"), trip("b", "8:20", "8:28")])
         let viewModel = NotificationViewModel(center: center, defaults: defaults, loadSnapshots: { original })
