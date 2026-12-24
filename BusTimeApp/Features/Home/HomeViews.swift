@@ -79,6 +79,7 @@ struct RecommendedTrips: View {
   let showsServiceKind: Bool
   @Environment(\.dynamicTypeSize) private var size
   @Environment(\.sky) private var sky
+  @Environment(\.isShortScreen) private var isShortScreen
   let trips: [HomeTripSearch.Trip]
   let search: HomeTripSearch
   let now: Date
@@ -100,7 +101,7 @@ struct RecommendedTrips: View {
 
   var body: some View {
     if let best = trips.first {
-      VStack(alignment: .leading, spacing: 10) {
+      VStack(alignment: .leading, spacing: isShortScreen ? SkyMetrics.shortScreenSpacing : 10) {
         DynamicTypeStack(spacing: 6) {
           Text(L10n.When.best).accessibilityAddTraits(.isHeader).font(.headline).foregroundStyle(sky.accentReadable)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -109,12 +110,13 @@ struct RecommendedTrips: View {
         times(best, large: true)
           .accessibilityElement(children: .combine)
           .accessibilityIdentifier("next-bus-times")
-        serviceBadge(best)
-        if let outlook { outlookSummary(outlook) }
-        if scheduled(best.bus) {
-          SkySecondaryButton(title: L10n.Result.notifyScheduled, systemImage: "bell.fill") { select(best.bus) }
+        // 低い画面では、スクロールせずに押せるように通知の操作を補足より先に置きます。
+        if isShortScreen {
+          notifyButton(best)
+          tripDetails(best)
         } else {
-          SkyPrimaryButton(title: L10n.Result.notify, systemImage: "bell") { select(best.bus) }
+          tripDetails(best)
+          notifyButton(best)
         }
         if trips.count > 1 {
           SkyDivider()
@@ -136,7 +138,24 @@ struct RecommendedTrips: View {
             .accessibilityHint(scheduled(trip.bus) ? L10n.Result.notifyScheduledHint : L10n.Result.notifyHint)
           }
         }
-      }.foregroundStyle(sky.ink).skyCard(padding: 16)
+      }
+      .foregroundStyle(sky.ink)
+      .skyCard(padding: isShortScreen ? SkyMetrics.shortScreenCardPadding : 16)
+    }
+  }
+
+  @ViewBuilder
+  private func tripDetails(_ trip: HomeTripSearch.Trip) -> some View {
+    serviceBadge(trip)
+    if let outlook { outlookSummary(outlook) }
+  }
+
+  @ViewBuilder
+  private func notifyButton(_ trip: HomeTripSearch.Trip) -> some View {
+    if scheduled(trip.bus) {
+      SkySecondaryButton(title: L10n.Result.notifyScheduled, systemImage: "bell.fill") { select(trip.bus) }
+    } else {
+      SkyPrimaryButton(title: L10n.Result.notify, systemImage: "bell") { select(trip.bus) }
     }
   }
 

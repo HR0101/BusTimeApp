@@ -4,7 +4,7 @@ import Testing
 @testable import BusTimeApp
 
 @MainActor
-private final class MockHomeLocationService: HomeLocationManaging {
+final class MockHomeLocationService: HomeLocationManaging {
     weak var delegate: CLLocationManagerDelegate?
     var desiredAccuracy: CLLocationAccuracy = kCLLocationAccuracyBest
     var authorizationStatus: CLAuthorizationStatus

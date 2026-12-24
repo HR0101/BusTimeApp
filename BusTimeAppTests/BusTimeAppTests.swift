@@ -1415,15 +1415,18 @@ struct BusTimeAppTests {
     @Test @MainActor
     func askingForTheCurrentLocationClearsTheManualChoice() {
         let referenceDate = makeTestDate(hour: 8)
+        // 本物に頼むと許可画面が開いたまま残り、続けて動くUIテストの妨げになります。
+        let locationService = MockHomeLocationService(authorizationStatus: .notDetermined)
         let viewModel = HomeViewModel(
             nowProvider: { referenceDate },
-            defaults: makeIsolatedDefaults()
+            defaults: makeIsolatedDefaults(),
+            locationService: locationService
         )
 
         viewModel.selectDestination(.yokado)
         viewModel.useCurrentLocationForRoute()
+        #expect(locationService.authorizationRequestCount == 1)
 
-        // 位置情報の許可状態はテストでは決められないため、
         // 手動指定が解除され、現在地の反映を受け付ける状態に戻ることを確かめます。
         let stationLocation = CLLocation(latitude: 35.6485608, longitude: 140.0416924)
         viewModel.updateOriginForCurrentLocation(stationLocation, at: referenceDate)

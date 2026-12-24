@@ -186,6 +186,7 @@ struct RouteSelectionRow: View {
 
 struct RouteHeaderCard: View {
   @Environment(\.sky) private var sky
+  @Environment(\.isShortScreen) private var isShortScreen
   /// iPhoneの「ボタンの形」設定です。
   @Environment(\.accessibilityShowButtonShapes) private var showButtonShapes
 
@@ -221,7 +222,8 @@ struct RouteHeaderCard: View {
         )
       }
 
-      if showsLocationDetails && viewModel.isLocationPermissionDenied {
+      // 低い画面では、すぐ上の「位置情報の設定を開く」だけで伝えます。
+      if showsLocationDetails && viewModel.isLocationPermissionDenied && !isShortScreen {
         SkyNoticeRow(
           message: L10n.Route.locationPermissionDenied,
           systemImage: "location.slash.fill",
@@ -230,7 +232,7 @@ struct RouteHeaderCard: View {
       }
     }
     .frame(maxWidth: .infinity, alignment: .leading)
-    .skyCard(padding: 12)
+    .skyCard(padding: isShortScreen ? SkyMetrics.shortScreenCardPadding : 12)
   }
 
   /// 経路がどう決まったかを示す行です。自動で決まっていないときだけ、
@@ -415,6 +417,7 @@ struct ServiceDayTimeCard: View {
   @State private var showsTimePicker = false
   @Environment(\.locale) private var locale
   @Environment(\.sky) private var sky
+  @Environment(\.isShortScreen) private var isShortScreen
   private let calendar = AppCalendar.japan
   private var selected: Date { search.target(at: now) }
   var body: some View {
@@ -431,7 +434,7 @@ struct ServiceDayTimeCard: View {
       timePicker
     }
     .foregroundStyle(sky.ink)
-    .skyCard(padding: 12)
+    .skyCard(padding: isShortScreen ? SkyMetrics.shortScreenCardPadding : 12)
   }
 
   private var timePicker: some View {
