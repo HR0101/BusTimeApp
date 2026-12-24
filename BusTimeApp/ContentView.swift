@@ -83,6 +83,7 @@ struct ContentView: View {
   @StateObject private var notificationViewModel = NotificationViewModel.shared
   @State private var selectedTimetableDay: Date?
   @State private var tripFilter: TripFilter = .all
+  @State private var isShortScreen = false
   @State private var homeSearch = HomeTripSearch.restored(at: AppDate.now())
   @StateObject private var skyClock = SkyClock()
   @StateObject private var weatherViewModel = WeatherViewModel()
@@ -457,7 +458,7 @@ struct ContentView: View {
 
   private var homeTab: some View {
     ScrollView(showsIndicators: false) {
-      VStack(alignment: .leading, spacing: 12) {
+      VStack(alignment: .leading, spacing: isShortScreen ? SkyMetrics.shortScreenSpacing : 12) {
         HomeHeaderBar(
           hasScheduledNotification: !notificationViewModel.scheduledNotifications.isEmpty
             || !notificationViewModel.routineNotices.isEmpty,
@@ -504,6 +505,10 @@ struct ContentView: View {
       // 横に広い画面では、1行が長くなりすぎないところで幅を止めて中央に置きます。
       .frame(maxWidth: SkyMetrics.contentMaxWidth)
       .frame(maxWidth: .infinity)
+      .environment(\.isShortScreen, isShortScreen)
+    }
+    .onGeometryChange(for: Bool.self) { $0.size.height < SkyMetrics.shortScreenHeight } action: {
+      isShortScreen = $0
     }
     .refreshable { await viewModel.refreshTimetables(force: true) }
   }

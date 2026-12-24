@@ -14,6 +14,13 @@ enum SkyMetrics {
   static let screenPadding: CGFloat = 20
   /// アクセシビリティ文字サイズ時の画面左右の余白です。
   static let compactScreenPadding: CGFloat = 12
+  /// これより低い表示領域では、通知の操作が最初から見えるように配置を詰めます。
+  /// iPhone SEだけが当てはまります。
+  static let shortScreenHeight: CGFloat = 620
+  /// 低い画面での、カード内側の余白です。
+  static let shortScreenCardPadding: CGFloat = 10
+  /// 低い画面での、カードや行の間隔です。
+  static let shortScreenSpacing: CGFloat = 8
   /// カード同士の間隔です。
   static let sectionSpacing: CGFloat = 20
   /// タップ領域として確保する最小の一辺です。
@@ -62,6 +69,11 @@ enum SkyCardOpacity {
     let boosted = value + (isDense ? denseBoost : 0)
     return min(max(boosted, minimum), maximum)
   }
+}
+
+extension EnvironmentValues {
+  /// iPhone SEのように縦が短い画面で、配置を詰めるかどうかです。
+  @Entry var isShortScreen = false
 }
 
 private struct SkyCardOpacityKey: EnvironmentKey {

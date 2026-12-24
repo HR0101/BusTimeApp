@@ -499,11 +499,10 @@ final class BusTimeAppUITests: XCTestCase {
         app.buttons["時刻表タブ"].tap()
 
         // 時刻のマスは「◯◯発、◯◯着」という読み上げ文を持ちます。
-        let cell = app.buttons.matching(
-            NSPredicate(format: "label CONTAINS %@", "発、")
-        ).firstMatch
-        XCTAssertTrue(cell.waitForExistence(timeout: 5), "時刻のマスが見つかりません")
-        XCTAssertTrue(cell.isHittable, "時刻のマスが押せません")
+        let cells = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "発、"))
+        XCTAssertTrue(cells.firstMatch.waitForExistence(timeout: 5), "時刻のマスが見つかりません")
+        // 次の便の時台まで自動で動くため、先頭のマスは画面の外にあることがあります。
+        XCTAssertTrue(cells.allElementsBoundByIndex.contains(where: \.isHittable), "時刻のマスが押せません")
     }
 
     // MARK: - 読み上げ
