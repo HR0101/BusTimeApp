@@ -61,6 +61,8 @@ final class NotificationViewModel: ObservableObject {
     private let center: any BusNotificationCenter
     private let defaults: UserDefaults
     private let calendar: Calendar
+    /// 通知時刻を過ぎた個別予約は一覧に出さず、発車まで同じ日の定期通知だけを抑える。
+    private var elapsedOneOffs: [ScheduledBusNotification] = []
     private let storageKey = "scheduledBusNotifications"
     private static let closureNoticeKey = "wantsClosureNotice"
     private static let routineStorageKey = "routineBusNotices"
@@ -104,8 +106,8 @@ final class NotificationViewModel: ObservableObject {
         refreshPermissionStatus()
     }
 
-    func refresh() {
-        loadNotifications()
+    func refresh(now: Date = AppDate.now()) {
+        loadNotifications(now: now)
         refreshPermissionStatus()
     }
 
@@ -353,6 +355,7 @@ final class NotificationViewModel: ObservableObject {
         var alerts: [RoutineAlert] = []
         // 時刻表をまだ読めていない経路では、登録済みの通知を消しません。
         var keptPrefixes: [String] = []
+        let oneOffs = scheduledNotifications + elapsedOneOffs.filter { $0.departureDate > now }
         for index in routineNotices.indices {
             var notice = routineNotices[index]
             guard let route = BusRoute(rawValue: notice.routeName),
@@ -372,7 +375,7 @@ final class NotificationViewModel: ObservableObject {
             routineNotices[index] = notice
             // 同じ日の同じ便に個別の通知があれば、そちらだけを鳴らします。見送った日は鳴らしません。
             alerts += upcoming.filter { alert in
-                !notice.isSkipped(on: alert.serviceDay) && !scheduledNotifications.contains {
+                !notice.isSkipped(on: alert.serviceDay) && !oneOffs.contains {
                     $0.busID == alert.busID && $0.isOnServiceDay(alert.serviceDay)
                 }
             }
@@ -662,7 +665,8 @@ final class NotificationViewModel: ObservableObject {
         }
     }
 
-    private func loadNotifications() {
+    private func loadNotifications(now: Date = AppDate.now()) {
+        elapsedOneOffs = []
         isStorageReadable = true
         guard let data = defaults.data(forKey: storageKey) else {
             scheduledNotifications = []
@@ -687,7 +691,7 @@ final class NotificationViewModel: ObservableObject {
             return
         }
 
-        let now = AppDate.now()
+        elapsedOneOffs = decoded.filter { $0.notificationDate < now && now < $0.departureDate }
         scheduledNotifications = decoded
             .filter { $0.notificationDate >= now }
             .sorted { $0.notificationDate < $1.notificationDate }
@@ -696,6 +700,7 @@ final class NotificationViewModel: ObservableObject {
 
     private func upsert(_ item: ScheduledBusNotification) {
         scheduledNotifications.removeAll { $0.id == item.id }
+        elapsedOneOffs.removeAll { $0.id == item.id }
         scheduledNotifications.append(item)
         isStorageReadable = true
         scheduledNotifications.sort { $0.notificationDate < $1.notificationDate }
@@ -704,7 +709,7 @@ final class NotificationViewModel: ObservableObject {
 
     private func persistNotifications() {
         do {
-            let stored = StoredNotifications(version: 1, notifications: scheduledNotifications)
+            let stored = StoredNotifications(version: 1, notifications: scheduledNotifications + elapsedOneOffs)
             defaults.set(try JSONEncoder().encode(stored), forKey: storageKey)
         } catch {
             AppLogger.persistence.error("Notification storage could not be encoded")
