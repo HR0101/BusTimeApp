@@ -6,6 +6,7 @@ struct NotificationOptionsView: View {
   let tripReport: TimetableTripReport?
   let scheduledNotification: ScheduledBusNotification?
   let routine: RoutineBusNotice?
+  let routineUpdateFailed: Bool
   let nextRoutineDate: Date?
   let canAddRoutine: Bool
   let permissionStatus: BusNotificationPermission
@@ -253,7 +254,7 @@ struct NotificationOptionsView: View {
         .fixedSize(horizontal: false, vertical: true)
 
       if let routine {
-        RoutineStatusText(notice: routine, nextDate: nextRoutineDate)
+        RoutineStatusText(notice: routine, nextDate: nextRoutineDate, updateFailed: routineUpdateFailed)
       }
 
       if routine != nil || canAddRoutine {
@@ -272,7 +273,7 @@ struct NotificationOptionsView: View {
         Button {
           onSetRoutine(minutes)
         } label: {
-          if routine?.minutesBefore == minutes {
+          if !routineUpdateFailed && routine?.minutesBefore == minutes {
             Label(L10n.Options.minutesBefore(minutes), systemImage: "checkmark")
           } else {
             Text(L10n.Options.minutesBefore(minutes))
@@ -285,8 +286,10 @@ struct NotificationOptionsView: View {
       }
     } label: {
       Label(
-        routine.map { L10n.Routine.current($0.minutesBefore) } ?? L10n.Routine.register,
-        systemImage: routine == nil ? "repeat" : "checkmark.circle.fill"
+        routine.map {
+          routineUpdateFailed ? L10n.Routine.requested($0.minutesBefore) : L10n.Routine.current($0.minutesBefore)
+        } ?? L10n.Routine.register,
+        systemImage: routineUpdateFailed ? "exclamationmark.triangle" : (routine == nil ? "repeat" : "checkmark.circle.fill")
       )
       .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
       .foregroundStyle(routine == nil ? sky.ink : sky.accentReadable)
@@ -388,6 +391,7 @@ struct RoutineStatusText: View {
 
   let notice: RoutineBusNotice
   let nextDate: Date?
+  let updateFailed: Bool
 
   var body: some View {
     if notice.isMissing {
@@ -397,6 +401,7 @@ struct RoutineStatusText: View {
         Text(L10n.Routine.next(BusNotificationTimeCalculator.displayString(nextDate)))
           .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium)
           .foregroundStyle(sky.accentReadable)
+        if updateFailed { warning(L10n.Routine.updateFailed) }
         Text(L10n.Routine.rolling)
           .dynamicFont(size: 12, relativeTo: .caption, weight: .regular)
           .foregroundStyle(sky.inkSecondary)

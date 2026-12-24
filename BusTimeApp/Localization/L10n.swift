@@ -657,6 +657,10 @@ public enum L10n {
     public static var description: String { String(localized: "routine.description") }
     /// いつもの便に登録
     public static var register: String { String(localized: "routine.register") }
+    /// 希望：%lld分前
+    public static func requested(_ arg0: Int) -> String {
+      String.localizedStringWithFormat(String(localized: "routine.requested"), arg0)
+    }
     /// 登録済み：%lld分前
     public static func current(_ arg0: Int) -> String {
       String.localizedStringWithFormat(String(localized: "routine.current"), arg0)
@@ -679,6 +683,8 @@ public enum L10n {
     public static func limit(_ arg0: Int) -> String {
       String.localizedStringWithFormat(String(localized: "routine.limit"), arg0)
     }
+    /// 一部の通知に設定を反映できませんでした。次回の通知時刻をご確認ください。
+    public static var updateFailed: String { String(localized: "routine.updateFailed") }
     /// 先の日付の通知は、アプリを開いたときに追加します。
     public static var rolling: String { String(localized: "routine.rolling") }
     /// 続けて受け取るには、アプリを一度開いてください。

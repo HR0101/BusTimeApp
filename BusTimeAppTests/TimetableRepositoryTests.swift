@@ -123,6 +123,7 @@ private final class StubNotificationCenter: BusNotificationCenter {
     func authorizationStatus() async -> UNAuthorizationStatus { .authorized }
     func requestAuthorization() async throws -> Bool { true }
     func pendingIdentifiers() async -> Set<String> { identifiers }
+    func pendingCalendarDates() async -> [String: Date] { [:] }
     func add(_ request: UNNotificationRequest) async throws { identifiers.insert(request.identifier) }
     func removePendingNotificationRequests(withIdentifiers identifiers: [String]) {
         self.identifiers.subtract(identifiers)

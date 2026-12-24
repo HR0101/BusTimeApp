@@ -253,6 +253,7 @@ struct ContentView: View {
               tripReport: coordinator.selectedTripReport,
               scheduledNotification: notificationViewModel.notification(for: bus),
               routine: routine,
+              routineUpdateFailed: routine.map { notificationViewModel.unconfirmedRoutineIDs.contains($0.id) } ?? false,
               nextRoutineDate: routine.flatMap { notificationViewModel.nextRoutineAlert(for: $0)?.notificationDate },
               canAddRoutine: notificationViewModel.canAddRoutine,
               permissionStatus: notificationViewModel.permissionStatus,
@@ -561,7 +562,8 @@ struct ContentView: View {
       await notificationViewModel.setRoutine(for: bus, routeName: routeName, minutesBefore: minutes)
       // 登録の結果は同じ画面の「次回のお知らせ」で伝えます。
       let isScheduled = notificationViewModel.routine(for: bus, routeName: routeName)
-        .flatMap(notificationViewModel.nextRoutineAlert) != nil
+        .map { !notificationViewModel.unconfirmedRoutineIDs.contains($0.id)
+          && notificationViewModel.nextRoutineAlert(for: $0) != nil } ?? false
       isScheduled ? SkyHaptics.success() : SkyHaptics.failure()
     }
   }

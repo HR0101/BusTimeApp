@@ -117,13 +117,16 @@ struct NotificationManagementView: View {
           .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
           .foregroundStyle(sky.ink)
           .fixedSize(horizontal: false, vertical: true)
-        Text(L10n.Routine.rowTiming(notice.minutesBefore))
+        Text(viewModel.unconfirmedRoutineIDs.contains(notice.id)
+          ? L10n.Routine.requested(notice.minutesBefore)
+          : L10n.Routine.rowTiming(notice.minutesBefore))
           .dynamicFont(size: 12, relativeTo: .caption, weight: .medium)
           .foregroundStyle(sky.inkSecondary)
           .fixedSize(horizontal: false, vertical: true)
         RoutineStatusText(
           notice: notice,
-          nextDate: viewModel.nextRoutineAlert(for: notice)?.notificationDate
+          nextDate: viewModel.nextRoutineAlert(for: notice)?.notificationDate,
+          updateFailed: viewModel.unconfirmedRoutineIDs.contains(notice.id)
         )
       }
       .frame(maxWidth: .infinity, alignment: .leading)

@@ -4989,6 +4989,29 @@
         }
       }
     },
+    "routine.requested": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Requested: %lld min before"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希望：%lld分前"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "希望提前%lld分钟"
+          }
+        }
+      }
+    },
     "routine.rolling": {
       "extractionState": "manual",
       "localizations": {
@@ -5077,6 +5100,29 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@：时刻表中找不到该班次，已停止常坐班次提醒"
+          }
+        }
+      }
+    },
+    "routine.updateFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some alerts could not be updated. Check the next alert time."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部の通知に設定を反映できませんでした。次回の通知時刻をご確認ください。"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分提醒未能更新。请确认下次提醒时间。"
           }
         }
       }
