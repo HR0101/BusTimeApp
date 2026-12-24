@@ -22,6 +22,11 @@ public struct BusActivityAttributes: ActivityAttributes, Sendable {
     /// 「1本あとの便へ」で切り替えられる便があるかどうかです。以前の版で始めた表示にはありません。
     public var hasLaterBus: Bool? = nil
 
+    /// 通知の一覧と同じ書き方の、便の説明です。
+    var tripDescription: String {
+        L10n.Notify.busDescription(busDepartureTime, "\(originName) → \(destinationName)")
+    }
+
     /// Live Activityで「出発済み」と表示するかどうかです。
     ///
     /// アプリが停止しているあいだは「出発済み」への更新を送れません。

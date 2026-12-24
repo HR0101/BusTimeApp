@@ -41,7 +41,7 @@ struct BusPickerView: View {
             ProgressView().frame(maxWidth: .infinity)
           } else {
             TimelineView(.everyMinute) { tick in
-              if let live = Activity<BusActivityAttributes>.activities.first(where: { $0.attributes.departureDate > Date() }) {
+              if let live = Activity<BusActivityAttributes>.ongoing.first(where: { $0.attributes.departureDate > Date() }) {
                 Text(live.attributes.routeName).font(.subheadline.bold())
                 Text(live.attributes.busDepartureTime).font(.largeTitle.bold().monospacedDigit())
                 Text(L10n.BusControl.stopHelp).font(.footnote)

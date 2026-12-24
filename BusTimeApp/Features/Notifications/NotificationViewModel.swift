@@ -660,14 +660,6 @@ final class NotificationViewModel: ObservableObject {
         persistNotifications()
     }
 
-    /// 便ごとの通知をすべて外します。いつもの便の登録は残します。
-    func cancelAllNotifications() {
-        center.removePendingNotificationRequests(withIdentifiers: scheduledNotifications.map(\.id))
-        scheduledNotifications.removeAll()
-        persistNotifications()
-        if !routineNotices.isEmpty { refreshRoutineAlerts(now: AppDate.now()) }
-    }
-
     func openNotificationSettings() {
         guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
         UIApplication.shared.open(url)

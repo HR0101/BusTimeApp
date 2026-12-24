@@ -2,8 +2,9 @@ import SwiftUI
 
 struct NotificationManagementView: View {
   @ObservedObject var viewModel: NotificationViewModel
-  let liveActivityBusID: String?
+  let liveActivityTrip: String?
   let onEndLiveActivity: () -> Void
+  let onCancel: ([ScheduledBusNotification]) -> Void
 
   @Environment(\.dismiss) private var dismiss
   @Environment(\.sky) private var sky
@@ -72,7 +73,13 @@ struct NotificationManagementView: View {
     VStack(alignment: .leading, spacing: 12) {
       SkySectionLabel(text: "Live Activity")
 
-      if liveActivityBusID != nil {
+      if let liveActivityTrip {
+        // 通知が鳴ったあとは下の一覧から消えるため、どの便の表示かをここでも示します。
+        Text(liveActivityTrip)
+          .dynamicFont(size: 15, relativeTo: .subheadline, weight: .semibold, design: .rounded)
+          .foregroundStyle(sky.ink)
+          .fixedSize(horizontal: false, vertical: true)
+
         Text(L10n.Manage.liveActivityShowing)
           .dynamicFont(size: 13, relativeTo: .footnote, weight: .regular)
           .foregroundStyle(sky.inkSecondary)
@@ -153,7 +160,7 @@ struct NotificationManagementView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
           if !viewModel.scheduledNotifications.isEmpty {
             Button {
-              viewModel.cancelAllNotifications()
+              onCancel(viewModel.scheduledNotifications)
             } label: {
               Text(L10n.Manage.clearAll)
                 .dynamicFont(size: 13, relativeTo: .footnote, weight: .medium, design: .rounded)
@@ -202,7 +209,7 @@ struct NotificationManagementView: View {
       .frame(maxWidth: .infinity, alignment: .leading)
 
       Button {
-        viewModel.cancelNotification(for: item)
+        onCancel([item])
       } label: {
         Image(systemName: "trash")
           .dynamicFont(size: 16, relativeTo: .body, weight: .regular)

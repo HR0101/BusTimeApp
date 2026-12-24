@@ -1279,6 +1279,23 @@ class HomeViewModel: ObservableObject {
     
     // MARK: - Live Activity 関連のメソッド
 
+    /// 表示中のLive Activityの便です。コントロールセンターやショートカットから始めた分も含みます。
+    var trackedTripDescription: String? {
+        trackedBusId == nil ? nil : currentActivity?.attributes.tripDescription
+    }
+
+    /// 表示中の便に、コントロールセンターが付けた通知の登録IDです。
+    var trackedControlReminderID: UUID? {
+        trackedBusId == nil ? nil : currentActivity?.attributes.controlReminderID
+    }
+
+    /// 画面を開いたまま、コントロールセンターなどアプリの外の操作で始まった表示も追跡します。
+    func watchLiveActivities() async {
+        for await _ in Activity<BusActivityAttributes>.activityUpdates {
+            restoreLiveActivity()
+        }
+    }
+
     var isLiveActivityActive: Bool {
         trackedBusId != nil
     }
@@ -1387,10 +1404,11 @@ class HomeViewModel: ObservableObject {
         Task { await activity.endIfDeparted(at: currentDate) }
     }
 
-    func endLiveActivity() {
+    /// - Parameter shouldEnd: 終了する表示の条件です。省略するとすべて終了します。
+    func endLiveActivity(where shouldEnd: @escaping (BusActivityAttributes) -> Bool = { _ in true }) {
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let ending = Activity<BusActivityAttributes>.activities
+            let ending = Activity<BusActivityAttributes>.activities.filter { shouldEnd($0.attributes) }
             for act in ending {
                 await act.end(nil, dismissalPolicy: .immediate)
             }

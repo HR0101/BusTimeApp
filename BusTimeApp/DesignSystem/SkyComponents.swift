@@ -258,12 +258,13 @@ struct SkyIconButton: View {
         .dynamicFont(size: 16, relativeTo: .body, weight: .medium)
         .foregroundStyle(isHighlighted ? sky.accentInk : sky.ink)
         .scaledTapTarget()
-        // 風景の上に直接置くので、カードと同じ地を敷いて見え方を揃えます。
-        // 地がないと、うしろの風景がそのまま透けて記号が読みにくくなります。
-        .skyCardFill(Circle())
+        // 強調の色はカードの地より手前に塗ります。奥に塗ると地に隠れ、白い記号が見えなくなります。
         .background(
           Circle().fill(isHighlighted ? sky.accent : Color.clear)
         )
+        // 風景の上に直接置くので、カードと同じ地を敷いて見え方を揃えます。
+        // 地がないと、うしろの風景がそのまま透けて記号が読みにくくなります。
+        .skyCardFill(Circle())
         .overlay(
           Circle().stroke(
             isHighlighted

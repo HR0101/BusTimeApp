@@ -106,6 +106,23 @@ struct ContentView: View {
     )
   }
 
+  /// 表示を終了します。コントロールセンターが付けた通知は、表示と一緒に取り消します。
+  private func endLiveActivity() {
+    let reminder = notificationViewModel.scheduledNotifications.first {
+      $0.belongsToControl(viewModel.trackedControlReminderID)
+    }
+    if let reminder { notificationViewModel.cancelNotification(for: reminder) }
+    viewModel.endLiveActivity()
+  }
+
+  /// 通知を取り消します。同じ便のLive Activityだけが残らないよう、一緒に終了します。
+  private func cancelNotifications(_ items: [ScheduledBusNotification]) {
+    items.forEach(notificationViewModel.cancelNotification)
+    viewModel.endLiveActivity { activity in
+      items.contains { $0.busID == activity.busID && $0.departureDate == activity.departureDate }
+    }
+  }
+
   private func scheduledBusIDs(on date: Date) -> Set<String> {
     notificationViewModel.alertedBusIDs(on: date)
   }
@@ -136,6 +153,7 @@ struct ContentView: View {
           await weatherViewModel.refreshIfNeeded()
         }
         .task { await viewModel.watchTimetableConnectivity() }
+        .task { await viewModel.watchLiveActivities() }
         .onChange(of: homeSearch) { _, search in search.persist(at: AppDate.now()) }
         .onOpenURL { url in
           // ウィジェットのタップで開かれたときは、その経路に合わせます。
@@ -170,7 +188,9 @@ struct ContentView: View {
           handlePendingShortcutRequest()
         }
         // 説明画面などを閉じて通常のホームへ戻ったら、預かっていた依頼を実行します。
-        .onChange(of: coordinator.state) { _, _ in
+        .onChange(of: coordinator.state) { _, state in
+          // アプリの外で始めた・止めた表示も、通知の管理画面に正しく出します。
+          if state == .notifications { viewModel.restoreLiveActivity() }
           handlePendingShortcutRequest()
         }
         // 経路・検索方法・時刻のいずれを変えても、その場で結果へ反映します。
@@ -233,8 +253,9 @@ struct ContentView: View {
         )) {
           NotificationManagementView(
             viewModel: notificationViewModel,
-            liveActivityBusID: viewModel.trackedBusId,
-            onEndLiveActivity: viewModel.endLiveActivity
+            liveActivityTrip: viewModel.trackedTripDescription,
+            onEndLiveActivity: endLiveActivity,
+            onCancel: cancelNotifications
           )
           .environment(\.sky, palette)
           .environment(\.skyWeather, weatherViewModel.displayedWeather)
@@ -280,9 +301,7 @@ struct ContentView: View {
                   coordinator.send(.dismiss)
                 }
               },
-              onEndLiveActivity: {
-                viewModel.endLiveActivity()
-              }
+              onEndLiveActivity: endLiveActivity
             )
             .environment(\.sky, palette)
             .environment(\.skyWeather, weatherViewModel.displayedWeather)
